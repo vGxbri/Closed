@@ -8,7 +8,7 @@
     "scheme": "closed",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.vgxbri.closed",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -22,14 +22,43 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.vgxbri.closed",
-      "permissions": [
-        "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
-      ]
+      "permissions": ["android.permission.MODIFY_AUDIO_SETTINGS"]
     },
     "plugins": [
       "expo-video",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Closed usa la cámara para hacer las fotos de los Flashbacks y compartirlas con tu grupo.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Closed accede a tus fotos para que elijas la foto de perfil, la portada del grupo o las fotos y vídeos que compartes en él.",
+          "cameraPermission": "Closed usa la cámara para hacer las fotos de los Flashbacks y compartirlas con tu grupo.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Closed accede a tus fotos para que elijas las que quieres compartir con tu grupo.",
+          "savePhotosPermission": "Closed guarda en tu fototeca las fotos y vídeos del grupo que eliges guardar.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
       "expo-asset",
       "expo-sharing",
       [
@@ -63,7 +92,19 @@
       "expo-font",
       "expo-image",
       "expo-router",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/logo_dark.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#FAFAFA",
+          "dark": {
+            "image": "./assets/images/logo_light.png",
+            "backgroundColor": "#121212"
+          }
+        }
+      ],
       "expo-status-bar"
     ],
     "experiments": {
