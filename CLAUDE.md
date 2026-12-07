@@ -10,6 +10,7 @@ App de grupos de amigos hecha con Expo Router y React Native. Responde siempre e
 - Build de iOS: `.github/workflows/ios-dev-build.yml` genera un `.ipa` de dev client sin firmar que se instala con SideStore. Se lanza a mano o al tocar el workflow, `app.json` o `pnpm-lock.yaml`.
 - Cambiar dependencias nativas o `app.json` exige recompilar y reinstalar; los cambios solo de JS llegan por Fast Refresh.
 - No hay `gh` CLI: las ejecuciones de Actions se consultan por la API pública de GitHub (repo `vGxbri/Closed`).
+- Web pública (soporte, términos y privacidad para App Store Connect): `docs/`, servida por GitHub Pages en `https://vgxbri.github.io/Closed/`. El HTML se genera desde `constants/legal.ts` con `node scripts/build-legal-site.mjs`: tras cambiar los textos legales, regenerarla.
 
 ## Flujo de trabajo
 
