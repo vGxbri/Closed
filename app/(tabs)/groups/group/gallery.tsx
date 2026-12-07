@@ -9,7 +9,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useLocalSearchParams, useNavigation, useRouter, useFocusEffect } from "expo-router";
 import { VideoView, useVideoPlayer } from "expo-video";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
@@ -41,6 +41,8 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { CustomHeader } from "@/components/ui/CustomHeader";
+import { useModeration } from "@/components/moderation/useModeration";
+import { OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { useAuth, useGroup } from "@/hooks";
 import { galleryService } from "@/services/gallery.service";
@@ -365,9 +367,12 @@ interface ViewerProps {
   onClose: () => void;
   onDelete: (image: GalleryImageWithUser) => void;
   canDelete: (image: GalleryImageWithUser) => boolean;
+  /** Opciones para la foto de otra persona: reportarla o bloquear a quien la subió. */
+  onOptions: (image: GalleryImageWithUser) => void;
+  currentUserId?: string;
 }
 
-const MediaViewer = React.memo<ViewerProps>(({ visible, images, initialIndex, onClose, onDelete, canDelete }) => {
+const MediaViewer = React.memo<ViewerProps>(({ visible, images, initialIndex, onClose, onDelete, canDelete, onOptions, currentUserId }) => {
   const insets = useSafeAreaInsets();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showUI, setShowUI] = useState(true);
@@ -484,6 +489,18 @@ const MediaViewer = React.memo<ViewerProps>(({ visible, images, initialIndex, on
                 </Text>
               </View>
 
+              {currentImage.uploaded_by !== currentUserId && (
+                <TouchableOpacity
+                  onPress={() => onOptions(currentImage)}
+                  style={styles.viewerOptionsBtn}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reportar o bloquear"
+                >
+                  <Ionicons name="flag-outline" size={19} color="#FFFFFF" />
+                </TouchableOpacity>
+              )}
+
               {hasDeletePermission && (
                 <TouchableOpacity onPress={() => onDelete(currentImage)} style={styles.viewerDeleteBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
                   <Ionicons name="trash-outline" size={20} color="#FF6B6B" />
@@ -555,7 +572,7 @@ export default function GalleryScreen() {
   const canUploadGallery =
     isAdmin || (group?.settings?.allow_member_upload_gallery ?? true);
 
-  const [images, setImages] = useState<GalleryImageWithUser[]>([]);
+  const [allImages, setImages] = useState<GalleryImageWithUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [page, setPage] = useState(0);
@@ -584,6 +601,26 @@ export default function GalleryScreen() {
 
   const navigation = useNavigation();
   const backgroundRef = useRef(null);
+
+  const { openReport, confirmBlock, blockedIds, moderationElement } =
+    useModeration(backgroundRef);
+
+  // Las fotos de usuarios bloqueados no se muestran
+  const images = useMemo(
+    () => allImages.filter((img) => !blockedIds.has(img.uploaded_by)),
+    [allImages, blockedIds],
+  );
+
+  // La foto del menú se conserva mientras la hoja se cierra
+  const [optionsImage, setOptionsImage] = useState<GalleryImageWithUser | null>(null);
+  const [optionsVisible, setOptionsVisible] = useState(false);
+
+  const handleImageOptions = useCallback((image: GalleryImageWithUser) => {
+    setOptionsImage(image);
+    setOptionsVisible(true);
+  }, []);
+
+  const optionsName = optionsImage?.uploader?.display_name ?? "este usuario";
 
   useEffect(() => {
     const parent = navigation.getParent();
@@ -969,7 +1006,45 @@ export default function GalleryScreen() {
         onClose={() => setViewerVisible(false)}
         onDelete={handleDelete}
         canDelete={canDeleteImage}
+        onOptions={handleImageOptions}
+        currentUserId={user?.id}
       />
+
+      <OptionsMenu
+        visible={optionsVisible}
+        title={`Foto de ${optionsName}`}
+        options={
+          optionsImage
+            ? [
+                {
+                  label: "Reportar foto",
+                  icon: "flag-outline",
+                  action: () =>
+                    openReport({
+                      contentType: "gallery_image",
+                      contentId: optionsImage.id,
+                      userId: optionsImage.uploaded_by,
+                      userName: optionsName,
+                      groupId: optionsImage.group_id,
+                    }),
+                },
+                {
+                  label: `Bloquear a ${optionsName}`,
+                  icon: "ban-outline",
+                  isDestructive: true,
+                  action: () => {
+                    setViewerVisible(false);
+                    confirmBlock(optionsImage.uploaded_by, optionsName);
+                  },
+                },
+              ]
+            : []
+        }
+        onDismiss={() => setOptionsVisible(false)}
+        blurTarget={backgroundRef}
+      />
+
+      {moderationElement}
 
       <ConfirmDialog
         visible={confirmDialog.visible}
@@ -1034,6 +1109,7 @@ const styles = StyleSheet.create({
   viewerItemContainer: { width: SCREEN_WIDTH, height: "100%", justifyContent: "center", alignItems: "center" },
   viewerTopBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingBottom: 12, zIndex: 10 },
   viewerCloseBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.1)", justifyContent: "center", alignItems: "center" },
+  viewerOptionsBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.12)", justifyContent: "center", alignItems: "center", marginRight: 10 },
   viewerDeleteBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,107,107,0.15)", justifyContent: "center", alignItems: "center" },
   viewerTopInfo: { flex: 1, marginLeft: 16 },
   viewerAuthor: { fontFamily: "Archivo-Bold", fontSize: 16, color: "#FFFFFF" },

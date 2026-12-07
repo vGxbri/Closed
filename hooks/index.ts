@@ -7,3 +7,4 @@ export { AuthProvider, useAuth } from "./useAuth";
 export { useAward, useGroupAwards } from "./useAwards";
 export { useGroup, useGroups, useJoinGroup } from "./useGroups";
 
+export { useBlockedUsers } from "./useBlockedUsers";

@@ -45,6 +45,7 @@ import {
   MessageBubble,
 } from "@/components/chat/MessageBubble";
 import { MemberListBottomSheet } from "@/components/MemberListBottomSheet";
+import { useModeration } from "@/components/moderation/useModeration";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
@@ -271,6 +272,8 @@ export default function MessagesScreen() {
   const flatListRef = useRef<FlatList<MessageView>>(null);
   const inputRef = useRef<TextInput>(null);
   const backgroundRef = useRef(null);
+  const { openReport, confirmBlock, blockedIds, moderationElement } =
+    useModeration(backgroundRef);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const bottomMargin = insets.bottom > 0 ? insets.bottom + 12 : 36;
@@ -287,9 +290,13 @@ export default function MessagesScreen() {
 
   const topInset = insets.top + TOP_BAR_HEIGHT;
 
+  // Los mensajes de usuarios bloqueados no se muestran
   const displayMessages = useMemo(
-    () => enrichMessagesWithReplies(messages),
-    [messages],
+    () =>
+      enrichMessagesWithReplies(messages).filter(
+        (m) => !blockedIds.has(m.sender_id),
+      ),
+    [messages, blockedIds],
   );
 
   useEffect(() => {
@@ -638,6 +645,29 @@ export default function MessagesScreen() {
               },
             ]
           : []),
+        ...(!menuIsMine && !menuMessage.is_deleted
+          ? [
+              {
+                label: "Reportar",
+                icon: "flag-outline" as const,
+                action: () =>
+                  openReport({
+                    contentType: "message",
+                    contentId: menuMessage.id,
+                    userId: menuMessage.sender_id,
+                    userName: menuMessage.sender_name,
+                    groupId: menuMessage.group_id,
+                  }),
+              },
+              {
+                label: `Bloquear a ${menuMessage.sender_name}`,
+                icon: "ban-outline" as const,
+                isDestructive: true,
+                action: () =>
+                  confirmBlock(menuMessage.sender_id, menuMessage.sender_name),
+              },
+            ]
+          : []),
       ]
     : [];
 
@@ -848,6 +878,8 @@ export default function MessagesScreen() {
         showCancel={true}
         blurTargetRef={backgroundRef}
       />
+
+      {moderationElement}
     </>
   );
 }

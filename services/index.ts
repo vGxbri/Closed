@@ -14,3 +14,4 @@ export { notesService } from './notes.service';
 export { eventsService } from './events.service';
 export { sharedExpensesService } from './sharedExpenses.service';
 export { flashbackService } from './flashback.service';
+export { moderationService } from './moderation.service';
