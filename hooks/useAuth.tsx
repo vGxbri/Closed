@@ -33,6 +33,8 @@ interface AuthContextType {
     displayName: string,
   ) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Borra la cuenta y sus datos en el servidor y cierra la sesión. */
+  deleteAccount: () => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -138,6 +140,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setProfileError(false);
   };
 
+  const deleteAccount = async () => {
+    await authService.deleteAccount();
+    try {
+      // Quita también el permiso concedido a la app en la cuenta de Google
+      await GoogleSignin.revokeAccess();
+    } catch {}
+    setSession(null);
+    setUser(null);
+    setProfile(null);
+    setProfileError(false);
+  };
+
   const updateProfile = async (updates: Partial<Profile>) => {
     try {
       setIsProfileLoading(true);
@@ -163,6 +177,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     signIn,
     signUp,
     signOut,
+    deleteAccount,
     updateProfile,
     refreshProfile,
   };

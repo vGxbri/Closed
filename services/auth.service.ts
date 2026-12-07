@@ -48,6 +48,21 @@ export const authService = {
     if (error) throw error;
   },
 
+  /**
+   * Elimina la cuenta en el servidor (Edge Function delete-account) y cierra la
+   * sesión local. Los grupos de los que es propietario pasan a otro miembro.
+   */
+  async deleteAccount() {
+    const { data, error } = await supabase.functions.invoke("delete-account", {
+      method: "POST",
+    });
+    if (error) throw error;
+    if (!data?.ok) throw new Error("No se pudo eliminar la cuenta");
+
+    // El usuario ya no existe en el servidor: basta con olvidar la sesión
+    await supabase.auth.signOut({ scope: "local" });
+  },
+
   async getSession() {
     const { data, error } = await supabase.auth.getSession();
     if (error) throw error;

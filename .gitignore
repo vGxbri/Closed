@@ -48,3 +48,6 @@ supabase/.temp/
 
 # Salesforce
 .sfdx/
+
+# Supabase CLI
+supabase/.temp/

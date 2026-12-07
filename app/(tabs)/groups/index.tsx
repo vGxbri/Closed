@@ -201,7 +201,7 @@ export default function GroupsScreen() {
   const theme = useTheme();
   const { groups, isLoading, refetch } = useGroups();
   const backgroundRef = useRef(null);
-  const { signOut } = useAuth();
+  const { signOut, deleteAccount } = useAuth();
 
   useFocusEffect(
     useCallback(() => {
@@ -210,6 +210,20 @@ export default function GroupsScreen() {
   );
 
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
+  const [deleteStep, setDeleteStep] = useState<
+    "confirm" | "deleting" | "error" | null
+  >(null);
+
+  const handleDeleteAccount = async () => {
+    setDeleteStep("deleting");
+    try {
+      await deleteAccount();
+      // Sin sesión, la navegación lleva al inicio de sesión
+      setDeleteStep(null);
+    } catch {
+      setDeleteStep("error");
+    }
+  };
   const [menu, setMenu] = useState<{
     visible: boolean;
     title: string;
@@ -256,6 +270,11 @@ export default function GroupsScreen() {
           label: "Cerrar sesión",
           icon: "log-out-outline",
           action: () => setShowSignOutDialog(true),
+        },
+        {
+          label: "Eliminar cuenta",
+          icon: "trash-outline",
+          action: () => setDeleteStep("confirm"),
           isDestructive: true,
         },
       ],
@@ -533,11 +552,20 @@ export default function GroupsScreen() {
             >
               <Stack.Toolbar.MenuAction
                 icon="rectangle.portrait.and.arrow.right"
-                destructive
                 onPress={() => setShowSignOutDialog(true)}
               >
                 Cerrar sesión
               </Stack.Toolbar.MenuAction>
+              {/* Submenú en línea: iOS lo separa con una línea del resto */}
+              <Stack.Toolbar.Menu inline>
+                <Stack.Toolbar.MenuAction
+                  icon="trash"
+                  destructive
+                  onPress={() => setDeleteStep("confirm")}
+                >
+                  Eliminar cuenta
+                </Stack.Toolbar.MenuAction>
+              </Stack.Toolbar.Menu>
             </Stack.Toolbar.Menu>
           </Stack.Toolbar>
         </>
@@ -562,6 +590,42 @@ export default function GroupsScreen() {
         cancelText="Cancelar"
         onConfirm={() => signOut()}
         onCancel={() => setShowSignOutDialog(false)}
+        blurTargetRef={backgroundRef}
+      />
+
+      <ConfirmDialog
+        visible={deleteStep === "confirm"}
+        title="¿Eliminar tu cuenta?"
+        message="Se borrarán tu perfil y todo lo que hayas creado o subido: mensajes, fotos, eventos, notas, gastos que pagaste y votos. Los grupos de los que eres propietario pasarán a otro miembro, y si no queda nadie se borrarán. No se puede deshacer."
+        type="error"
+        confirmText="Eliminar cuenta"
+        cancelText="Cancelar"
+        onConfirm={handleDeleteAccount}
+        onCancel={() =>
+          setDeleteStep((step) => (step === "confirm" ? null : step))
+        }
+        blurTargetRef={backgroundRef}
+      />
+
+      <ConfirmDialog
+        visible={deleteStep === "deleting"}
+        title="Eliminando tu cuenta…"
+        message="Esto puede tardar unos segundos. No cierres la app."
+        type="info"
+        showCancel={false}
+        onCancel={() => {}}
+        blurTargetRef={backgroundRef}
+      />
+
+      <ConfirmDialog
+        visible={deleteStep === "error"}
+        title="No se pudo eliminar la cuenta"
+        message="Comprueba tu conexión e inténtalo de nuevo. Tu cuenta sigue activa."
+        type="error"
+        showCancel={false}
+        confirmText="Entendido"
+        onConfirm={() => {}}
+        onCancel={() => setDeleteStep(null)}
         blurTargetRef={backgroundRef}
       />
     </BlurTargetView>
