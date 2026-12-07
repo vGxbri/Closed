@@ -3,289 +3,706 @@
  * Exploración, subida y reproducción de fotos y vídeos compartidos en el grupo.
  */
 import { Ionicons } from "@expo/vector-icons";
+import { useEvent } from "expo";
+import { BlurTargetView } from "expo-blur";
+import {
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
-import { BlurTargetView, BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Stack, useLocalSearchParams, useNavigation, useRouter, useFocusEffect } from "expo-router";
-import { VideoView, useVideoPlayer } from "expo-video";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
+import {
+  VideoView,
+  useVideoPlayer,
+  type VideoPlayer,
+  type VideoThumbnail,
+} from "expo-video";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Dimensions,
   FlatList,
   Pressable,
-  ScrollView,
+  StyleProp,
   StyleSheet,
-  TouchableOpacity,
-  View
+  View,
+  ViewStyle,
+  useWindowDimensions,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { File, Paths } from 'expo-file-system';
-import RNShare from 'react-native-share';
+import { File, Paths } from "expo-file-system";
+import RNShare from "react-native-share";
 
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   FadeIn,
   FadeInDown,
-  FadeInUp,
-  FadeOut,
-  FadeOutDown,
+  SlideInDown,
+  SlideOutDown,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
-import { CustomHeader } from "@/components/ui/CustomHeader";
 import { useModeration } from "@/components/moderation/useModeration";
+import { CircleButton } from "@/components/ui/CircleButton";
+import { ConfirmDialog, DialogType } from "@/components/ui/ConfirmDialog";
+import { CTAButton } from "@/components/ui/CTAButton";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
 import { OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
+import { StepTitle } from "@/components/ui/StepTitle";
 import { useAuth, useGroup } from "@/hooks";
-import { galleryService } from "@/services/gallery.service";
+import { useVideoThumbnail } from "@/hooks/useVideoThumbnail";
+import { canProcessMedia } from "@/lib/mediaProcessing";
+import { GALLERY_PAGE_SIZE, galleryService } from "@/services/gallery.service";
 import { GalleryImageWithUser } from "@/types/database";
-import { ConfirmDialog, DialogType } from "@/components/ui/ConfirmDialog";
-import { getOptimizedMediaUrl } from "@/lib/storage";
 
-const AnimatedImage = Animated.createAnimatedComponent(Image);
+const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const STORAGE_LIMIT_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB
 
+// Cuadrícula como la de Fotos: tres columnas cuadradas con una separación mínima
+const GRID_COLUMNS = 3;
+const GRID_GAP = 2;
+
 const formatBytes = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 };
 
-const getSimulatedHeight = (id: string) => {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = id.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  hash = Math.abs(hash);
-  return 180 + (hash % 120);
-};
-
-interface MasonryProps {
-  images: GalleryImageWithUser[];
-  onImagePress: (image: GalleryImageWithUser) => void;
-  isSelectionMode: boolean;
-  selectedImageIds: string[];
-  onToggleSelect: (id: string) => void;
-  onLongPress: (id: string) => void;
-  theme: any;
-}
-
-const MasonryGrid = React.memo<MasonryProps>(({ images, onImagePress, isSelectionMode, selectedImageIds, onToggleSelect, onLongPress, theme }) => {
-  const columns: GalleryImageWithUser[][] = [[], []];
-
-  images.forEach((img, i) => {
-    columns[i % 2].push(img);
+const formatShortDate = (date: string) =>
+  new Date(date).toLocaleDateString("es-ES", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
   });
 
-  return (
-    <View style={styles.masonryContainer}>
-      {columns.map((col, colIndex) => (
-        <View key={`col-${colIndex}`} style={styles.masonryColumn}>
-          {col.map((image, index) => {
-            const height = getSimulatedHeight(image.id);
-            const isSelected = selectedImageIds.includes(image.id);
+// Muelles de la transición: abrir y cerrar como en Fotos, y volver a su sitio al soltar
+const ZOOM_SPRING = { duration: 420, dampingRatio: 0.86 };
+const BACK_SPRING = { duration: 350, dampingRatio: 0.9 };
 
-            return (
-              <Animated.View
-                key={image.id}
-                entering={FadeInDown.duration(400).delay(index * 50)}
-                style={{ marginBottom: 12 }}
-              >
-                <Pressable
-                  onPress={() => isSelectionMode ? onToggleSelect(image.id) : onImagePress(image)}
-                  onLongPress={() => onLongPress(image.id)}
-                  style={({ pressed }) => [{ opacity: pressed ? 0.85 : 1 }]}
-                >
-                  <View>
-                    <AnimatedImage
-                      source={{ uri: getOptimizedMediaUrl(image.media_url, { width: 400 }) || image.media_url }}
-                      style={[styles.masonryImage, { height }]}
-                      contentFit="cover"
-                      transition={200}
-                    />
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
+type PreviewSource = { uri: string } | VideoThumbnail;
 
-                    {image.media_type === "video" && !isSelectionMode && (
-                      <View style={styles.videoIndicator}>
-                        <Ionicons name="play" size={16} color="#FFFFFF" />
-                      </View>
-                    )}
-
-
-                    {isSelectionMode && (
-                      <Animated.View
-                        entering={FadeIn.duration(200)}
-                        style={[
-                          styles.selectionOverlay,
-                          isSelected ? [styles.selectionOverlayActive, { borderColor: theme.colors.primary }] : null
-                        ]}
-                      >
-                        <Ionicons
-                          name={isSelected ? "checkmark-circle" : "ellipse-outline"}
-                          size={28}
-                          color={isSelected ? theme.colors.primary : "rgba(255,255,255,0.7)"}
-                          style={styles.selectionIcon}
-                        />
-                      </Animated.View>
-                    )}
-                  </View>
-                </Pressable>
-              </Animated.View>
-            );
-          })}
-        </View>
-      ))}
-    </View>
+// Miniatura de cada archivo: la subida con él, la foto original o, en vídeos
+// sin miniatura, un fotograma sacado en el móvil
+function useMediaPreview(item: GalleryImageWithUser): PreviewSource | null {
+  const frame = useVideoThumbnail(
+    item.media_type === "video" && !item.thumbnail_url ? item.media_url : null,
   );
-});
+  const uri =
+    item.thumbnail_url ?? (item.media_type === "image" ? item.media_url : null);
+  const uriSource = useMemo(() => (uri ? { uri } : null), [uri]);
+  return uriSource ?? frame;
+}
 
-MasonryGrid.displayName = "MasonryGrid";
+// Proporción de cada archivo: por sus columnas o, en los antiguos, al cargar su miniatura
+const knownAspects = new Map<string, number>();
 
-const SkeletonGrid = React.memo(() => {
+const getAspect = (item: GalleryImageWithUser) =>
+  item.width && item.height
+    ? item.width / item.height
+    : (knownAspects.get(item.id) ?? 1);
+
+// Marco del archivo en el visor: la foto ajustada a toda la pantalla; el vídeo, a su reproductor
+const getViewerRect = (item: GalleryImageWithUser): Rect => {
+  const aspect = getAspect(item);
+  const boxHeight =
+    item.media_type === "video" ? SCREEN_HEIGHT * 0.7 : SCREEN_HEIGHT;
+  const width = Math.min(SCREEN_WIDTH, boxHeight * aspect);
+  const height = width / aspect;
+  return {
+    x: (SCREEN_WIDTH - width) / 2,
+    y: (SCREEN_HEIGHT - height) / 2,
+    width,
+    height,
+  };
+};
+
+interface GalleryCellProps {
+  item: GalleryImageWithUser;
+  size: number;
+  isSelectionMode: boolean;
+  isSelected: boolean;
+  /** Abierta en el visor: la foto "sale" de su hueco mientras se ve. */
+  isHidden: boolean;
+  onPress: (item: GalleryImageWithUser) => void;
+  onLongPress: (item: GalleryImageWithUser) => void;
+  registerCell: (id: string, node: View | null) => void;
+}
+
+const GalleryCell = React.memo<GalleryCellProps>(
+  ({
+    item,
+    size,
+    isSelectionMode,
+    isSelected,
+    isHidden,
+    onPress,
+    onLongPress,
+    registerCell,
+  }) => {
+    const theme = useTheme();
+    const preview = useMediaPreview(item);
+    const itemId = item.id;
+
+    const setRef = useCallback(
+      (node: View | null) => registerCell(itemId, node),
+      [registerCell, itemId],
+    );
+
+    const handleLoad = useCallback(
+      (event: { source: { width: number; height: number } }) => {
+        const { width, height } = event.source;
+        if (width > 0 && height > 0) knownAspects.set(itemId, width / height);
+      },
+      [itemId],
+    );
+    const isVideo = item.media_type === "video";
+    const author = item.uploader?.display_name;
+    const label = `${isVideo ? "Vídeo" : "Foto"}${author ? ` de ${author}` : ""}, ${formatShortDate(item.created_at)}`;
+
+    return (
+      <Pressable
+        ref={setRef}
+        onPress={() => onPress(item)}
+        onLongPress={() => onLongPress(item)}
+        delayLongPress={300}
+        accessibilityRole={isSelectionMode ? "checkbox" : "imagebutton"}
+        accessibilityLabel={label}
+        accessibilityState={
+          isSelectionMode ? { checked: isSelected } : undefined
+        }
+        accessibilityHint={
+          isSelectionMode ? undefined : "Mantén pulsado para seleccionar"
+        }
+        style={({ pressed }) => [
+          {
+            width: size,
+            height: size,
+            backgroundColor: theme.dark
+              ? "rgba(255,255,255,0.08)"
+              : "rgba(0,0,0,0.05)",
+          },
+          pressed && styles.cellPressed,
+          isHidden && styles.cellHidden,
+        ]}
+      >
+        {preview ? (
+          <Image
+            source={preview}
+            onLoad={handleLoad}
+            recyclingKey={item.id}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={150}
+          />
+        ) : (
+          <View style={styles.cellPlaceholder}>
+            <Ionicons
+              name="videocam-outline"
+              size={26}
+              color={theme.colors.onSurfaceVariant}
+            />
+          </View>
+        )}
+
+        {isVideo && (
+          <View style={styles.videoBadge}>
+            <Ionicons name="play" size={11} color="#FFFFFF" />
+          </View>
+        )}
+
+        {isSelectionMode && (
+          <>
+            {isSelected && <View style={styles.selectedDim} />}
+            <View
+              style={[
+                styles.checkCircle,
+                isSelected
+                  ? { backgroundColor: theme.colors.primary }
+                  : styles.checkCircleEmpty,
+              ]}
+            >
+              {isSelected && (
+                <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+              )}
+            </View>
+          </>
+        )}
+      </Pressable>
+    );
+  },
+);
+
+GalleryCell.displayName = "GalleryCell";
+
+// Hueco de la primera carga: la misma rejilla, sin contenido
+const SkeletonGrid = React.memo(({ size }: { size: number }) => {
   const theme = useTheme();
-  const col1Heights = [220, 180, 250];
-  const col2Heights = [180, 260, 190];
+  const fill = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
 
   return (
-    <View style={styles.masonryContainer}>
-      <View style={styles.masonryColumn}>
-        {col1Heights.map((h, i) => (
-          <Animated.View key={`skel1-${i}`} entering={FadeIn.duration(300).delay(i * 40)} style={{ marginBottom: 12 }}>
-            <View style={[styles.masonryImage, { height: h, backgroundColor: theme.colors.surfaceVariant }]} />
-          </Animated.View>
-        ))}
-      </View>
-      <View style={styles.masonryColumn}>
-        {col2Heights.map((h, i) => (
-          <Animated.View key={`skel2-${i}`} entering={FadeIn.duration(300).delay(i * 40)} style={{ marginBottom: 12 }}>
-            <View style={[styles.masonryImage, { height: h, backgroundColor: theme.colors.surfaceVariant }]} />
-          </Animated.View>
-        ))}
-      </View>
-    </View>
+    <Animated.View entering={FadeIn.duration(300)} style={styles.skeletonGrid}>
+      {Array.from({ length: GRID_COLUMNS * 4 }).map((_, i) => (
+        <View
+          key={i}
+          style={{ width: size, height: size, backgroundColor: fill }}
+        />
+      ))}
+    </Animated.View>
   );
 });
 
 SkeletonGrid.displayName = "SkeletonGrid";
 
+// Espacio usado del límite del grupo, en una tarjeta como las del resto de la app
+const StorageCard = React.memo(({ used }: { used: number }) => {
+  const theme = useTheme();
+  const ratio = Math.min(used / STORAGE_LIMIT_BYTES, 1);
+  const tint = ratio > 0.9 ? theme.colors.error : theme.colors.primary;
+
+  return (
+    <SquircleView
+      style={[
+        styles.storageCard,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.outlineVariant,
+        },
+      ]}
+      cornerSmoothing={1}
+    >
+      <View
+        accessible
+        accessibilityLabel={`Almacenamiento: ${formatBytes(used)} de 1 GB usados`}
+        style={styles.storageRow}
+      >
+        <SquircleView
+          style={[styles.storageChip, { backgroundColor: `${tint}1F` }]}
+          cornerSmoothing={1}
+        >
+          <Ionicons name="cloud-outline" size={18} color={tint} />
+        </SquircleView>
+        <Text style={[styles.storageTitle, { color: theme.colors.onSurface }]}>
+          Almacenamiento
+        </Text>
+        <Text
+          style={[
+            styles.storageValue,
+            { color: theme.colors.onSurfaceVariant },
+          ]}
+        >
+          {formatBytes(used)} de 1 GB
+        </Text>
+      </View>
+      <View
+        style={[
+          styles.storageTrack,
+          {
+            backgroundColor: theme.dark
+              ? "rgba(255,255,255,0.08)"
+              : "rgba(0,0,0,0.05)",
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.storageFill,
+            {
+              width: `${Math.max(ratio * 100, used > 0 ? 1 : 0)}%`,
+              backgroundColor: tint,
+            },
+          ]}
+        />
+      </View>
+    </SquircleView>
+  );
+});
+
+StorageCard.displayName = "StorageCard";
+
+interface SelectionBarProps {
+  count: number;
+  onShare: () => void;
+  onDelete: () => void;
+}
+
+// Barra de acciones de la selección: cápsula de cristal en iOS 26+, superficie opaca en el resto
+function SelectionBar({ count, onShare, onDelete }: SelectionBarProps) {
+  const theme = useTheme();
+  const enabled = count > 0;
+  const label =
+    count === 0
+      ? "Selecciona fotos"
+      : `${count} ${count === 1 ? "seleccionado" : "seleccionados"}`;
+
+  const content = (
+    <View style={styles.selectionBarContent}>
+      <Pressable
+        onPress={onShare}
+        disabled={!enabled}
+        accessibilityRole="button"
+        accessibilityLabel="Compartir"
+        accessibilityState={{ disabled: !enabled }}
+        hitSlop={4}
+        style={styles.selectionBarButton}
+      >
+        <Ionicons
+          name="share-outline"
+          size={22}
+          color={enabled ? theme.colors.primary : theme.colors.outline}
+        />
+      </Pressable>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[styles.selectionBarText, { color: theme.colors.onSurface }]}
+      >
+        {label}
+      </Text>
+      <Pressable
+        onPress={onDelete}
+        disabled={!enabled}
+        accessibilityRole="button"
+        accessibilityLabel="Eliminar"
+        accessibilityState={{ disabled: !enabled }}
+        hitSlop={4}
+        style={styles.selectionBarButton}
+      >
+        <Ionicons
+          name="trash-outline"
+          size={22}
+          color={enabled ? theme.colors.error : theme.colors.outline}
+        />
+      </Pressable>
+    </View>
+  );
+
+  if (glassAvailable) {
+    return (
+      <GlassView style={styles.selectionBar} isInteractive>
+        {content}
+      </GlassView>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.selectionBar,
+        styles.selectionBarSolid,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.outlineVariant,
+        },
+      ]}
+    >
+      {content}
+    </View>
+  );
+}
+
 const formatTime = (seconds: number): string => {
-  if (!seconds || !isFinite(seconds)) return "0:00";
+  if (!seconds || !isFinite(seconds) || seconds < 0) return "0:00";
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 };
 
-const VideoPlayerItem = React.memo(({ url, isVisible, showUI, onToggleUI }: { url: string; isVisible: boolean; showUI: boolean; onToggleUI: (force?: boolean) => void }) => {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [isSeeking, setIsSeeking] = useState(false);
-  const scrubberWidth = useRef(SCREEN_WIDTH);
+type FadeStyle = ReturnType<typeof useAnimatedStyle<ViewStyle>>;
 
-  const player = useVideoPlayer(url, (p) => {
-    p.loop = true;
-  });
+interface ViewerGlassProps {
+  /** Con las barras ocultas el cristal se apaga en nativo; nunca se anima su opacidad. */
+  visible: boolean;
+  fade: FadeStyle;
+  style: StyleProp<ViewStyle>;
+  contentStyle?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    if (isVisible) {
-      timer = setTimeout(() => setIsMounted(true), 150);
-    } else {
-      setIsMounted(false);
-      setIsPlaying(false);
-    }
-    return () => clearTimeout(timer);
-  }, [isVisible]);
-
-  useEffect(() => {
-    if (!player || !isMounted) return;
-    if (isVisible) {
-      player.play();
-      setIsPlaying(true);
-    } else {
-      player.pause();
-    }
-  }, [isVisible, player, isMounted]);
-
-  useEffect(() => {
-    let interval: ReturnType<typeof setTimeout>;
-    if (isPlaying && player && isVisible && !isSeeking) {
-      interval = setInterval(() => {
-        setProgress(player.currentTime);
-        if (player.duration > 0) setDuration(player.duration);
-      }, 250);
-    }
-    return () => clearInterval(interval);
-  }, [isPlaying, player, isVisible, isSeeking]);
-
-  const togglePlayPause = () => {
-    if (!player) return;
-    if (isPlaying) {
-      player.pause();
-      setIsPlaying(false);
-      onToggleUI(true);
-    } else {
-      player.play();
-      setIsPlaying(true);
-      onToggleUI(false);
-    }
-  };
-
-  const toggleMute = () => {
-    if (!player) return;
-    const newMuted = !isMuted;
-    player.muted = newMuted;
-    setIsMuted(newMuted);
-  };
-
-  const seekTo = (time: number) => {
-    if (player) player.currentTime = time;
-  };
-
-  const scrubGesture = Gesture.Pan()
-    .onBegin((e) => {
-      runOnJS(setIsSeeking)(true);
-      const pct = Math.max(0, Math.min(1, e.x / SCREEN_WIDTH));
-      runOnJS(setProgress)(pct * (duration || 1));
-    })
-    .onUpdate((e) => {
-      const pct = Math.max(0, Math.min(1, e.x / SCREEN_WIDTH));
-      runOnJS(setProgress)(pct * (duration || 1));
-    })
-    .onEnd((e) => {
-      const pct = Math.max(0, Math.min(1, e.x / SCREEN_WIDTH));
-      const newTime = pct * (duration || 1);
-      runOnJS(setProgress)(newTime);
-      runOnJS(setIsSeeking)(false);
-      runOnJS(seekTo)(newTime);
-    });
-
-  const handleScrubberTap = (e: any) => {
-    if (!player || !duration) return;
-    const touchX = e.nativeEvent.locationX;
-    const newTime = (touchX / SCREEN_WIDTH) * duration;
-    player.currentTime = newTime;
-    setProgress(newTime);
-  };
-
-  const progressPct = duration > 0 ? (progress / duration) * 100 : 0;
+// Pieza de cristal oscuro del visor: en iOS 26+ el cristal se enciende y se apaga
+// por sí mismo y solo se desvanece lo de dentro; en el resto, un fondo oscuro opaco
+function ViewerGlass({
+  visible,
+  fade,
+  style,
+  contentStyle,
+  children,
+}: ViewerGlassProps) {
+  if (glassAvailable) {
+    return (
+      <GlassView
+        style={style}
+        colorScheme="dark"
+        isInteractive
+        glassEffectStyle={{
+          style: visible ? "regular" : "none",
+          animate: true,
+          animationDuration: 0.2,
+        }}
+      >
+        <Animated.View style={[styles.viewerGlassContent, contentStyle, fade]}>
+          {children}
+        </Animated.View>
+      </GlassView>
+    );
+  }
 
   return (
-    <View style={styles.videoWrapper}>
-      <Pressable style={styles.videoPressable} onPress={togglePlayPause}>
+    <Animated.View style={[style, styles.viewerSolid, fade]}>
+      <View style={[styles.viewerGlassContent, contentStyle]}>{children}</View>
+    </Animated.View>
+  );
+}
+
+interface ViewerButtonProps {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  visible: boolean;
+  fade: FadeStyle;
+  color?: string;
+}
+
+// Botón redondo del visor, como los de Fotos
+function ViewerButton({
+  icon,
+  label,
+  onPress,
+  visible,
+  fade,
+  color = "#FFFFFF",
+}: ViewerButtonProps) {
+  return (
+    <ViewerGlass visible={visible} fade={fade} style={styles.viewerCircle}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        hitSlop={6}
+        style={styles.viewerCirclePressable}
+      >
+        <Ionicons name={icon} size={22} color={color} />
+      </Pressable>
+    </ViewerGlass>
+  );
+}
+
+// Controles del vídeo que se está viendo: reproducir, tiempo, barra para saltar y sonido
+function VideoControls({
+  player,
+  visible,
+  fade,
+}: {
+  player: VideoPlayer;
+  visible: boolean;
+  fade: FadeStyle;
+}) {
+  const { isPlaying } = useEvent(player, "playingChange", {
+    isPlaying: player.playing,
+    oldIsPlaying: player.playing,
+  });
+  const { muted } = useEvent(player, "mutedChange", {
+    muted: player.muted,
+    oldMuted: player.muted,
+  });
+  const { currentTime } = useEvent(player, "timeUpdate", {
+    currentTime: player.currentTime,
+    currentLiveTimestamp: null,
+    currentOffsetFromLive: null,
+    bufferedPosition: 0,
+  });
+
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const trackWidth = useSharedValue(1);
+
+  useEffect(() => {
+    player.timeUpdateEventInterval = 0.25;
+  }, [player]);
+
+  const duration = player.duration > 0 ? player.duration : 0;
+  const shownTime = scrubTime ?? currentTime;
+  const progress = duration > 0 ? Math.min(shownTime / duration, 1) : 0;
+
+  const seekTo = (time: number) => {
+    player.currentTime = time;
+    setScrubTime(null);
+  };
+
+  // Tocar o arrastrar sobre la barra salta a ese punto
+  const scrubGesture = Gesture.Pan()
+    .minDistance(0)
+    .onBegin((e) => {
+      const pct = Math.max(0, Math.min(1, e.x / trackWidth.value));
+      runOnJS(setScrubTime)(pct * duration);
+    })
+    .onUpdate((e) => {
+      const pct = Math.max(0, Math.min(1, e.x / trackWidth.value));
+      runOnJS(setScrubTime)(pct * duration);
+    })
+    .onFinalize((e) => {
+      const pct = Math.max(0, Math.min(1, e.x / trackWidth.value));
+      runOnJS(seekTo)(pct * duration);
+    });
+
+  return (
+    <ViewerGlass
+      visible={visible}
+      fade={fade}
+      style={styles.videoControls}
+      contentStyle={styles.videoControlsContent}
+    >
+      <Pressable
+        onPress={() => (isPlaying ? player.pause() : player.play())}
+        accessibilityRole="button"
+        accessibilityLabel={isPlaying ? "Pausar" : "Reproducir"}
+        hitSlop={4}
+        style={styles.videoControlButton}
+      >
+        <Ionicons
+          name={isPlaying ? "pause" : "play"}
+          size={20}
+          color="#FFFFFF"
+        />
+      </Pressable>
+
+      <Text style={styles.videoTime}>{formatTime(shownTime)}</Text>
+
+      <GestureDetector gesture={scrubGesture}>
+        <View
+          style={styles.videoTrackHitbox}
+          onLayout={(e) => {
+            trackWidth.value = Math.max(e.nativeEvent.layout.width, 1);
+          }}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel="Posición del vídeo"
+          accessibilityValue={{
+            text: `${formatTime(shownTime)} de ${formatTime(duration)}`,
+          }}
+        >
+          <View style={styles.videoTrack}>
+            <View
+              style={[styles.videoTrackFill, { width: `${progress * 100}%` }]}
+            />
+          </View>
+          <View
+            style={[styles.videoTrackThumb, { left: `${progress * 100}%` }]}
+          />
+        </View>
+      </GestureDetector>
+
+      <Text style={styles.videoTime}>
+        -{formatTime(Math.max(duration - shownTime, 0))}
+      </Text>
+
+      <Pressable
+        onPress={() => {
+          player.muted = !muted;
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={muted ? "Activar sonido" : "Silenciar"}
+        hitSlop={4}
+        style={styles.videoControlButton}
+      >
+        <Ionicons
+          name={muted ? "volume-mute" : "volume-high"}
+          size={18}
+          color="#FFFFFF"
+        />
+      </Pressable>
+    </ViewerGlass>
+  );
+}
+
+// Página de vídeo: se reproduce sola al llegar a ella y se pausa al salir.
+// Sus controles van en la barra inferior del visor
+const VideoPlayerItem = React.memo(
+  ({
+    url,
+    poster,
+    isVisible,
+    onToggleUI,
+    onActivePlayer,
+  }: {
+    url: string;
+    poster: PreviewSource | null;
+    isVisible: boolean;
+    onToggleUI: (force?: boolean) => void;
+    onActivePlayer: React.Dispatch<React.SetStateAction<VideoPlayer | null>>;
+  }) => {
+    const [isMounted, setIsMounted] = useState(false);
+
+    const player = useVideoPlayer(url, (p) => {
+      p.loop = true;
+    });
+
+    useEffect(() => {
+      let timer: ReturnType<typeof setTimeout>;
+      if (isVisible) {
+        timer = setTimeout(() => setIsMounted(true), 150);
+      } else {
+        setIsMounted(false);
+      }
+      return () => clearTimeout(timer);
+    }, [isVisible]);
+
+    useEffect(() => {
+      if (!player) return;
+      if (isVisible && isMounted) {
+        player.play();
+        onActivePlayer(player);
+        return () => onActivePlayer((p) => (p === player ? null : p));
+      }
+      player.pause();
+    }, [isVisible, isMounted, player, onActivePlayer]);
+
+    return (
+      <Pressable
+        style={styles.videoWrapper}
+        onPress={() => onToggleUI()}
+        accessibilityLabel="Vídeo"
+      >
+        {/* La miniatura hace de portada mientras el vídeo carga */}
+        {poster && (
+          <Image
+            source={poster}
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+          />
+        )}
+
         {isVisible && isMounted && player && (
           <VideoView
             key={url}
@@ -295,76 +712,92 @@ const VideoPlayerItem = React.memo(({ url, isVisible, showUI, onToggleUI }: { ur
             nativeControls={false}
           />
         )}
-
-        {(!isPlaying || !isMounted) && (
-          <Animated.View
-            entering={FadeIn.duration(200)}
-            exiting={FadeOut.duration(200)}
-            style={styles.customPlayOverlay}
-          >
-            <BlurView intensity={40} tint="dark" style={styles.customPlayButton}>
-              <Ionicons name="play" size={36} color="#FFFFFF" style={{ marginLeft: 4 }} />
-            </BlurView>
-          </Animated.View>
-        )}
       </Pressable>
-
-      <View style={[styles.videoControlsContainer, { opacity: showUI || !isPlaying || isSeeking ? 1 : 0 }]}>
-        <TouchableOpacity onPress={toggleMute} style={styles.muteButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={18} color="#FFFFFF" />
-        </TouchableOpacity>
-
-        <Text style={styles.videoTimeText}>
-          {formatTime(progress)} / {formatTime(duration)}
-        </Text>
-      </View>
-
-      <GestureDetector gesture={scrubGesture}>
-        <Animated.View style={[styles.scrubberContainer, { opacity: showUI || !isPlaying || isSeeking ? 1 : 0 }]}>
-          <Pressable onPress={handleScrubberTap} style={styles.scrubberHitbox}>
-            <View style={styles.scrubberTrack}>
-              <View style={[styles.scrubberFill, { width: `${progressPct}%` }]} />
-              <View style={[styles.scrubberThumb, { left: `${progressPct}%` }]} />
-            </View>
-          </Pressable>
-        </Animated.View>
-      </GestureDetector>
-    </View>
-  );
-});
+    );
+  },
+);
 
 VideoPlayerItem.displayName = "VideoPlayerItem";
 
-const ViewerItem = React.memo(({ item, isVisible, showUI, onToggleUI }: { item: GalleryImageWithUser; isVisible: boolean; showUI: boolean; onToggleUI: (force?: boolean) => void }) => {
-  return (
-    <View style={styles.viewerItemContainer}>
-      {item.media_type === "video" ? (
-        <VideoPlayerItem
-          url={item.media_url}
-          isVisible={isVisible}
-          showUI={showUI}
-          onToggleUI={onToggleUI}
-        />
-      ) : (
-        <Pressable style={styles.imagePressable} onPress={() => onToggleUI()}>
-          <AnimatedImage
-            source={{ uri: getOptimizedMediaUrl(item.media_url, { width: 1080 }) || item.media_url }}
-            style={styles.viewerImage}
-            contentFit="contain"
+// Primero en el visor: la foto o el fotograma; un vídeo espera a su reproductor
+const ViewerItem = React.memo(
+  ({
+    item,
+    isVisible,
+    onToggleUI,
+    onActivePlayer,
+  }: {
+    item: GalleryImageWithUser;
+    isVisible: boolean;
+    onToggleUI: (force?: boolean) => void;
+    onActivePlayer: React.Dispatch<React.SetStateAction<VideoPlayer | null>>;
+  }) => {
+    const preview = useMediaPreview(item);
+
+    return (
+      <View style={styles.viewerItemContainer}>
+        {item.media_type === "video" ? (
+          <VideoPlayerItem
+            url={item.media_url}
+            poster={preview}
+            isVisible={isVisible}
+            onToggleUI={onToggleUI}
+            onActivePlayer={onActivePlayer}
           />
-        </Pressable>
-      )}
-    </View>
+        ) : (
+          <Pressable style={styles.imagePressable} onPress={() => onToggleUI()}>
+            {/* La miniatura, ya en caché por la cuadrícula, se ve al instante mientras llega la foto */}
+            <Image
+              source={{ uri: item.media_url }}
+              placeholder={
+                item.thumbnail_url ? { uri: item.thumbnail_url } : undefined
+              }
+              placeholderContentFit="contain"
+              recyclingKey={item.id}
+              style={styles.viewerImage}
+              contentFit="contain"
+              transition={150}
+            />
+          </Pressable>
+        )}
+      </View>
+    );
+  },
+);
+
+ViewerItem.displayName = "ViewerItem";
+
+// Imagen que viaja entre la celda y el visor: recortada como en la cuadrícula y
+// entera al llegar, porque el marco ya tiene su proporción
+const ZoomImage = React.memo(({ item }: { item: GalleryImageWithUser }) => {
+  const preview = useMediaPreview(item);
+  const isPhoto = item.media_type === "image";
+
+  return (
+    <Image
+      source={isPhoto ? { uri: item.media_url } : preview}
+      placeholder={isPhoto ? preview : undefined}
+      placeholderContentFit="cover"
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+    />
   );
 });
 
-ViewerItem.displayName = "ViewerItem";
+ZoomImage.displayName = "ZoomImage";
 
 interface ViewerProps {
   visible: boolean;
   images: GalleryImageWithUser[];
   initialIndex: number;
+  /** Celda desde la que se abre, para crecer desde ella; null si no se pudo medir. */
+  originRect: Rect | null;
+  /** Dónde está ahora la celda de un archivo, para volver a ella al cerrar. */
+  getCellRect: (id: string) => Promise<Rect | null>;
+  /** El archivo que se está viendo: su celda se oculta mientras tanto. */
+  onCurrentChange: (id: string) => void;
   onClose: () => void;
+  onShare: (image: GalleryImageWithUser) => void;
   onDelete: (image: GalleryImageWithUser) => void;
   canDelete: (image: GalleryImageWithUser) => boolean;
   /** Opciones para la foto de otra persona: reportarla o bloquear a quien la subió. */
@@ -372,190 +805,440 @@ interface ViewerProps {
   currentUserId?: string;
 }
 
-const MediaViewer = React.memo<ViewerProps>(({ visible, images, initialIndex, onClose, onDelete, canDelete, onOptions, currentUserId }) => {
-  const insets = useSafeAreaInsets();
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [showUI, setShowUI] = useState(true);
-  const [isClosing, setIsClosing] = useState(false);
-  const flatListRef = useRef<FlatList>(null);
+type ViewerPhase = "opening" | "open" | "closing";
 
-  const translateY = useSharedValue(0);
-  const scale = useSharedValue(1);
-  const backgroundOpacity = useSharedValue(1);
+const MediaViewer = React.memo<ViewerProps>(
+  ({
+    visible,
+    images,
+    initialIndex,
+    originRect,
+    getCellRect,
+    onCurrentChange,
+    onClose,
+    onShare,
+    onDelete,
+    canDelete,
+    onOptions,
+    currentUserId,
+  }) => {
+    const insets = useSafeAreaInsets();
+    const [currentIndex, setCurrentIndex] = useState(0);
+    const [showUI, setShowUI] = useState(true);
+    const [isDragging, setIsDragging] = useState(false);
+    // opening: la miniatura crece desde su celda; open: el carrusel; closing: vuelve a su celda
+    const [phase, setPhase] = useState<ViewerPhase>("open");
+    const [zoomItem, setZoomItem] = useState<GalleryImageWithUser | null>(null);
+    const [activePlayer, setActivePlayer] = useState<VideoPlayer | null>(null);
+    const closingRef = useRef(false);
 
-  useEffect(() => {
-    if (visible) {
-      setShowUI(true);
-      setIsClosing(false);
-      setCurrentIndex(initialIndex);
+    // Arrastre para cerrar
+    const translateX = useSharedValue(0);
+    const translateY = useSharedValue(0);
+    const scale = useSharedValue(1);
+    // Fondo negro: aparece con la foto y se aclara al arrastrarla
+    const backdrop = useSharedValue(0);
+    // Contenido de las barras: se desvanece por dentro del cristal
+    const ui = useSharedValue(0);
+    // Marco de la imagen que viaja entre la celda y el visor
+    const zoomX = useSharedValue(0);
+    const zoomY = useSharedValue(0);
+    const zoomW = useSharedValue(0);
+    const zoomH = useSharedValue(0);
+    const zoomOpacity = useSharedValue(1);
+
+    // Como en Fotos, las barras se van al arrastrar y durante las transiciones
+    const chromeVisible = visible && showUI && phase === "open" && !isDragging;
+
+    const finishOpen = useCallback(() => setPhase("open"), []);
+
+    const finishClose = useCallback(() => {
+      translateX.value = 0;
       translateY.value = 0;
       scale.value = 1;
-      backgroundOpacity.value = 1;
+      closingRef.current = false;
+      setZoomItem(null);
+      setIsDragging(false);
+      setPhase("open");
+      onClose();
+    }, [onClose, translateX, translateY, scale]);
 
-      setTimeout(() => {
-        if (flatListRef.current && initialIndex >= 0 && initialIndex < images.length) {
-          flatListRef.current.scrollToIndex({ index: initialIndex, animated: false });
-        }
-      }, 0);
-    }
-  }, [visible, initialIndex, images.length, translateY, scale, backgroundOpacity]);
+    // Antes de pintar: así nunca se ve el carrusel un instante antes de que crezca la miniatura
+    useLayoutEffect(() => {
+      if (!visible) return;
+      closingRef.current = false;
+      setShowUI(true);
+      setIsDragging(false);
+      setCurrentIndex(initialIndex);
+      translateX.value = 0;
+      translateY.value = 0;
+      scale.value = 1;
+      ui.value = 0;
+      backdrop.value = 0;
 
-  const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
-    if (viewableItems.length > 0) {
-      setCurrentIndex(viewableItems[0].index);
-    }
-  }).current;
+      const item = images[initialIndex];
+      if (originRect && item) {
+        const target = getViewerRect(item);
+        zoomX.value = originRect.x;
+        zoomY.value = originRect.y;
+        zoomW.value = originRect.width;
+        zoomH.value = originRect.height;
+        zoomOpacity.value = 1;
+        setZoomItem(item);
+        setPhase("opening");
 
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
-
-  const handleClose = useCallback(() => {
-    setIsClosing(false);
-    onClose();
-  }, [onClose]);
-
-  const panGesture = Gesture.Pan()
-    .enabled(visible && !isClosing)
-    .activeOffsetY([-10, 10])
-    .failOffsetX([-20, 20])
-    .onUpdate((event) => {
-      translateY.value = event.translationY;
-      scale.value = Math.max(0.8, 1 - Math.abs(event.translationY) / SCREEN_HEIGHT);
-      backgroundOpacity.value = Math.max(0.2, 1 - Math.abs(event.translationY) / (SCREEN_HEIGHT / 2));
-    })
-    .onEnd((event) => {
-      if (Math.abs(event.translationY) > 120 || Math.abs(event.velocityY) > 800) {
-        runOnJS(setIsClosing)(true);
-        const destY = event.translationY + event.velocityY * 0.2;
-        translateY.value = withTiming(destY, { duration: 250 });
-        scale.value = withTiming(0.4, { duration: 250 });
-        backgroundOpacity.value = withTiming(0, { duration: 250 }, (finished) => {
-          if (finished) runOnJS(handleClose)();
+        backdrop.value = withTiming(1, { duration: 250 });
+        zoomX.value = withSpring(target.x, ZOOM_SPRING);
+        zoomY.value = withSpring(target.y, ZOOM_SPRING);
+        zoomW.value = withSpring(target.width, ZOOM_SPRING);
+        zoomH.value = withSpring(target.height, ZOOM_SPRING, (finished) => {
+          if (finished) runOnJS(finishOpen)();
         });
       } else {
-        translateY.value = withTiming(0, { duration: 250 });
-        scale.value = withTiming(1, { duration: 250 });
-        backgroundOpacity.value = withTiming(1, { duration: 250 });
+        setPhase("open");
+        backdrop.value = withTiming(1, { duration: 200 });
       }
+      // Solo al abrir: borrar o cargar más fotos con el visor abierto no debe repetir la animación
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [visible]);
+
+    useEffect(() => {
+      ui.value = withTiming(chromeVisible ? 1 : 0, { duration: 200 });
+    }, [chromeVisible, ui]);
+
+    useEffect(() => {
+      const item = images[currentIndex];
+      if (visible && item) onCurrentChange(item.id);
+    }, [visible, currentIndex, images, onCurrentChange]);
+
+    // Vuelve a su celda desde donde esté ahora, también a medio arrastre
+    const beginClose = useCallback(async () => {
+      if (closingRef.current) return;
+      closingRef.current = true;
+
+      const item = images[currentIndex] ?? images[0];
+      if (!item) {
+        finishClose();
+        return;
+      }
+
+      const base = getViewerRect(item);
+      const s = scale.value;
+      const centerX = base.x + base.width / 2 + translateX.value;
+      const centerY = base.y + base.height / 2 + translateY.value;
+      const from = {
+        x: centerX - (base.width * s) / 2,
+        y: centerY - (base.height * s) / 2,
+        width: base.width * s,
+        height: base.height * s,
+      };
+
+      zoomX.value = from.x;
+      zoomY.value = from.y;
+      zoomW.value = from.width;
+      zoomH.value = from.height;
+      zoomOpacity.value = 1;
+      setZoomItem(item);
+      setPhase("closing");
+
+      const to = await getCellRect(item.id);
+      backdrop.value = withTiming(0, { duration: 250 });
+
+      if (to) {
+        zoomX.value = withSpring(to.x, ZOOM_SPRING);
+        zoomY.value = withSpring(to.y, ZOOM_SPRING);
+        zoomW.value = withSpring(to.width, ZOOM_SPRING);
+        zoomH.value = withSpring(to.height, ZOOM_SPRING, (finished) => {
+          if (finished) runOnJS(finishClose)();
+        });
+      } else {
+        // Su celda no está a la vista: se aleja hacia abajo y se desvanece
+        zoomY.value = withTiming(from.y + 80, { duration: 220 });
+        zoomOpacity.value = withTiming(0, { duration: 220 }, (finished) => {
+          if (finished) runOnJS(finishClose)();
+        });
+      }
+    }, [
+      images,
+      currentIndex,
+      finishClose,
+      getCellRect,
+      scale,
+      translateX,
+      translateY,
+      backdrop,
+      zoomX,
+      zoomY,
+      zoomW,
+      zoomH,
+      zoomOpacity,
+    ]);
+
+    const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
+      if (viewableItems.length > 0) {
+        setCurrentIndex(viewableItems[0].index);
+      }
+    }).current;
+
+    const viewabilityConfig = useRef({
+      itemVisiblePercentThreshold: 50,
+    }).current;
+
+    // Como en Fotos: la foto sigue al dedo, encoge al bajar y el fondo se aclara
+    const panGesture = Gesture.Pan()
+      .enabled(visible && phase === "open")
+      .activeOffsetY([-10, 10])
+      .failOffsetX([-20, 20])
+      .onStart(() => {
+        runOnJS(setIsDragging)(true);
+      })
+      .onUpdate((event) => {
+        translateX.value = event.translationX;
+        translateY.value = event.translationY;
+        const down = Math.max(event.translationY, 0);
+        scale.value = Math.max(0.6, 1 - down / (SCREEN_HEIGHT * 1.2));
+        backdrop.value = Math.max(
+          0,
+          1 - Math.abs(event.translationY) / (SCREEN_HEIGHT * 0.35),
+        );
+      })
+      .onEnd((event) => {
+        if (event.translationY > 100 || event.velocityY > 800) {
+          runOnJS(beginClose)();
+        } else {
+          translateX.value = withSpring(0, BACK_SPRING);
+          translateY.value = withSpring(0, BACK_SPRING);
+          scale.value = withSpring(1, BACK_SPRING);
+          backdrop.value = withTiming(1, { duration: 200 });
+          runOnJS(setIsDragging)(false);
+        }
+      });
+
+    const dragStyle = useAnimatedStyle(() => ({
+      transform: [
+        { translateX: translateX.value },
+        { translateY: translateY.value },
+        { scale: scale.value },
+      ],
+    }));
+
+    const backdropStyle = useAnimatedStyle(() => ({
+      opacity: backdrop.value,
+    }));
+
+    const zoomStyle = useAnimatedStyle(() => ({
+      left: zoomX.value,
+      top: zoomY.value,
+      width: zoomW.value,
+      height: zoomH.value,
+      opacity: zoomOpacity.value,
+    }));
+
+    const fade = useAnimatedStyle(() => ({ opacity: ui.value }));
+
+    if (images.length === 0) return null;
+
+    const currentImage = images[currentIndex] || images[0];
+    const isOwn = currentImage.uploaded_by === currentUserId;
+    const hasDeletePermission = canDelete(currentImage);
+    const isVideo = currentImage.media_type === "video";
+    const toggleUI = (force?: boolean) =>
+      setShowUI((prev) => (force !== undefined ? force : !prev));
+    const kind = isVideo ? "Vídeo" : "Foto";
+    const date = new Date(currentImage.created_at);
+    const dateText = date.toLocaleDateString("es-ES", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    const timeText = date.toLocaleTimeString("es-ES", {
+      hour: "2-digit",
+      minute: "2-digit",
     });
 
-  const animatedImageStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }, { scale: scale.value }],
-  }));
+    return (
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          { zIndex: visible ? 1000 : -1, elevation: visible ? 100 : 0 },
+        ]}
+        pointerEvents={visible ? "auto" : "none"}
+      >
+        {visible && (
+          <>
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.viewerBackdrop,
+                backdropStyle,
+              ]}
+            />
 
-  const animatedBackgroundStyle = useAnimatedStyle(() => ({
-    opacity: backgroundOpacity.value,
-  }));
+            <GestureDetector gesture={panGesture}>
+              <Animated.View
+                style={[
+                  styles.viewerList,
+                  dragStyle,
+                  phase !== "open" && styles.viewerListHidden,
+                ]}
+              >
+                <FlatList
+                  data={images}
+                  horizontal
+                  pagingEnabled
+                  scrollEnabled={phase === "open"}
+                  showsHorizontalScrollIndicator={false}
+                  keyExtractor={(item) => item.id}
+                  onViewableItemsChanged={onViewableItemsChanged}
+                  viewabilityConfig={viewabilityConfig}
+                  getItemLayout={(data, index) => ({
+                    length: SCREEN_WIDTH,
+                    offset: SCREEN_WIDTH * index,
+                    index,
+                  })}
+                  initialScrollIndex={
+                    initialIndex >= 0 && initialIndex < images.length
+                      ? initialIndex
+                      : 0
+                  }
+                  // Solo la foto actual y sus vecinas: cada página carga una foto entera o un reproductor
+                  initialNumToRender={1}
+                  maxToRenderPerBatch={2}
+                  windowSize={3}
+                  renderItem={({ item, index }) => (
+                    <ViewerItem
+                      item={item}
+                      isVisible={index === currentIndex && phase === "open"}
+                      onToggleUI={toggleUI}
+                      onActivePlayer={setActivePlayer}
+                    />
+                  )}
+                />
+              </Animated.View>
+            </GestureDetector>
 
-  const topUIStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(showUI ? 1 : 0, { duration: 200 }),
-    transform: [{ translateY: withTiming(showUI ? 0 : -20, { duration: 200 }) }]
-  }));
+            {phase !== "open" && zoomItem && (
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.zoomFrame, zoomStyle]}
+              >
+                <ZoomImage item={zoomItem} />
+              </Animated.View>
+            )}
 
-  const bottomUIStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(showUI ? 1 : 0, { duration: 200 }),
-    transform: [{ translateY: withTiming(showUI ? 0 : 20, { duration: 200 }) }]
-  }));
-
-  if (images.length === 0) return null;
-
-  const currentImage = images[currentIndex] || images[0];
-  const hasDeletePermission = currentImage ? canDelete(currentImage) : false;
-  const toggleUI = (force?: boolean) => setShowUI(prev => force !== undefined ? force : !prev);
-
-  return (
-    <View
-      style={[
-        StyleSheet.absoluteFill,
-        { zIndex: visible ? 1000 : -1, elevation: visible ? 100 : 0 }
-      ]}
-      pointerEvents={visible ? "auto" : "none"}
-    >
-      {visible && (
-        <>
-          <Animated.View style={[StyleSheet.absoluteFill, animatedBackgroundStyle]}>
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.95)" }]} />
-          </Animated.View>
-
-          <Animated.View style={[{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 }, animatedBackgroundStyle, topUIStyle]} pointerEvents={showUI ? "box-none" : "none"}>
-            <Animated.View entering={FadeInUp.duration(400)} style={[styles.viewerTopBar, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
-              <TouchableOpacity onPress={handleClose} style={styles.viewerCloseBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                <Ionicons name="close" size={26} color="#FFFFFF" />
-              </TouchableOpacity>
-
-              <View style={styles.viewerTopInfo}>
-                {currentImage.uploader && <Text style={styles.viewerAuthor}>{currentImage.uploader.display_name}</Text>}
-                <Text style={styles.viewerDate}>
-                  {new Date(currentImage.created_at).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}
-                </Text>
-              </View>
-
-              {currentImage.uploaded_by !== currentUserId && (
-                <TouchableOpacity
-                  onPress={() => onOptions(currentImage)}
-                  style={styles.viewerOptionsBtn}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Reportar o bloquear"
-                >
-                  <Ionicons name="flag-outline" size={19} color="#FFFFFF" />
-                </TouchableOpacity>
-              )}
-
-              {hasDeletePermission && (
-                <TouchableOpacity onPress={() => onDelete(currentImage)} style={styles.viewerDeleteBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                  <Ionicons name="trash-outline" size={20} color="#FF6B6B" />
-                </TouchableOpacity>
-              )}
-            </Animated.View>
-          </Animated.View>
-
-          <GestureDetector gesture={panGesture}>
-            <Animated.View style={[{ flex: 1 }, animatedImageStyle]}>
-              <FlatList
-                ref={flatListRef}
-                data={images}
-                horizontal
-                pagingEnabled
-                showsHorizontalScrollIndicator={false}
-                keyExtractor={(item) => item.id}
-                onViewableItemsChanged={onViewableItemsChanged}
-                viewabilityConfig={viewabilityConfig}
-                getItemLayout={(data, index) => ({ length: SCREEN_WIDTH, offset: SCREEN_WIDTH * index, index })}
-                initialScrollIndex={initialIndex >= 0 && initialIndex < images.length ? initialIndex : 0}
-                renderItem={({ item, index }) => (
-                  <ViewerItem
-                    item={item}
-                    isVisible={index === currentIndex}
-                    showUI={showUI}
-                    onToggleUI={toggleUI}
-                  />
-                )}
+            {/* Arriba: volver, quién y cuándo, y más opciones */}
+            <View
+              style={[styles.viewerTop, { paddingTop: insets.top + 6 }]}
+              pointerEvents={chromeVisible ? "box-none" : "none"}
+            >
+              <ViewerButton
+                icon="chevron-back"
+                label="Cerrar"
+                onPress={beginClose}
+                visible={chromeVisible}
+                fade={fade}
               />
-            </Animated.View>
-          </GestureDetector>
 
-          <Animated.View style={[{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10 }, animatedBackgroundStyle, bottomUIStyle]} pointerEvents={showUI ? "box-none" : "none"}>
-            <Animated.View entering={FadeInDown.duration(400)} style={[styles.viewerBottomBar, { paddingBottom: Math.max(insets.bottom, 20) + 20 }]}>
-              {currentImage.caption ? (
-                <Text style={styles.viewerCaption}>{currentImage.caption}</Text>
-              ) : (
-                <View style={styles.viewerMetadataRow}>
-                  <View style={styles.viewerMetadataItem}>
-                    <Ionicons name={currentImage.media_type === "video" ? "videocam-outline" : "image-outline"} size={14} color="rgba(255,255,255,0.5)" />
-                    <Text style={styles.viewerMetadataText}>{formatBytes(currentImage.file_size || 0)}</Text>
-                  </View>
-                  <View style={styles.viewerMetadataItem}>
-                    <Text style={styles.viewerMetadataText}>{currentIndex + 1} de {images.length}</Text>
-                  </View>
+              <ViewerGlass
+                visible={chromeVisible}
+                fade={fade}
+                style={styles.viewerTitle}
+                contentStyle={styles.viewerTitleContent}
+              >
+                <View
+                  accessible
+                  accessibilityRole="header"
+                  accessibilityLabel={`${kind}${currentImage.uploader ? ` de ${currentImage.uploader.display_name}` : ""}, ${dateText} a las ${timeText}`}
+                  style={styles.viewerTitleContent}
+                >
+                  <Text numberOfLines={1} style={styles.viewerTitleMain}>
+                    {currentImage.uploader?.display_name ?? kind}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.viewerTitleSub}>
+                    {dateText} · {timeText}
+                  </Text>
                 </View>
+              </ViewerGlass>
+
+              {isOwn ? (
+                <View style={styles.viewerCircle} />
+              ) : (
+                <ViewerButton
+                  icon="ellipsis-horizontal"
+                  label="Reportar o bloquear"
+                  onPress={() => onOptions(currentImage)}
+                  visible={chromeVisible}
+                  fade={fade}
+                />
               )}
-            </Animated.View>
-          </Animated.View>
-        </>
-      )}
-    </View>
-  );
-});
+            </View>
+
+            {/* Abajo: pie de foto, controles del vídeo y acciones */}
+            <View
+              style={[
+                styles.viewerBottom,
+                { paddingBottom: Math.max(insets.bottom, 12) + 4 },
+              ]}
+              pointerEvents={chromeVisible ? "box-none" : "none"}
+            >
+              {currentImage.caption ? (
+                <Animated.Text style={[styles.viewerCaption, fade]}>
+                  {currentImage.caption}
+                </Animated.Text>
+              ) : null}
+
+              {isVideo && activePlayer && (
+                <VideoControls
+                  key={currentImage.id}
+                  player={activePlayer}
+                  visible={chromeVisible}
+                  fade={fade}
+                />
+              )}
+
+              <View style={styles.viewerToolbar}>
+                <ViewerButton
+                  icon="share-outline"
+                  label="Compartir"
+                  onPress={() => onShare(currentImage)}
+                  visible={chromeVisible}
+                  fade={fade}
+                />
+
+                <ViewerGlass
+                  visible={chromeVisible}
+                  fade={fade}
+                  style={styles.viewerInfo}
+                  contentStyle={styles.viewerInfoContent}
+                >
+                  <Text style={styles.viewerInfoText}>
+                    {currentIndex + 1} de {images.length}
+                    {currentImage.file_size
+                      ? ` · ${formatBytes(currentImage.file_size)}`
+                      : ""}
+                  </Text>
+                </ViewerGlass>
+
+                {hasDeletePermission ? (
+                  <ViewerButton
+                    icon="trash-outline"
+                    label="Eliminar"
+                    onPress={() => onDelete(currentImage)}
+                    visible={chromeVisible}
+                    fade={fade}
+                    color="#FF453A"
+                  />
+                ) : (
+                  <View style={styles.viewerCircle} />
+                )}
+              </View>
+            </View>
+          </>
+        )}
+      </View>
+    );
+  },
+);
 
 MediaViewer.displayName = "MediaViewer";
 
@@ -564,6 +1247,7 @@ export default function GalleryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
   const { showSnackbar } = useSnackbar();
   const { user } = useAuth();
 
@@ -572,14 +1256,28 @@ export default function GalleryScreen() {
   const canUploadGallery =
     isAdmin || (group?.settings?.allow_member_upload_gallery ?? true);
 
+  const cellSize = Math.floor(
+    (windowWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
+  );
+
   const [allImages, setImages] = useState<GalleryImageWithUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
 
   const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
   const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerOrigin, setViewerOrigin] = useState<Rect | null>(null);
+  // Celda del archivo abierto en el visor, oculta mientras tanto
+  const [hiddenId, setHiddenId] = useState<string | null>(null);
+  const cellRefs = useRef(new Map<string, View>());
   const [storageUsed, setStorageUsed] = useState(0);
 
   const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -593,10 +1291,10 @@ export default function GalleryScreen() {
     type?: DialogType;
   }>({
     visible: false,
-    title: '',
-    message: '',
+    title: "",
+    message: "",
     onConfirm: () => {},
-    type: 'confirm'
+    type: "confirm",
   });
 
   const navigation = useNavigation();
@@ -612,7 +1310,9 @@ export default function GalleryScreen() {
   );
 
   // La foto del menú se conserva mientras la hoja se cierra
-  const [optionsImage, setOptionsImage] = useState<GalleryImageWithUser | null>(null);
+  const [optionsImage, setOptionsImage] = useState<GalleryImageWithUser | null>(
+    null,
+  );
   const [optionsVisible, setOptionsVisible] = useState(false);
 
   const handleImageOptions = useCallback((image: GalleryImageWithUser) => {
@@ -634,135 +1334,239 @@ export default function GalleryScreen() {
     };
   }, [navigation]);
 
-  const fetchImages = useCallback(async (pageNum: number = 0, append: boolean = false) => {
-    if (!id) return;
-    try {
-      if (!append) setIsLoading(true);
-      const [imageData, storageData] = await Promise.all([
-        galleryService.getGroupImages(id, pageNum),
-        pageNum === 0 ? galleryService.getStorageUsed(id) : Promise.resolve(storageUsed),
-      ]);
+  // La primera página trae también el total y el espacio usado. Al volver a la
+  // pantalla se recarga sin el esqueleto, que solo sale en la primera carga
+  const fetchImages = useCallback(
+    async (pageNum: number, append: boolean) => {
+      if (!id) return;
+      try {
+        const [imageData, summary] = await Promise.all([
+          galleryService.getGroupImages(id, pageNum),
+          pageNum === 0
+            ? Promise.all([
+                galleryService.getStorageUsed(id),
+                galleryService.getImageCount(id),
+              ])
+            : Promise.resolve(null),
+        ]);
 
-      if (append) {
-        setImages((prev) => [...prev, ...imageData]);
-      } else {
-        setImages(imageData);
+        setImages((prev) => {
+          if (!append) return imageData;
+          const known = new Set(prev.map((img) => img.id));
+          return [...prev, ...imageData.filter((img) => !known.has(img.id))];
+        });
+        if (summary) {
+          setStorageUsed(summary[0]);
+          setTotalCount(summary[1]);
+        }
+        setPage(pageNum);
+        setHasMore(imageData.length >= GALLERY_PAGE_SIZE);
+      } catch {
+        showSnackbar("Error al cargar la galería", "error");
+      } finally {
+        setIsLoading(false);
       }
-      setStorageUsed(storageData);
-      setHasMore(imageData.length >= 20);
-    } catch {
-      showSnackbar("Error al cargar la galería", "error");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [id, showSnackbar, storageUsed]);
+    },
+    [id, showSnackbar],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      fetchImages(0);
-    }, [fetchImages])
+      fetchImages(0, false);
+    }, [fetchImages]),
   );
 
-  const loadMore = useCallback(() => {
-    if (!hasMore || isLoading) return;
-    const nextPage = page + 1;
-    setPage(nextPage);
-    fetchImages(nextPage, true);
+  const loadMore = useCallback(async () => {
+    if (!hasMore || isLoading || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setIsLoadingMore(true);
+    await fetchImages(page + 1, true);
+    loadingMoreRef.current = false;
+    setIsLoadingMore(false);
   }, [hasMore, isLoading, page, fetchImages]);
 
   const handleUpload = useCallback(async () => {
     if (!canUploadGallery) {
       showSnackbar(
         "Solo los administradores pueden subir al archivo en este grupo",
-        "info"
+        "info",
       );
       return;
     }
+    let uploaded = false;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images', 'videos'],
+        mediaTypes: ["images", "videos"],
         allowsMultipleSelection: true,
-        quality: 0.8,
+        // Con el procesado en el móvil la compresión se hace una sola vez, al subir
+        quality: canProcessMedia ? 1 : 0.8,
         selectionLimit: 10,
       });
 
       if (result.canceled || result.assets.length === 0) return;
 
-      setIsUploading(true);
-      const uris = result.assets.map((a) => a.uri);
+      const assets = result.assets.map((a) => ({
+        uri: a.uri,
+        type: a.type,
+        width: a.width,
+        height: a.height,
+      }));
 
-      await galleryService.uploadMultipleImages(id as string, uris);
+      setUploadProgress({ done: 0, total: assets.length });
+      uploaded = true;
 
-      showSnackbar(`${uris.length} ${uris.length === 1 ? "archivo subido" : "archivos subidos"}`, "success");
+      await galleryService.uploadMultipleMedia(id as string, assets, (done) =>
+        setUploadProgress({ done, total: assets.length }),
+      );
 
-      setPage(0);
-      await fetchImages(0);
+      showSnackbar(
+        `${assets.length} ${assets.length === 1 ? "archivo subido" : "archivos subidos"}`,
+        "success",
+      );
     } catch (error: any) {
       showSnackbar(error.message || "Error al subir los archivos", "error");
     } finally {
-      setIsUploading(false);
+      setUploadProgress(null);
+      // También tras un fallo: los que llegaron a subirse ya están en el grupo
+      if (uploaded) await fetchImages(0, false);
     }
   }, [id, showSnackbar, fetchImages, canUploadGallery]);
 
-  const handleDelete = useCallback(async (image: GalleryImageWithUser) => {
-    setConfirmDialog({
-      visible: true,
-      title: "Eliminar foto",
-      message: "¿Estás seguro de que quieres eliminar esta foto? Esta acción no se puede deshacer.",
-      type: "error",
-      onConfirm: async () => {
-        try {
-          await galleryService.deleteImage(image.id, image.media_url);
-          setImages((prev) => prev.filter((i) => i.id !== image.id));
-          setViewerVisible(false);
-          showSnackbar("Foto eliminada", "success");
-        } catch {
-          showSnackbar("Error al eliminar la foto", "error");
+  const removeFromList = useCallback((removed: GalleryImageWithUser[]) => {
+    const ids = new Set(removed.map((img) => img.id));
+    setImages((prev) => prev.filter((img) => !ids.has(img.id)));
+    setTotalCount((count) => Math.max(0, count - removed.length));
+    setStorageUsed((used) =>
+      Math.max(
+        0,
+        used - removed.reduce((sum, img) => sum + (img.file_size || 0), 0),
+      ),
+    );
+  }, []);
+
+  const closeViewer = useCallback(() => {
+    setViewerVisible(false);
+    setHiddenId(null);
+  }, []);
+
+  const handleDelete = useCallback(
+    async (image: GalleryImageWithUser) => {
+      const isVideo = image.media_type === "video";
+      setConfirmDialog({
+        visible: true,
+        title: isVideo ? "Eliminar vídeo" : "Eliminar foto",
+        message: `¿Seguro que quieres eliminar ${isVideo ? "este vídeo" : "esta foto"}? Esta acción no se puede deshacer.`,
+        type: "error",
+        onConfirm: async () => {
+          try {
+            await galleryService.deleteImage(image);
+            removeFromList([image]);
+            closeViewer();
+            showSnackbar(
+              isVideo ? "Vídeo eliminado" : "Foto eliminada",
+              "success",
+            );
+          } catch {
+            showSnackbar("Error al eliminar", "error");
+          }
+        },
+      });
+    },
+    [showSnackbar, removeFromList, closeViewer],
+  );
+
+  const canDeleteImage = useCallback(
+    (image: GalleryImageWithUser) => {
+      return image.uploaded_by === user?.id || isAdmin;
+    },
+    [user, isAdmin],
+  );
+
+  const registerCell = useCallback((imageId: string, node: View | null) => {
+    if (node) cellRefs.current.set(imageId, node);
+    else cellRefs.current.delete(imageId);
+  }, []);
+
+  // Posición en pantalla de una celda; null si no está montada o no se ve
+  const getCellRect = useCallback(
+    (imageId: string) =>
+      new Promise<Rect | null>((resolve) => {
+        const node = cellRefs.current.get(imageId);
+        if (!node) {
+          resolve(null);
+          return;
         }
-      },
-    });
-  }, [showSnackbar]);
+        node.measureInWindow((x, y, width, height) => {
+          const onScreen = width > 0 && y + height > 0 && y < SCREEN_HEIGHT;
+          resolve(onScreen ? { x, y, width, height } : null);
+        });
+      }),
+    [],
+  );
 
-  const canDeleteImage = useCallback((image: GalleryImageWithUser) => {
-    return image.uploaded_by === user?.id || isAdmin;
-  }, [user, isAdmin]);
+  const openViewer = useCallback(
+    async (image: GalleryImageWithUser) => {
+      const index = images.findIndex((img) => img.id === image.id);
+      const origin = await getCellRect(image.id);
+      setViewerOrigin(origin);
+      setViewerInitialIndex(index >= 0 ? index : 0);
+      setHiddenId(image.id);
+      setViewerVisible(true);
+    },
+    [images, getCellRect],
+  );
 
-  const openViewer = useCallback((image: GalleryImageWithUser) => {
-    const index = images.findIndex((img) => img.id === image.id);
-    setViewerInitialIndex(index >= 0 ? index : 0);
-    setViewerVisible(true);
-  }, [images]);
+  const startSelection = useCallback(() => {
+    setIsSelectionMode(true);
+    setSelectedImageIds([]);
+  }, []);
 
-  const toggleSelectionMode = useCallback(() => {
-    setIsSelectionMode((prev) => !prev);
+  const exitSelection = useCallback(() => {
+    setIsSelectionMode(false);
     setSelectedImageIds([]);
   }, []);
 
   const handleToggleSelect = useCallback((imageId: string) => {
+    Haptics.selectionAsync();
     setSelectedImageIds((prev) =>
-      prev.includes(imageId) ? prev.filter((id) => id !== imageId) : [...prev, imageId]
+      prev.includes(imageId)
+        ? prev.filter((id) => id !== imageId)
+        : [...prev, imageId],
     );
   }, []);
 
-  const handleLongPress = useCallback((imageId: string) => {
-    if (!isSelectionMode) {
+  const handleCellPress = useCallback(
+    (image: GalleryImageWithUser) => {
+      if (isSelectionMode) handleToggleSelect(image.id);
+      else openViewer(image);
+    },
+    [isSelectionMode, handleToggleSelect, openViewer],
+  );
+
+  // Mantener pulsado empieza la selección con esa foto ya marcada
+  const handleCellLongPress = useCallback(
+    (image: GalleryImageWithUser) => {
+      if (isSelectionMode) {
+        handleToggleSelect(image.id);
+        return;
+      }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setIsSelectionMode(true);
-      setSelectedImageIds([imageId]);
-    }
-  }, [isSelectionMode]);
+      setSelectedImageIds([image.id]);
+    },
+    [isSelectionMode, handleToggleSelect],
+  );
 
-  const handleShareSelected = async () => {
-    if (selectedImageIds.length === 0) return;
-
-    const filesToShare = images.filter((img) => selectedImageIds.includes(img.id));
-
-    try {
+  // Descarga los originales a la caché y abre la hoja de compartir del sistema
+  const shareMedia = useCallback(
+    async (filesToShare: GalleryImageWithUser[]) => {
       showSnackbar("Preparando archivos para compartir...", "info");
 
       const localFileUris = await Promise.all(
         filesToShare.map(async (img) => {
-          const ext = img.media_url.split('.').pop()?.split('?')[0] || (img.media_type === "video" ? "mp4" : "jpg");
+          const ext =
+            img.media_url.split(".").pop()?.split("?")[0] ||
+            (img.media_type === "video" ? "mp4" : "jpg");
           const fileName = `share_${img.id}.${ext}`;
 
           const localFile = new File(Paths.cache, fileName);
@@ -772,19 +1576,40 @@ export default function GalleryScreen() {
           }
 
           return localFile.uri;
-        })
+        }),
       );
 
       await RNShare.open({
         urls: localFileUris,
-        type: '*/*',
-        title: 'Archivos multimedia de Closed',
+        type: "*/*",
+        title: "Archivos multimedia de Closed",
         failOnCancel: false,
       });
+    },
+    [showSnackbar],
+  );
 
-      setIsSelectionMode(false);
-      setSelectedImageIds([]);
+  const handleShareOne = useCallback(
+    async (image: GalleryImageWithUser) => {
+      try {
+        await shareMedia([image]);
+      } catch {
+        showSnackbar("Hubo un problema al compartir el archivo", "error");
+      }
+    },
+    [shareMedia, showSnackbar],
+  );
 
+  const handleShareSelected = async () => {
+    if (selectedImageIds.length === 0) return;
+
+    const filesToShare = images.filter((img) =>
+      selectedImageIds.includes(img.id),
+    );
+
+    try {
+      await shareMedia(filesToShare);
+      exitSelection();
     } catch {
       showSnackbar("Hubo un problema al compartir los archivos", "error");
     }
@@ -792,218 +1617,261 @@ export default function GalleryScreen() {
 
   const handleDeleteSelected = () => {
     if (selectedImageIds.length === 0) return;
-    
+
+    const count = selectedImageIds.length;
     setConfirmDialog({
       visible: true,
       title: "Borrar selección",
-      message: `¿Estás seguro de que quieres eliminar ${selectedImageIds.length} archivo(s)?`,
+      message: `¿Seguro que quieres eliminar ${count === 1 ? "1 archivo" : `${count} archivos`}? Esta acción no se puede deshacer.`,
       type: "error",
       onConfirm: async () => {
-        const toDelete = images.filter(img => selectedImageIds.includes(img.id));
-        const unauthorized = toDelete.filter(img => !canDeleteImage(img));
+        const toDelete = images.filter((img) =>
+          selectedImageIds.includes(img.id),
+        );
+        const unauthorized = toDelete.filter((img) => !canDeleteImage(img));
 
         if (unauthorized.length > 0) {
           setConfirmDialog({
             visible: true,
             title: "Aviso",
-            message: "Solo puedes borrar los archivos que tú has subido o debes ser administrador del grupo.",
+            message:
+              "Solo puedes borrar los archivos que tú has subido o debes ser administrador del grupo.",
             type: "warning",
             onConfirm: () => {},
           });
           return;
         }
 
+        const deleted: GalleryImageWithUser[] = [];
         try {
           for (const img of toDelete) {
-            await galleryService.deleteImage(img.id, img.media_url);
+            await galleryService.deleteImage(img);
+            deleted.push(img);
           }
-          setImages(prev => prev.filter(img => !selectedImageIds.includes(img.id)));
-          setSelectedImageIds([]);
-          setIsSelectionMode(false);
-          showSnackbar(`${toDelete.length} archivo(s) eliminado(s)`, "success");
+          showSnackbar(
+            `${deleted.length} ${deleted.length === 1 ? "archivo eliminado" : "archivos eliminados"}`,
+            "success",
+          );
         } catch {
           showSnackbar("Error al eliminar", "error");
+        } finally {
+          removeFromList(deleted);
+          exitSelection();
         }
-      }
+      },
     });
   };
 
+  const selectedSet = useMemo(
+    () => new Set(selectedImageIds),
+    [selectedImageIds],
+  );
+
+  const renderCell = useCallback(
+    ({ item }: { item: GalleryImageWithUser }) => (
+      <GalleryCell
+        item={item}
+        size={cellSize}
+        isSelectionMode={isSelectionMode}
+        isSelected={selectedSet.has(item.id)}
+        isHidden={item.id === hiddenId}
+        onPress={handleCellPress}
+        onLongPress={handleCellLongPress}
+        registerCell={registerCell}
+      />
+    ),
+    [
+      cellSize,
+      isSelectionMode,
+      selectedSet,
+      hiddenId,
+      handleCellPress,
+      handleCellLongPress,
+      registerCell,
+    ],
+  );
+
+  const subtitle =
+    totalCount > 0
+      ? `${totalCount} ${totalCount === 1 ? "archivo compartido" : "archivos compartidos"}`
+      : "Las fotos y vídeos del grupo";
+
+  const listHeader = (
+    <View style={{ paddingTop: insets.top + TOP_BAR_HEIGHT }}>
+      <StepTitle main="Archivo del" accent="grupo" subtitle={subtitle} />
+      <StorageCard used={storageUsed} />
+    </View>
+  );
+
+  const listEmpty = isLoading ? (
+    <SkeletonGrid size={cellSize} />
+  ) : (
+    <Animated.View
+      entering={FadeInDown.duration(400)}
+      style={styles.emptyContainer}
+    >
+      <SquircleView
+        style={[
+          styles.emptyCard,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.outlineVariant,
+          },
+        ]}
+        cornerSmoothing={1}
+      >
+        <SquircleView
+          style={[
+            styles.emptyChip,
+            { backgroundColor: `${theme.colors.primary}1F` },
+          ]}
+          cornerSmoothing={1}
+        >
+          <Ionicons
+            name="images-outline"
+            size={32}
+            color={theme.colors.primary}
+          />
+        </SquircleView>
+        <Text
+          accessibilityRole="header"
+          style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
+        >
+          Aún no hay fotos
+        </Text>
+        <Text
+          style={[
+            styles.emptySubtitle,
+            { color: theme.colors.onSurfaceVariant },
+          ]}
+        >
+          {canUploadGallery
+            ? "Sube la primera foto y empieza a llenar el archivo de recuerdos del grupo."
+            : "El archivo de recuerdos del grupo aún está vacío."}
+        </Text>
+        {canUploadGallery && (
+          <CTAButton
+            title="Subir fotos"
+            iconName="add"
+            onPress={handleUpload}
+            style={styles.emptyButton}
+          />
+        )}
+      </SquircleView>
+    </Animated.View>
+  );
+
+  const topBarActions = isSelectionMode ? (
+    <CircleButton
+      icon="close"
+      label="Terminar selección"
+      onPress={exitSelection}
+    />
+  ) : (
+    <View style={styles.topBarActions}>
+      {images.length > 0 && (
+        <CircleButton
+          icon="checkmark-circle-outline"
+          label="Seleccionar"
+          onPress={startSelection}
+        />
+      )}
+      {canUploadGallery && (
+        <CircleButton
+          icon="add"
+          label="Subir fotos o vídeos"
+          onPress={handleUpload}
+        />
+      )}
+    </View>
+  );
+
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <BlurTargetView ref={backgroundRef} style={{ flex: 1 }}>
-        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-        <CustomHeader
-          title=""
-          showBackButton={true}
-          rightAction={
-            <View style={styles.headerActionsRow}>
-
-              <TouchableOpacity onPress={toggleSelectionMode} disabled={images.length === 0}>
-                <SquircleView
-                  style={[
-                    styles.uploadButton,
-                    {
-                      backgroundColor: isSelectionMode ? theme.colors.primary : theme.colors.surfaceVariant,
-                      paddingHorizontal: 10
-                    }
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="checkmark-circle-outline"
-                    size={20}
-                    color={isSelectionMode ? theme.colors.onPrimary : theme.colors.onSurface}
-                  />
-                </SquircleView>
-              </TouchableOpacity>
-
-
-              {canUploadGallery && (
-              <TouchableOpacity onPress={handleUpload} disabled={isUploading || isSelectionMode}>
-                {isUploading ? (
-                  <ActivityIndicator size="small" color={theme.colors.primary} style={{ marginHorizontal: 12 }} />
-                ) : (
-                  <SquircleView
-                    style={[
-                      styles.uploadButton,
-                      {
-                        backgroundColor: isSelectionMode ? theme.colors.surfaceVariant : theme.colors.primary,
-                        opacity: isSelectionMode ? 0.5 : 1
-                      }
-                    ]}
-                    cornerSmoothing={1}
-                  >
-                    <Ionicons name="add" size={18} color={isSelectionMode ? theme.colors.onSurface : theme.colors.onPrimary} />
-                    <Text style={[styles.uploadButtonText, { color: isSelectionMode ? theme.colors.onSurface : theme.colors.onPrimary }]}>
-                      Subir
-                    </Text>
-                  </SquircleView>
-                )}
-              </TouchableOpacity>
-              )}
-            </View>
+      <BlurTargetView
+        ref={backgroundRef}
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      >
+        <FlatList
+          data={isLoading ? [] : images}
+          keyExtractor={(item) => item.id}
+          renderItem={renderCell}
+          numColumns={GRID_COLUMNS}
+          columnWrapperStyle={styles.gridRow}
+          ItemSeparatorComponent={GridSeparator}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={listEmpty}
+          ListFooterComponent={
+            isLoadingMore ? (
+              <ActivityIndicator
+                color={theme.colors.primary}
+                style={styles.footerLoader}
+              />
+            ) : null
           }
+          extraData={renderCell}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.8}
+          contentContainerStyle={{
+            paddingBottom: insets.bottom + (isSelectionMode ? 100 : 32),
+          }}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={GRID_COLUMNS * 6}
+          windowSize={7}
         />
 
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={{ paddingBottom: isSelectionMode ? 120 : 60 + insets.bottom }}
-          showsVerticalScrollIndicator={false}
-          onScroll={({ nativeEvent }) => {
-            const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
-            const isBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 200;
-            if (isBottom && !isSelectionMode) loadMore();
-          }}
-          scrollEventThrottle={400}
-        >
-          <Animated.View entering={FadeInUp.duration(500)} style={styles.headerBlock}>
-            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>Archivo</Text>
-            <Text style={[styles.screenSubtitle, { color: theme.colors.onSurfaceVariant }]}>
-              {isSelectionMode
-                ? `${selectedImageIds.length} seleccionados`
-                : images.length > 0 ? `${images.length} fotos compartidas` : "La galería compartida del grupo"
-              }
-            </Text>
-
-            {!isSelectionMode && (
-              <View style={styles.storageHeaderContainer}>
-                <View style={styles.storageTextRow}>
-                  <Text style={[styles.storageHeaderText, { color: theme.colors.onSurfaceVariant }]}>Almacenamiento</Text>
-                  <Text style={[styles.storageHeaderUsed, { color: theme.colors.onSurfaceVariant }]}>{formatBytes(storageUsed)} / 1 GB</Text>
-                </View>
-                <View style={[styles.storageHeaderBarBg, { backgroundColor: theme.colors.surfaceVariant }]}>
-                  <View
-                    style={[
-                      styles.storageHeaderBarFill,
-                      {
-                        width: `${Math.min((storageUsed / STORAGE_LIMIT_BYTES) * 100, 100)}%`,
-                        backgroundColor: storageUsed / STORAGE_LIMIT_BYTES > 0.9 ? "#FF6B6B" : theme.colors.primary,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-            )}
-          </Animated.View>
-
-          <Animated.View entering={FadeIn.duration(400).delay(50)} style={[styles.divider, { backgroundColor: theme.colors.outlineVariant }]} />
-
-          {isLoading ? (
-            <SkeletonGrid />
-          ) : images.length > 0 ? (
-            <MasonryGrid
-              images={images}
-              onImagePress={openViewer}
-              isSelectionMode={isSelectionMode}
-              selectedImageIds={selectedImageIds}
-              onToggleSelect={handleToggleSelect}
-              onLongPress={handleLongPress}
-              theme={theme}
-            />
-          ) : (
-            <Animated.View entering={FadeInDown.duration(500).delay(100)} style={styles.emptyContainer}>
-              <SquircleView style={[styles.emptyCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant, borderWidth: 1 }]} cornerSmoothing={1}>
-                <SquircleView style={[styles.emptyIconContainer, { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.outlineVariant, borderWidth: 1 }]} cornerSmoothing={1}>
-                  <Ionicons name="images-outline" size={36} color={theme.colors.primary} />
-                </SquircleView>
-
-                <Text style={[styles.emptyTitle, { color: theme.colors.onSurface }]}>Aún no hay fotos</Text>
-                <Text style={[styles.emptySubtitle, { color: theme.colors.onSurfaceVariant }]}>{canUploadGallery ? "Sube la primera foto y empieza a llenar el archivo de recuerdos del grupo." : "El archivo de recuerdos del grupo aún está vacío."}</Text>
-
-                {canUploadGallery && (
-                <Pressable onPress={handleUpload} disabled={isUploading} style={({ pressed }) => [styles.emptyButton, { opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
-                  <SquircleView style={[styles.emptyButtonInner, { backgroundColor: theme.colors.primary }]} cornerSmoothing={1}>
-                    <Ionicons name="camera-outline" size={20} color={theme.colors.onPrimary} />
-                    <Text style={[styles.emptyButtonText, { color: theme.colors.onPrimary }]}>Subir fotos</Text>
-                  </SquircleView>
-                </Pressable>
-                )}
-              </SquircleView>
-            </Animated.View>
-          )}
-        </ScrollView>
-
+        <FloatingTopBar onBack={() => router.back()} right={topBarActions} />
 
         {isSelectionMode && (
           <Animated.View
-            entering={FadeInUp.duration(300)}
-            exiting={FadeOutDown.duration(300)}
-            style={[
-              styles.selectionActionBar,
-              { paddingBottom: insets.bottom + 20, backgroundColor: theme.colors.surface }
-            ]}
+            entering={SlideInDown.duration(250)}
+            exiting={SlideOutDown.duration(200)}
+            style={[styles.selectionBarWrapper, { bottom: insets.bottom + 12 }]}
+            pointerEvents="box-none"
           >
-            <Text style={[styles.selectionActionText, { color: theme.colors.onSurface }]}>
-              {selectedImageIds.length} {selectedImageIds.length === 1 ? 'archivo' : 'archivos'}
-            </Text>
-            <View style={styles.selectionActionButtons}>
-              <TouchableOpacity onPress={handleShareSelected} disabled={selectedImageIds.length === 0} style={styles.actionBtn}>
-                <Ionicons name="share-outline" size={24} color={selectedImageIds.length === 0 ? theme.colors.outline : theme.colors.primary} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={handleDeleteSelected} disabled={selectedImageIds.length === 0} style={styles.actionBtn}>
-                <Ionicons name="trash-outline" size={24} color={selectedImageIds.length === 0 ? theme.colors.outline : "#FF6B6B"} />
-              </TouchableOpacity>
-            </View>
+            <SelectionBar
+              count={selectedImageIds.length}
+              onShare={handleShareSelected}
+              onDelete={handleDeleteSelected}
+            />
           </Animated.View>
         )}
 
-        {isUploading && (
+        {uploadProgress && (
           <View style={styles.uploadOverlay}>
-            <SquircleView style={[styles.uploadOverlayCard, { backgroundColor: theme.colors.surface }]} cornerSmoothing={1}>
+            <SquircleView
+              style={[
+                styles.uploadOverlayCard,
+                { backgroundColor: theme.colors.surface },
+              ]}
+              cornerSmoothing={1}
+            >
               <ActivityIndicator size="large" color={theme.colors.primary} />
-              <Text style={[styles.uploadOverlayText, { color: theme.colors.onSurface }]}>Subiendo fotos...</Text>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[
+                  styles.uploadOverlayText,
+                  { color: theme.colors.onSurface },
+                ]}
+              >
+                {uploadProgress.total > 1
+                  ? `Subiendo ${Math.min(uploadProgress.done + 1, uploadProgress.total)} de ${uploadProgress.total}…`
+                  : "Subiendo…"}
+              </Text>
             </SquircleView>
           </View>
         )}
-      </View>
       </BlurTargetView>
 
       <MediaViewer
         visible={viewerVisible}
         images={images}
         initialIndex={viewerInitialIndex}
-        onClose={() => setViewerVisible(false)}
+        originRect={viewerOrigin}
+        getCellRect={getCellRect}
+        onCurrentChange={setHiddenId}
+        onClose={closeViewer}
+        onShare={handleShareOne}
         onDelete={handleDelete}
         canDelete={canDeleteImage}
         onOptions={handleImageOptions}
@@ -1033,7 +1901,7 @@ export default function GalleryScreen() {
                   icon: "ban-outline",
                   isDestructive: true,
                   action: () => {
-                    setViewerVisible(false);
+                    closeViewer();
                     confirmBlock(optionsImage.uploaded_by, optionsName);
                   },
                 },
@@ -1052,7 +1920,9 @@ export default function GalleryScreen() {
         message={confirmDialog.message}
         type={confirmDialog.type}
         onConfirm={confirmDialog.onConfirm}
-        onCancel={() => setConfirmDialog(prev => ({ ...prev, visible: false }))}
+        onCancel={() =>
+          setConfirmDialog((prev) => ({ ...prev, visible: false }))
+        }
         confirmText="Aceptar"
         cancelText="Cancelar"
         blurTargetRef={backgroundRef}
@@ -1061,80 +1931,280 @@ export default function GalleryScreen() {
   );
 }
 
+const GridSeparator = () => <View style={styles.gridSeparator} />;
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollView: { flex: 1 },
-  headerActionsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headerBlock: { paddingHorizontal: 24, marginTop: 4, marginBottom: 4 },
-  screenTitle: { fontFamily: "InstrumentSerif-Italic", fontSize: 38, letterSpacing: 0.5, lineHeight: 44 },
-  screenSubtitle: { fontFamily: "Archivo-Medium", fontSize: 14, letterSpacing: 0.3, marginTop: 2 },
-  divider: { height: 1, marginHorizontal: 24, marginTop: 16, marginBottom: 16 },
-  uploadButton: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 },
-  uploadButtonText: { fontFamily: "Archivo-SemiBold", fontSize: 14, letterSpacing: 0.2 },
 
-  masonryContainer: { flexDirection: "row", paddingHorizontal: 20, gap: 12 },
-  masonryColumn: { flex: 1, flexDirection: "column" },
-  masonryImage: { width: "100%", borderRadius: 16, backgroundColor: "rgba(0,0,0,0.05)" },
-  videoIndicator: { position: "absolute", top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center" },
+  topBarActions: { flexDirection: "row", gap: 10 },
 
-  selectionOverlay: { ...StyleSheet.absoluteFill, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.2)", borderWidth: 2, borderColor: "transparent", zIndex: 5 },
-  selectionOverlayActive: { backgroundColor: "rgba(0,0,0,0.5)" },
-  selectionIcon: { position: "absolute", top: 8, right: 8, zIndex: 10, textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
+  storageCard: {
+    marginHorizontal: 24,
+    marginTop: 6,
+    marginBottom: 20,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 14,
+    gap: 12,
+  },
+  storageRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  storageChip: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  storageTitle: { flex: 1, fontFamily: "Archivo-SemiBold", fontSize: 15 },
+  storageValue: { fontFamily: "Archivo-Medium", fontSize: 13 },
+  storageTrack: { height: 6, borderRadius: 3, overflow: "hidden" },
+  storageFill: { height: "100%", borderRadius: 3 },
 
-  selectionActionBar: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 24, paddingTop: 16, borderTopLeftRadius: 24, borderTopRightRadius: 24, shadowColor: "#000", shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 20, zIndex: 50 },
-  selectionActionText: { fontFamily: "Archivo-Bold", fontSize: 16 },
-  selectionActionButtons: { flexDirection: "row", gap: 12 },
-  actionBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,0.05)", justifyContent: "center", alignItems: "center" },
+  gridRow: { gap: GRID_GAP },
+  gridSeparator: { height: GRID_GAP },
+  skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP },
+  footerLoader: { marginVertical: 20 },
 
-  emptyContainer: { paddingHorizontal: 24, marginTop: 20 },
-  emptyCard: { borderRadius: 24, padding: 36, alignItems: "center" },
-  emptyIconContainer: { width: 72, height: 72, borderRadius: 22, justifyContent: "center", alignItems: "center", marginBottom: 20 },
-  emptyTitle: { fontFamily: "Archivo-Bold", fontSize: 20, marginBottom: 8 },
-  emptySubtitle: { fontFamily: "Archivo-Medium", fontSize: 14, textAlign: "center", lineHeight: 20, marginBottom: 24 },
-  emptyButton: { width: "100%" },
-  emptyButtonInner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14, borderRadius: 16 },
-  emptyButtonText: { fontFamily: "Archivo-Bold", fontSize: 16, letterSpacing: 0.3 },
+  cellPressed: { opacity: 0.8 },
+  cellHidden: { opacity: 0 },
+  cellPlaceholder: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  videoBadge: {
+    position: "absolute",
+    left: 6,
+    bottom: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingLeft: 2,
+  },
+  selectedDim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.25)",
+  },
+  checkCircle: {
+    position: "absolute",
+    right: 6,
+    bottom: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkCircleEmpty: { backgroundColor: "rgba(0,0,0,0.15)" },
 
-  uploadOverlay: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "center", alignItems: "center", zIndex: 100 },
-  uploadOverlayCard: { paddingHorizontal: 36, paddingVertical: 28, borderRadius: 22, alignItems: "center", gap: 14 },
+  selectionBarWrapper: { position: "absolute", left: 24, right: 24 },
+  selectionBar: { height: 56, borderRadius: 28 },
+  selectionBarSolid: {
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  selectionBarContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 6,
+  },
+  selectionBarButton: {
+    width: 44,
+    height: 44,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  selectionBarText: {
+    flex: 1,
+    textAlign: "center",
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 15,
+  },
+
+  emptyContainer: { paddingHorizontal: 24 },
+  emptyCard: {
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 28,
+    alignItems: "center",
+  },
+  emptyChip: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  emptyTitle: { fontFamily: "Archivo-Bold", fontSize: 19, marginBottom: 6 },
+  emptySubtitle: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 15,
+    textAlign: "center",
+    lineHeight: 21,
+    marginBottom: 20,
+  },
+  emptyButton: { alignSelf: "stretch" },
+
+  uploadOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 100,
+  },
+  uploadOverlayCard: {
+    paddingHorizontal: 36,
+    paddingVertical: 28,
+    borderRadius: 22,
+    alignItems: "center",
+    gap: 14,
+  },
   uploadOverlayText: { fontFamily: "Archivo-SemiBold", fontSize: 15 },
 
-  storageHeaderContainer: { marginTop: 16, gap: 8 },
-  storageTextRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  storageHeaderText: { fontFamily: "Archivo-SemiBold", fontSize: 12, letterSpacing: 0.2 },
-  storageHeaderUsed: { fontFamily: "Archivo-Medium", fontSize: 11 },
-  storageHeaderBarBg: { height: 4, borderRadius: 2, overflow: "hidden" },
-  storageHeaderBarFill: { height: "100%", borderRadius: 2 },
-
-  viewerItemContainer: { width: SCREEN_WIDTH, height: "100%", justifyContent: "center", alignItems: "center" },
-  viewerTopBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingBottom: 12, zIndex: 10 },
-  viewerCloseBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.1)", justifyContent: "center", alignItems: "center" },
-  viewerOptionsBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.12)", justifyContent: "center", alignItems: "center", marginRight: 10 },
-  viewerDeleteBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,107,107,0.15)", justifyContent: "center", alignItems: "center" },
-  viewerTopInfo: { flex: 1, marginLeft: 16 },
-  viewerAuthor: { fontFamily: "Archivo-Bold", fontSize: 16, color: "#FFFFFF" },
-  viewerDate: { fontFamily: "Archivo-Medium", fontSize: 12, color: "rgba(255,255,255,0.5)", marginTop: 1 },
-  viewerImage: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.7 },
+  viewerBackdrop: { backgroundColor: "#000000" },
+  viewerList: { flex: 1 },
+  viewerListHidden: { opacity: 0 },
+  zoomFrame: { position: "absolute", overflow: "hidden" },
+  viewerItemContainer: {
+    width: SCREEN_WIDTH,
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  viewerImage: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT },
   viewerVideo: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.7 },
-  viewerBottomBar: { paddingHorizontal: 24, zIndex: 10 },
-  viewerCaption: { fontFamily: "Archivo-Medium", fontSize: 15, color: "rgba(255,255,255,0.95)", lineHeight: 22, textAlign: "center" },
-  viewerMetadataRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 12 },
-  viewerMetadataItem: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.08)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
-  viewerMetadataText: { fontFamily: "Archivo-Medium", fontSize: 12, color: "rgba(255,255,255,0.5)" },
+  imagePressable: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  videoWrapper: {
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT * 0.7,
+    justifyContent: "center",
+    alignItems: "center",
+  },
 
-  videoWrapper: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.7, justifyContent: "center", alignItems: "center" },
-  videoPressable: { flex: 1, width: "100%", height: "100%", justifyContent: "center", alignItems: "center" },
-  imagePressable: { flex: 1, width: "100%", height: "100%", justifyContent: "center", alignItems: "center" },
-  customPlayOverlay: { ...StyleSheet.absoluteFill, justifyContent: "center", alignItems: "center", zIndex: 20 },
-  customPlayButton: { width: 80, height: 80, borderRadius: 40, justifyContent: "center", alignItems: "center", overflow: "hidden", backgroundColor: "rgba(0,0,0,0.3)" },
+  viewerTop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+  },
+  viewerBottom: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  viewerToolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  viewerGlassContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  viewerSolid: {
+    backgroundColor: "rgba(44,44,46,0.92)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  viewerCircle: { width: 44, height: 44, borderRadius: 22 },
+  viewerCirclePressable: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  viewerTitle: { flex: 1, height: 48, borderRadius: 24 },
+  viewerTitleContent: {
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+  },
+  viewerTitleMain: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 15,
+    color: "#FFFFFF",
+  },
+  viewerTitleSub: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 12,
+    color: "rgba(255,255,255,0.65)",
+    marginTop: 1,
+  },
+  viewerInfo: { flex: 1, height: 44, borderRadius: 22 },
+  viewerInfoContent: { paddingHorizontal: 16 },
+  viewerInfoText: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 13,
+    color: "rgba(255,255,255,0.8)",
+  },
+  viewerCaption: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 15,
+    color: "#FFFFFF",
+    lineHeight: 21,
+    textAlign: "center",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+    paddingHorizontal: 8,
+  },
 
-  scrubberContainer: { position: "absolute", bottom: -15, left: 0, right: 0, height: 30, justifyContent: "center", zIndex: 30 },
-  scrubberHitbox: { width: "100%", height: "100%", justifyContent: "center" },
-  scrubberTrack: { width: "100%", height: 3, backgroundColor: "rgba(255,255,255,0.3)" },
-  scrubberFill: { height: "100%", backgroundColor: "#FFFFFF" },
-  scrubberThumb: { position: "absolute", width: 12, height: 12, borderRadius: 6, backgroundColor: "#FFFFFF", top: -4.5, marginLeft: -6 },
-
-  videoControlsContainer: { position: "absolute", bottom: 20, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 15, zIndex: 40 },
-  muteButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "center", alignItems: "center" },
-  videoTimeText: { fontFamily: "Archivo-Medium", fontSize: 12, color: "#FFFFFF", textShadowColor: "rgba(0,0,0,0.5)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  videoControls: { height: 48, borderRadius: 24 },
+  videoControlsContent: { paddingHorizontal: 4, gap: 6 },
+  videoControlButton: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  videoTime: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 12,
+    color: "rgba(255,255,255,0.85)",
+    fontVariant: ["tabular-nums"],
+    minWidth: 36,
+    textAlign: "center",
+  },
+  videoTrackHitbox: { flex: 1, height: 40, justifyContent: "center" },
+  videoTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    overflow: "hidden",
+  },
+  videoTrackFill: { height: "100%", backgroundColor: "#FFFFFF" },
+  videoTrackThumb: {
+    position: "absolute",
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    marginLeft: -6,
+    backgroundColor: "#FFFFFF",
+  },
 });
