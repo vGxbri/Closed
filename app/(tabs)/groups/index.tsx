@@ -4,6 +4,7 @@
  */
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
+import * as Linking from "expo-linking";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
@@ -26,6 +27,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { GroupCover } from "@/components/ui/GroupCover";
 import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
+import { SUPPORT_EMAIL } from "@/constants/legal";
 import { useAuth, useGroups } from "@/hooks";
 import { GroupWithDetails } from "@/types/database";
 
@@ -261,15 +263,44 @@ export default function GroupsScreen() {
       ],
     });
 
+  const openBlockedUsers = () => router.push("/blockedUsers" as any);
+  const openTerms = () => router.push("/legal/terminos" as any);
+  const openPrivacy = () => router.push("/legal/privacidad" as any);
+  const contactSupport = () =>
+    Linking.openURL(
+      `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Ayuda con Closed")}`,
+    );
+
   const openMoreMenu = () =>
     setMenu({
       visible: true,
       title: "Opciones",
       options: [
         {
+          label: "Usuarios bloqueados",
+          icon: "ban-outline",
+          action: openBlockedUsers,
+        },
+        {
+          label: "Términos de uso",
+          icon: "document-text-outline",
+          action: openTerms,
+        },
+        {
+          label: "Política de privacidad",
+          icon: "shield-checkmark-outline",
+          action: openPrivacy,
+        },
+        {
+          label: "Contactar con soporte",
+          icon: "mail-outline",
+          action: contactSupport,
+        },
+        {
           label: "Cerrar sesión",
           icon: "log-out-outline",
           action: () => setShowSignOutDialog(true),
+          isDestructive: true,
         },
         {
           label: "Eliminar cuenta",
@@ -550,14 +581,38 @@ export default function GroupsScreen() {
               icon="ellipsis"
               accessibilityLabel="Más opciones"
             >
-              <Stack.Toolbar.MenuAction
-                icon="rectangle.portrait.and.arrow.right"
-                onPress={() => setShowSignOutDialog(true)}
-              >
-                Cerrar sesión
-              </Stack.Toolbar.MenuAction>
+              <Stack.Toolbar.Menu inline>
+                <Stack.Toolbar.MenuAction
+                  icon="nosign"
+                  onPress={openBlockedUsers}
+                >
+                  Usuarios bloqueados
+                </Stack.Toolbar.MenuAction>
+                <Stack.Toolbar.MenuAction icon="doc.text" onPress={openTerms}>
+                  Términos de uso
+                </Stack.Toolbar.MenuAction>
+                <Stack.Toolbar.MenuAction
+                  icon="hand.raised"
+                  onPress={openPrivacy}
+                >
+                  Política de privacidad
+                </Stack.Toolbar.MenuAction>
+                <Stack.Toolbar.MenuAction
+                  icon="envelope"
+                  onPress={contactSupport}
+                >
+                  Contactar con soporte
+                </Stack.Toolbar.MenuAction>
+              </Stack.Toolbar.Menu>
               {/* Submenú en línea: iOS lo separa con una línea del resto */}
               <Stack.Toolbar.Menu inline>
+                <Stack.Toolbar.MenuAction
+                  icon="rectangle.portrait.and.arrow.right"
+                  destructive
+                  onPress={() => setShowSignOutDialog(true)}
+                >
+                  Cerrar sesión
+                </Stack.Toolbar.MenuAction>
                 <Stack.Toolbar.MenuAction
                   icon="trash"
                   destructive

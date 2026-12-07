@@ -7,11 +7,13 @@ import { CTAButton } from "@/components/ui/CTAButton";
 import { GroupedField, GroupedFields } from "@/components/ui/GroupedFields";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { useAuth } from "@/hooks";
+import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   TextInput as NativeTextInput,
@@ -56,6 +58,7 @@ export default function RegisterScreen() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const emailRef = useRef<NativeTextInput>(null);
   const passwordRef = useRef<NativeTextInput>(null);
@@ -76,6 +79,14 @@ export default function RegisterScreen() {
     if (password.length < MIN_PASSWORD_LENGTH) {
       showSnackbar(
         `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres`,
+        "error",
+      );
+      return;
+    }
+
+    if (!acceptedTerms) {
+      showSnackbar(
+        "Acepta los términos de uso y la política de privacidad",
         "error",
       );
       return;
@@ -120,7 +131,8 @@ export default function RegisterScreen() {
     displayName.trim() &&
     email.trim() &&
     password.length >= MIN_PASSWORD_LENGTH &&
-    password === confirmPassword;
+    password === confirmPassword &&
+    acceptedTerms;
 
   const passwordsDoNotMatch = confirmPassword && password !== confirmPassword;
   const passwordTooShort = password && password.length < MIN_PASSWORD_LENGTH;
@@ -477,6 +489,52 @@ export default function RegisterScreen() {
                 </>
               )}
 
+              <View style={styles.termsRow}>
+                <Pressable
+                  onPress={() => setAcceptedTerms(!acceptedTerms)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: acceptedTerms }}
+                  accessibilityLabel="Acepto los términos de uso y la política de privacidad"
+                  hitSlop={10}
+                  style={styles.termsCheck}
+                >
+                  <Ionicons
+                    name={acceptedTerms ? "checkbox" : "square-outline"}
+                    size={24}
+                    color={
+                      acceptedTerms
+                        ? theme.colors.primary
+                        : theme.colors.onSurfaceVariant
+                    }
+                  />
+                </Pressable>
+                <Text
+                  onPress={() => setAcceptedTerms(!acceptedTerms)}
+                  style={[
+                    styles.termsText,
+                    { color: theme.colors.onSurfaceVariant },
+                  ]}
+                >
+                  Acepto los{" "}
+                  <Text
+                    accessibilityRole="link"
+                    onPress={() => router.push("/legal/terminos" as any)}
+                    style={[styles.termsLink, { color: linkColor }]}
+                  >
+                    términos de uso
+                  </Text>{" "}
+                  y la{" "}
+                  <Text
+                    accessibilityRole="link"
+                    onPress={() => router.push("/legal/privacidad" as any)}
+                    style={[styles.termsLink, { color: linkColor }]}
+                  >
+                    política de privacidad
+                  </Text>
+                  . No se tolera el contenido ofensivo ni el abuso.
+                </Text>
+              </View>
+
               <CTAButton
                 title="Crear Cuenta"
                 loadingText="Creando..."
@@ -621,6 +679,26 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
+  },
+  termsRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    marginTop: 14,
+    paddingHorizontal: 4,
+  },
+  termsCheck: {
+    paddingTop: 1,
+  },
+  termsText: {
+    flex: 1,
+    fontFamily: "Archivo-Regular",
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  termsLink: {
+    fontFamily: "Archivo-SemiBold",
+    textDecorationLine: "underline",
   },
   footer: {
     flexDirection: "row",

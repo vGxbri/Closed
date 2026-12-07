@@ -40,7 +40,9 @@ function RootLayoutNav({ paperTheme, navigationTheme, colorScheme }: any) {
   const pathname = usePathname();
 
   const isPublicRoute =
-    pathname?.startsWith("/join") || pathname?.startsWith("/auth");
+    pathname?.startsWith("/join") ||
+    pathname?.startsWith("/auth") ||
+    pathname?.startsWith("/legal");
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated && !isPublicRoute) {
