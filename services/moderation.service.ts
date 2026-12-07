@@ -46,15 +46,24 @@ export const moderationService = {
   async report(input: ReportInput): Promise<void> {
     const reporterId = await currentUserId();
     // El autor, el grupo y una copia del contenido los completa la base de datos
-    const { error } = await supabase.from("content_reports").insert({
-      reporter_id: reporterId,
-      content_type: input.contentType,
-      content_id: input.contentId ?? null,
-      reported_user_id: input.reportedUserId,
-      group_id: input.groupId,
-      reason: input.reason,
-    });
+    const { data, error } = await supabase
+      .from("content_reports")
+      .insert({
+        reporter_id: reporterId,
+        content_type: input.contentType,
+        content_id: input.contentId ?? null,
+        reported_user_id: input.reportedUserId,
+        group_id: input.groupId,
+        reason: input.reason,
+      })
+      .select("id")
+      .single();
     if (error) throw error;
+
+    // Aviso por correo para revisarlo a tiempo. Si falla, el reporte ya está guardado.
+    supabase.functions
+      .invoke("notify-report", { body: { reportId: data.id } })
+      .catch(() => {});
   },
 
   async getBlockedIds(): Promise<string[]> {
