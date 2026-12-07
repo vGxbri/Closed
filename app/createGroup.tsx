@@ -8,6 +8,7 @@ import {
   KEYBOARD_DISMISS_RIGHT,
   KEYBOARD_DISMISS_SIZE,
 } from "@/components/ui/KeyboardDismissButton";
+import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { Ionicons } from "@expo/vector-icons";
@@ -79,6 +80,7 @@ const TOTAL_STEPS = 3;
 export default function CreateGroupScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const { showSnackbar } = useSnackbar();
 
   const [step, setStep] = useState(1);
   const [selectedType, setSelectedType] = useState("");
@@ -166,19 +168,31 @@ export default function CreateGroupScreen() {
   }, []);
 
   const handleCreate = useCallback(async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || loading) return;
 
+    setLoading(true);
+    const groupType = selectedType || "Estándar";
+
+    let newGroup;
     try {
-      setLoading(true);
-      const groupType = selectedType || "Estándar";
-
-      const newGroup = await groupsService.createGroup({
+      newGroup = await groupsService.createGroup({
         name: name.trim(),
         description: description.trim() || `Un grupo de tipo ${groupType}`,
         category: groupType,
       });
+    } catch (err) {
+      console.warn("[createGroup] Error al crear el grupo:", err);
+      showSnackbar(
+        "No se pudo crear el grupo. Comprueba tu conexión e inténtalo de nuevo.",
+        "error",
+      );
+      setLoading(false);
+      return;
+    }
 
-      if (newGroup && photoUri) {
+    // El grupo ya existe: si falla la foto se entra igualmente, para no duplicarlo al reintentar
+    if (photoUri) {
+      try {
         const publicUrl = await groupsService.uploadGroupCover(
           newGroup.id,
           photoUri,
@@ -186,19 +200,29 @@ export default function CreateGroupScreen() {
         await groupsService.updateGroup(newGroup.id, {
           cover_image_url: publicUrl,
         });
+      } catch (err) {
+        console.warn("[createGroup] Error al subir la foto:", err);
+        showSnackbar(
+          "Grupo creado, pero no se pudo subir la foto. Puedes cambiarla en los ajustes del grupo.",
+          "error",
+        );
       }
-
-      if (newGroup) {
-        router.replace({
-          pathname: "/groups/group/[id]",
-          params: { id: newGroup.id },
-        });
-      }
-    } catch {
-    } finally {
-      setLoading(false);
     }
-  }, [name, description, photoUri, selectedType, router]);
+
+    setLoading(false);
+    router.replace({
+      pathname: "/groups/group/[id]",
+      params: { id: newGroup.id },
+    });
+  }, [
+    name,
+    description,
+    photoUri,
+    selectedType,
+    router,
+    loading,
+    showSnackbar,
+  ]);
 
   const renderStepOne = () => (
     <Animated.View
