@@ -71,7 +71,14 @@ function RootLayoutNav({ paperTheme, navigationTheme, colorScheme }: any) {
               name="createGroup"
               options={{ presentation: "modal", gestureEnabled: false }}
             />
-            <Stack.Screen name="join" options={{ gestureEnabled: true }} />
+            <Stack.Screen
+              name="join/[code]"
+              options={{ gestureEnabled: true }}
+            />
+            <Stack.Screen
+              name="join/joinGroup"
+              options={{ gestureEnabled: true }}
+            />
           </Stack>
           <KeyboardDismissButton />
         </SnackbarProvider>
