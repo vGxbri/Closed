@@ -6,9 +6,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,24 +19,103 @@ import {
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
-import { ConfirmDialog, DialogType } from "@/components/ui/ConfirmDialog";
-import { CustomHeader } from "@/components/ui/CustomHeader";
-import { MemberChecklist } from "@/components/ui/MemberChecklist";
-import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
+import {
+  ExpenseSection,
+  ROW_SEPARATOR_INSET,
+  RowSeparator,
+} from "@/components/expenses/ExpenseRows";
+import { CircleButton } from "@/components/ui/CircleButton";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { CTAButton } from "@/components/ui/CTAButton";
+import {
+  KEYBOARD_DISMISS_RIGHT,
+  KEYBOARD_DISMISS_SIZE,
+} from "@/components/ui/KeyboardDismissButton";
+import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
+import { StepTitle } from "@/components/ui/StepTitle";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
+import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
+import { formatCents } from "@/lib/sharedExpenses";
+import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { sharedExpensesService } from "@/services/sharedExpenses.service";
 import { GroupMemberView } from "@/types/database";
+
+// Solo cifras y una coma con dos decimales como mucho; el punto también vale como coma
+function sanitizeAmount(text: string): string {
+  const normalized = text.replace(/\./g, ",").replace(/[^\d,]/g, "");
+  const [whole, ...rest] = normalized.split(",");
+  const integer = whole.replace(/^0+(?=\d)/, "").slice(0, 7);
+  if (rest.length === 0) return integer;
+  return `${integer || "0"},${rest.join("").slice(0, 2)}`;
+}
+
+interface MemberRowProps {
+  member: GroupMemberView;
+  label: string;
+  /** Texto gris a la derecha, como la parte que le toca. */
+  detail?: string;
+  selected: boolean;
+  onPress: (userId: string) => void;
+}
+
+const SplitMemberRow = React.memo<MemberRowProps>(
+  ({ member, label, detail, selected, onPress }) => {
+    const theme = useTheme();
+
+    return (
+      <Pressable
+        onPress={() => onPress(member.user_id)}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: selected }}
+        accessibilityLabel={detail ? `${label}, ${detail}` : label}
+        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}
+      >
+        <UserAvatar
+          uri={getMemberAvatarUrl(member)}
+          name={getMemberDisplayName(member)}
+          seed={getAvatarSeed(member.user_id, member.group_id)}
+          size={36}
+        />
+        <Text
+          style={[styles.rowTitle, { color: theme.colors.onSurface }]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+        {detail && (
+          <Text
+            style={[styles.rowDetail, { color: theme.colors.onSurfaceVariant }]}
+          >
+            {detail}
+          </Text>
+        )}
+        <Ionicons
+          name={selected ? "checkmark-circle" : "ellipse-outline"}
+          size={24}
+          color={selected ? theme.colors.primary : theme.colors.outline}
+        />
+      </Pressable>
+    );
+  },
+);
+
+SplitMemberRow.displayName = "SplitMemberRow";
 
 export default function CreateExpenseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
-  const backgroundRef = React.useRef(null);
+  const backgroundRef = useRef(null);
+  const descriptionRef = useRef<TextInput>(null);
+  const keyboardHeight = useKeyboardHeight();
 
   const { user } = useAuth();
   const { group } = useGroup(id);
@@ -45,42 +126,51 @@ export default function CreateExpenseScreen() {
 
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
-  const [paidBy, setPaidBy] = useState<string>(user?.id || "");
-  const [selectedSplitIds, setSelectedSplitIds] = useState<Set<string>>(
-    () => new Set(activeMembers.map((m) => m.user_id)),
+  // Mientras no se elija otra cosa, paga quien registra el gasto y se divide entre todos.
+  // Se deriva en cada render porque los miembros llegan después de abrir la pantalla.
+  const [chosenPayer, setPaidBy] = useState<string | null>(null);
+  const paidBy = chosenPayer ?? user?.id ?? "";
+  const [chosenSplitIds, setChosenSplitIds] = useState<Set<string> | null>(
+    null,
+  );
+  const selectedSplitIds = useMemo(
+    () => chosenSplitIds ?? new Set(activeMembers.map((m) => m.user_id)),
+    [chosenSplitIds, activeMembers],
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [payerMenuVisible, setPayerMenuVisible] = useState(false);
+  const [errorVisible, setErrorVisible] = useState(false);
 
-  React.useEffect(() => {
-    if (activeMembers.length > 0 && selectedSplitIds.size === 0) {
-      setSelectedSplitIds(new Set(activeMembers.map((m) => m.user_id)));
-    }
-    if (user?.id && !paidBy) {
-      setPaidBy(user.id);
-    }
-  }, [activeMembers, user?.id]);
+  const nameOf = useCallback(
+    (member: GroupMemberView) =>
+      member.user_id === user?.id
+        ? `${getMemberDisplayName(member)} (tú)`
+        : getMemberDisplayName(member),
+    [user?.id],
+  );
 
-  const [dialogConfig, setDialogConfig] = useState<{
-    visible: boolean;
-    title: string;
-    message: string;
-    type: DialogType;
-  }>({ visible: false, title: "", message: "", type: "info" });
-  const hideDialog = () =>
-    setDialogConfig((prev) => ({ ...prev, visible: false }));
+  const handleToggleSplit = useCallback(
+    (userId: string) => {
+      Haptics.selectionAsync();
+      setChosenSplitIds((prev) => {
+        const current = prev ?? new Set(activeMembers.map((m) => m.user_id));
+        const next = new Set(current);
+        if (next.has(userId)) {
+          // Siempre queda al menos una persona en el reparto
+          if (next.size <= 1) return current;
+          next.delete(userId);
+        } else {
+          next.add(userId);
+        }
+        return next;
+      });
+    },
+    [activeMembers],
+  );
 
-  const handleToggleSplit = useCallback((userId: string) => {
-    setSelectedSplitIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(userId)) {
-        if (next.size <= 1) return prev;
-        next.delete(userId);
-      } else {
-        next.add(userId);
-      }
-      return next;
-    });
-  }, []);
+  const allSelected =
+    activeMembers.length > 0 &&
+    activeMembers.every((m) => selectedSplitIds.has(m.user_id));
 
   const amountCents = useMemo(() => {
     const parsed = parseFloat(amount.replace(",", "."));
@@ -93,35 +183,15 @@ export default function CreateExpenseScreen() {
     return Math.floor(amountCents / selectedSplitIds.size);
   }, [amountCents, selectedSplitIds.size]);
 
+  const payer = activeMembers.find((m) => m.user_id === paidBy);
+  const canSave =
+    amountCents > 0 &&
+    description.trim().length > 0 &&
+    selectedSplitIds.size > 0 &&
+    !!paidBy;
+
   const handleSave = useCallback(async () => {
-    if (!amount.trim() || amountCents === 0) {
-      setDialogConfig({
-        visible: true,
-        title: "Importe requerido",
-        message: "Introduce una cantidad válida mayor que 0.",
-        type: "warning",
-      });
-      return;
-    }
-    if (!description.trim()) {
-      setDialogConfig({
-        visible: true,
-        title: "Descripción requerida",
-        message: "Describe brevemente en qué se ha gastado.",
-        type: "warning",
-      });
-      return;
-    }
-    if (selectedSplitIds.size === 0) {
-      setDialogConfig({
-        visible: true,
-        title: "Selecciona participantes",
-        message: "Debe haber al menos una persona en el reparto.",
-        type: "warning",
-      });
-      return;
-    }
-    if (!id) return;
+    if (!canSave || !id) return;
 
     try {
       setIsSaving(true);
@@ -135,19 +205,25 @@ export default function CreateExpenseScreen() {
         split_user_ids: Array.from(selectedSplitIds),
       });
 
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch {
-      setDialogConfig({
-        visible: true,
-        title: "Error",
-        message: "No se pudo guardar el gasto. Inténtalo de nuevo.",
-        type: "error",
-      });
+      setErrorVisible(true);
     } finally {
       setIsSaving(false);
     }
-  }, [amount, description, paidBy, selectedSplitIds, amountCents, id, router]);
+  }, [canSave, description, paidBy, selectedSplitIds, amountCents, id, router]);
+
+  const payerOptions: MenuOption[] = activeMembers.map((member) => ({
+    label: nameOf(member),
+    icon: member.user_id === paidBy ? "checkmark-circle" : "ellipse-outline",
+    action: () => setPaidBy(member.user_id),
+  }));
+
+  const splitFooter =
+    amountCents > 0
+      ? `${formatCents(perPersonCents)} por persona entre ${selectedSplitIds.size}.`
+      : "Elige quién comparte el gasto. Se reparte a partes iguales.";
 
   return (
     <>
@@ -155,274 +231,246 @@ export default function CreateExpenseScreen() {
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader title="" showBackButton />
+        <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+          <View style={styles.topBar}>
+            <CircleButton
+              icon="close"
+              label="Cerrar"
+              onPress={() => router.back()}
+            />
+          </View>
 
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: 120 + insets.bottom },
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Animated.View
-            entering={FadeIn.duration(500)}
-            style={styles.titleBlock}
+          {/* El margen inferior va aquí y no en SafeAreaView: el pie lo descuenta
+              al subir con el teclado y los dos valores deben coincidir */}
+          <KeyboardAvoidingView
+            behavior="height"
+            enabled={Platform.OS === "android"}
+            style={[styles.container, { marginBottom: insets.bottom }]}
           >
-            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>
-              Nuevo gasto
-            </Text>
-            <Text
-              style={[
-                styles.screenSubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Registra un gasto compartido del viaje
-            </Text>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(80)}
-            style={styles.section}
-          >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Importe (€)
-            </Text>
-            <SquircleView
-              style={[
-                styles.inputCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="cash-outline"
-                size={20}
-                color={theme.colors.onSurfaceVariant}
-              />
-              <TextInput
-                style={[styles.textInput, { color: theme.colors.onSurface }]}
-                placeholder="0,00"
-                placeholderTextColor={theme.colors.onSurfaceVariant}
-                value={amount}
-                onChangeText={setAmount}
-                keyboardType="decimal-pad"
-                returnKeyType="next"
-              />
-            </SquircleView>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(120)}
-            style={styles.section}
-          >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Descripción
-            </Text>
-            <SquircleView
-              style={[
-                styles.inputCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="create-outline"
-                size={20}
-                color={theme.colors.onSurfaceVariant}
-              />
-              <TextInput
-                style={[styles.textInput, { color: theme.colors.onSurface }]}
-                placeholder="Ej. Cena en el restaurante"
-                placeholderTextColor={theme.colors.onSurfaceVariant}
-                value={description}
-                onChangeText={setDescription}
-                returnKeyType="done"
-                maxLength={100}
-              />
-            </SquircleView>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(160)}
-            style={styles.section}
-          >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              ¿Quién pagó?
-            </Text>
             <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.payerScroll}
-              contentContainerStyle={styles.payerScrollContent}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              {activeMembers.map((member) => {
-                const isSelected = paidBy === member.user_id;
-                const name = getMemberDisplayName(member);
-                return (
-                  <Pressable
-                    key={member.user_id}
-                    onPress={() => setPaidBy(member.user_id)}
-                    style={({ pressed }) => [{ opacity: pressed ? 0.85 : 1 }]}
-                  >
-                    <SquircleView
-                      style={[
-                        styles.payerChip,
-                        {
-                          backgroundColor: isSelected
-                            ? theme.colors.primaryContainer
-                            : theme.colors.surface,
-                          borderColor: isSelected
-                            ? theme.colors.primary
-                            : theme.colors.outlineVariant,
-                          borderWidth: isSelected ? 1.5 : 1,
-                        },
-                      ]}
-                      cornerSmoothing={1}
-                    >
-                      <UserAvatar
-                        uri={getMemberAvatarUrl(member)}
-                        name={name}
-                        seed={getAvatarSeed(member.user_id, member.group_id)}
-                        size={28}
-                      />
-                      <Text
-                        style={[
-                          styles.payerName,
-                          {
-                            color: isSelected
-                              ? theme.colors.onPrimaryContainer
-                              : theme.colors.onSurface,
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {name}
-                      </Text>
-                    </SquircleView>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </Animated.View>
+              <View style={styles.titleWrapper}>
+                <StepTitle main="Nuevo" accent="gasto" />
+              </View>
 
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(200)}
-            style={styles.section}
-          >
-            <View style={styles.sectionHeaderRow}>
-              <Text
-                style={[
-                  styles.sectionLabel,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                Dividir entre
-              </Text>
-              {amountCents > 0 && selectedSplitIds.size > 0 && (
-                <Text
+              {/* Importe grande y, debajo, en qué se ha gastado */}
+              <Animated.View entering={FadeInDown.duration(400).delay(40)}>
+                <SquircleView
                   style={[
-                    styles.perPersonLabel,
-                    { color: theme.colors.primary },
+                    styles.group,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outlineVariant,
+                    },
+                  ]}
+                  cornerSmoothing={1}
+                >
+                  <View style={styles.amountRow}>
+                    <View style={styles.amountField}>
+                      {/* «0,00» dibujado aparte: el placeholder de iOS no respeta la fuente
+                          personalizada a este tamaño y queda descolocado respecto al número */}
+                      {amount === "" && (
+                        <View
+                          pointerEvents="none"
+                          style={styles.amountPlaceholder}
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.amountText,
+                              { color: theme.colors.onSurfaceVariant },
+                            ]}
+                          >
+                            0,00
+                          </Text>
+                        </View>
+                      )}
+                      <TextInput
+                        accessibilityLabel="Importe en euros"
+                        value={amount}
+                        onChangeText={(text) => setAmount(sanitizeAmount(text))}
+                        keyboardType="decimal-pad"
+                        selectionColor={theme.colors.primary}
+                        style={[
+                          styles.amountText,
+                          styles.amountInput,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.amountCurrency,
+                        { color: theme.colors.onSurfaceVariant },
+                      ]}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no"
+                    >
+                      €
+                    </Text>
+                  </View>
+                  <RowSeparator inset={18} />
+                  <TextInput
+                    ref={descriptionRef}
+                    accessibilityLabel="Descripción del gasto"
+                    placeholder="¿En qué se ha gastado?"
+                    placeholderTextColor={theme.colors.onSurfaceVariant}
+                    value={description}
+                    onChangeText={setDescription}
+                    maxLength={100}
+                    returnKeyType="done"
+                    selectionColor={theme.colors.primary}
+                    style={[
+                      styles.descriptionInput,
+                      { color: theme.colors.onSurface },
+                    ]}
+                  />
+                </SquircleView>
+              </Animated.View>
+
+              <ExpenseSection title="Pagó" delay={100}>
+                <Pressable
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setPayerMenuVisible(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Pagó ${payer ? nameOf(payer) : "nadie"}`}
+                  accessibilityHint="Elige quién ha pagado"
+                  style={({ pressed }) => [
+                    styles.row,
+                    { opacity: pressed ? 0.55 : 1 },
                   ]}
                 >
-                  {(perPersonCents / 100).toFixed(2)} € / persona
-                </Text>
-              )}
-            </View>
-            <MemberChecklist
-              members={activeMembers}
-              selectedIds={selectedSplitIds}
-              onToggle={handleToggleSplit}
-            />
-          </Animated.View>
-        </ScrollView>
+                  {payer && (
+                    <UserAvatar
+                      uri={getMemberAvatarUrl(payer)}
+                      name={getMemberDisplayName(payer)}
+                      seed={getAvatarSeed(payer.user_id, payer.group_id)}
+                      size={36}
+                    />
+                  )}
+                  <Text
+                    style={[styles.rowTitle, { color: theme.colors.onSurface }]}
+                    numberOfLines={1}
+                  >
+                    {payer ? nameOf(payer) : "Elige quién pagó"}
+                  </Text>
+                  <Ionicons
+                    name="chevron-expand"
+                    size={20}
+                    color={theme.colors.onSurfaceVariant}
+                  />
+                </Pressable>
+              </ExpenseSection>
 
-        <View
-          style={[
-            styles.bottomBar,
-            {
-              paddingBottom: Math.max(insets.bottom + 16, 32),
-            },
-          ]}
-        >
-          <Pressable
-            onPress={handleSave}
-            disabled={isSaving}
-            style={({ pressed }) => [
-              {
-                opacity: pressed || isSaving ? 0.85 : 1,
-                transform: [{ scale: pressed ? 0.97 : 1 }],
-              },
-            ]}
-          >
-            <SquircleView
-              style={[
-                styles.saveButton,
-                { backgroundColor: theme.colors.primary },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name={isSaving ? "hourglass-outline" : "checkmark"}
-                size={22}
-                color={theme.colors.onPrimary}
-              />
-              <Text
-                style={[
-                  styles.saveButtonText,
-                  { color: theme.colors.onPrimary },
-                ]}
+              <ExpenseSection
+                title="Dividir entre"
+                footer={splitFooter}
+                delay={160}
+                action={
+                  !allSelected &&
+                  activeMembers.length > 1 && (
+                    <Pressable
+                      onPress={() => setChosenSplitIds(null)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Dividir entre todos"
+                      hitSlop={12}
+                    >
+                      <Text
+                        style={[
+                          styles.sectionAction,
+                          { color: theme.colors.primary },
+                        ]}
+                      >
+                        Todos
+                      </Text>
+                    </Pressable>
+                  )
+                }
               >
-                {isSaving ? "Guardando..." : "Guardar gasto"}
-              </Text>
-            </SquircleView>
-          </Pressable>
-        </View>
+                {activeMembers.map((member, index) => {
+                  const selected = selectedSplitIds.has(member.user_id);
+                  return (
+                    <React.Fragment key={member.user_id}>
+                      {index > 0 && (
+                        <RowSeparator inset={ROW_SEPARATOR_INSET} />
+                      )}
+                      <SplitMemberRow
+                        member={member}
+                        label={nameOf(member)}
+                        detail={
+                          selected && amountCents > 0
+                            ? formatCents(perPersonCents)
+                            : undefined
+                        }
+                        selected={selected}
+                        onPress={handleToggleSplit}
+                      />
+                    </React.Fragment>
+                  );
+                })}
+              </ExpenseSection>
+            </ScrollView>
+
+            {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
+            <View
+              style={[
+                styles.footer,
+                {
+                  paddingBottom:
+                    12 + Math.max(0, keyboardHeight - insets.bottom),
+                },
+                // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
+                keyboardHeight > 0 && {
+                  paddingRight:
+                    KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
+                },
+              ]}
+            >
+              <CTAButton
+                title="Guardar gasto"
+                loadingText="Guardando..."
+                iconName="checkmark"
+                onPress={handleSave}
+                loading={isSaving}
+                disabled={!canSave}
+                backgroundColor={
+                  canSave ? theme.colors.primary : theme.colors.surfaceVariant
+                }
+                textColor={
+                  canSave
+                    ? theme.colors.onPrimary
+                    : theme.colors.onSurfaceVariant
+                }
+              />
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
       </BlurTargetView>
 
+      <OptionsMenu
+        visible={payerMenuVisible}
+        title="¿Quién pagó?"
+        options={payerOptions}
+        onDismiss={() => setPayerMenuVisible(false)}
+        blurTarget={backgroundRef}
+      />
+
       <ConfirmDialog
-        visible={dialogConfig.visible}
-        title={dialogConfig.title}
-        message={dialogConfig.message}
-        type={dialogConfig.type}
-        onCancel={hideDialog}
+        visible={errorVisible}
+        title="No se pudo guardar"
+        message="Revisa la conexión e inténtalo de nuevo."
+        type="error"
+        onCancel={() => setErrorVisible(false)}
         showCancel={false}
         confirmText="OK"
-        onConfirm={hideDialog}
+        onConfirm={() => setErrorVisible(false)}
         blurTargetRef={backgroundRef}
       />
     </>
@@ -431,93 +479,91 @@ export default function CreateExpenseScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollView: { flex: 1 },
-  content: { paddingHorizontal: 24, paddingTop: 0 },
-
-  titleBlock: { marginTop: 4, marginBottom: 4 },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
-  },
-  screenSubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    letterSpacing: 0.3,
-    marginTop: 2,
-  },
-
-  divider: { height: 1, marginTop: 16, marginBottom: 20 },
-
-  section: { marginBottom: 24 },
-  sectionLabel: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.3,
-    textTransform: "uppercase",
-    marginBottom: 10,
-  },
-  sectionHeaderRow: {
+  topBar: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  perPersonLabel: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-
-  inputCard: {
-    flexDirection: "row",
-    alignItems: "center",
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 16,
-    gap: 12,
+    marginTop: 12,
+    marginBottom: 8,
   },
-  textInput: {
-    flex: 1,
-    fontFamily: "Archivo-Medium",
-    fontSize: 16,
-    padding: 0,
+  content: {
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+  },
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
+    marginBottom: 12,
   },
 
-  payerScroll: { marginHorizontal: -24 },
-  payerScrollContent: {
-    paddingHorizontal: 24,
-    gap: 10,
+  group: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
   },
-  payerChip: {
+  amountRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 6,
     gap: 8,
   },
-  payerName: {
+  // Sin lineHeight: en un campo de una línea iOS la usa para desplazar el texto y lo recorta por arriba
+  amountField: {
+    flex: 1,
+    height: 64,
+    justifyContent: "center",
+  },
+  amountPlaceholder: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: "center",
+  },
+  amountText: {
+    fontFamily: "Archivo-Bold",
+    fontSize: 40,
+    fontVariant: ["tabular-nums"],
+  },
+  amountInput: {
+    height: 64,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+  },
+  amountCurrency: {
     fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    maxWidth: 100,
+    fontSize: 28,
+  },
+  descriptionInput: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
   },
 
-  bottomBar: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
+  sectionAction: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 15,
   },
-  saveButton: {
+
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 16,
-    borderRadius: 18,
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
-  saveButtonText: {
-    fontFamily: "Archivo-Bold",
+  rowTitle: {
+    flex: 1,
+    fontFamily: "Archivo-SemiBold",
     fontSize: 16,
+  },
+  rowDetail: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 14,
+    fontVariant: ["tabular-nums"],
+  },
+
+  footer: {
+    paddingHorizontal: 24,
+    paddingTop: 12,
   },
 });
