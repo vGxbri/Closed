@@ -1,176 +1,112 @@
 /**
  * Gastos compartidos del grupo
- * Resumen de balances, historial de gastos y liquidación entre miembros.
+ * Resumen de saldos, historial de gastos y pagos pendientes entre miembros.
  */
-import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-} from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useSnackbar } from "@/components/ui/SnackbarContext";
-import { BottomSheetModal } from "@/components/ui/BottomSheetModal";
+import {
+  BalanceRow,
+  ExpenseRow,
+  ExpenseSection,
+  ExpensesEmpty,
+  ExpensesSkeleton,
+  memberName,
+  RowSeparator,
+  SettlementRow,
+} from "@/components/expenses/ExpenseRows";
+import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { CustomHeader } from "@/components/ui/CustomHeader";
-import { ExpenseCard } from "@/components/ui/ExpenseCard";
-import { MemberBalanceCard } from "@/components/ui/MemberBalanceCard";
-import { SettlementCard } from "@/components/ui/SettlementCard";
-import { useGroup } from "@/hooks";
+import { CTAButton } from "@/components/ui/CTAButton";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
+import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { useSnackbar } from "@/components/ui/SnackbarContext";
+import { StepTitle } from "@/components/ui/StepTitle";
+import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
+import { useAuth, useGroup } from "@/hooks";
 import { useSharedExpenses } from "@/hooks/useSharedExpenses";
-import { SharedExpenseWithDetails, GroupMemberView } from "@/types/database";
-import { formatCents, DebtTransfer } from "@/lib/sharedExpenses";
+import { DebtTransfer, formatCents } from "@/lib/sharedExpenses";
+import { GroupMemberView, SharedExpenseWithDetails } from "@/types/database";
 
 type TabKey = "expenses" | "balances" | "settle";
 
-const SkeletonCard = React.memo<{ index: number }>(({ index }) => {
-  const theme = useTheme();
-  return (
-    <Animated.View entering={FadeIn.duration(400).delay(index * 80)}>
-      <SquircleView
-        style={[
-          styles.skeletonCard,
-          {
-            backgroundColor: theme.colors.surfaceVariant,
-            borderColor: theme.colors.outlineVariant,
-            borderWidth: 1,
-          },
-        ]}
-        cornerSmoothing={1}
-      >
-        <View style={styles.skeletonRow}>
-          <View
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              backgroundColor: theme.dark
-                ? "rgba(255,255,255,0.06)"
-                : "rgba(0,0,0,0.06)",
-            }}
-          />
-          <View style={{ flex: 1, gap: 8, marginLeft: 14 }}>
-            <View
-              style={{
-                height: 14,
-                borderRadius: 7,
-                width: "65%",
-                backgroundColor: theme.dark
-                  ? "rgba(255,255,255,0.08)"
-                  : "rgba(0,0,0,0.06)",
-              }}
-            />
-            <View
-              style={{
-                height: 11,
-                borderRadius: 6,
-                width: "40%",
-                backgroundColor: theme.dark
-                  ? "rgba(255,255,255,0.05)"
-                  : "rgba(0,0,0,0.04)",
-              }}
-            />
-          </View>
-        </View>
-      </SquircleView>
-    </Animated.View>
-  );
-});
-SkeletonCard.displayName = "SkeletonCard";
+const TABS: { value: TabKey; label: string }[] = [
+  { value: "expenses", label: "Gastos" },
+  { value: "balances", label: "Saldos" },
+  { value: "settle", label: "Pagos" },
+];
 
-interface TabPillProps {
-  label: string;
-  isActive: boolean;
-  onPress: () => void;
-  icon: keyof typeof Ionicons.glyphMap;
+const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+// Clave del día de un gasto en hora local, para agruparlos
+const dayKey = (iso: string) => {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+};
+
+function dayLabel(iso: string): string {
+  const date = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+
+  if (dayKey(iso) === dayKey(today.toISOString())) return "Hoy";
+  if (dayKey(iso) === dayKey(yesterday.toISOString())) return "Ayer";
+
+  const label = date.toLocaleDateString("es-ES", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(date.getFullYear() !== today.getFullYear()
+      ? { year: "numeric" as const }
+      : {}),
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-const TabPill = React.memo<TabPillProps>(
-  ({ label, isActive, onPress, icon }) => {
-    const theme = useTheme();
-
-    return (
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          {
-            opacity: pressed ? 0.85 : 1,
-            transform: [{ scale: pressed ? 0.97 : 1 }],
-          },
-        ]}
-      >
-        <SquircleView
-          style={[
-            styles.tabPill,
-            {
-              backgroundColor: isActive
-                ? theme.colors.primary
-                : theme.colors.surfaceVariant,
-              borderColor: isActive
-                ? theme.colors.primary
-                : theme.colors.outlineVariant,
-              borderWidth: 1,
-            },
-          ]}
-          cornerSmoothing={1}
-        >
-          <Ionicons
-            name={icon}
-            size={15}
-            color={
-              isActive ? theme.colors.onPrimary : theme.colors.onSurfaceVariant
-            }
-          />
-          <Text
-            style={[
-              styles.tabPillLabel,
-              {
-                color: isActive
-                  ? theme.colors.onPrimary
-                  : theme.colors.onSurfaceVariant,
-              },
-            ]}
-          >
-            {label}
-          </Text>
-        </SquircleView>
-      </Pressable>
-    );
-  }
-);
-TabPill.displayName = "TabPill";
+interface DayGroup {
+  key: string;
+  label: string;
+  total: number;
+  expenses: SharedExpenseWithDetails[];
+}
 
 export default function SharedExpensesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const green = useWidgetTone("green");
   const { showSnackbar } = useSnackbar();
+  const { user } = useAuth();
 
   const backgroundRef = React.useRef(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>("expenses");
-  const [actionSheetVisible, setActionSheetVisible] = useState(false);
   const [selectedExpense, setSelectedExpense] =
     useState<SharedExpenseWithDetails | null>(null);
   const [deleteTarget, setDeleteTarget] =
     useState<SharedExpenseWithDetails | null>(null);
+  const [settleTarget, setSettleTarget] = useState<DebtTransfer | null>(null);
   const [settlingDebt, setSettlingDebt] = useState<string | null>(null);
 
   const { group, isAdmin } = useGroup(id);
   const canCreateExpenses =
     isAdmin || (group?.settings?.allow_member_create_expenses ?? true);
+  const canSettleExpenses =
+    isAdmin || (group?.settings?.allow_member_settle_expenses ?? true);
   const activeMembers: GroupMemberView[] = useMemo(
     () => (group?.members || []).filter((m) => m.is_active),
-    [group?.members]
+    [group?.members],
   );
 
   const {
@@ -183,32 +119,70 @@ export default function SharedExpensesScreen() {
     settleDebt,
   } = useSharedExpenses(id);
 
-  const handleLongPress = useCallback(
+  const myBalance = (user?.id && balances.get(user.id)?.netBalance) || 0;
+
+  // Gastos agrupados por día, del más reciente al más antiguo
+  const dayGroups = useMemo(() => {
+    const sorted = [...expenses].sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    );
+    const groups: DayGroup[] = [];
+    for (const expense of sorted) {
+      const key = dayKey(expense.created_at);
+      let day = groups[groups.length - 1];
+      if (!day || day.key !== key) {
+        day = {
+          key,
+          label: dayLabel(expense.created_at),
+          total: 0,
+          expenses: [],
+        };
+        groups.push(day);
+      }
+      day.expenses.push(expense);
+      day.total += expense.amount_cents;
+    }
+    return groups;
+  }, [expenses]);
+
+  // Quien más tiene que cobrar arriba; quien más debe, abajo
+  const sortedMembers = useMemo(
+    () =>
+      [...activeMembers].sort(
+        (a, b) =>
+          (balances.get(b.user_id)?.netBalance ?? 0) -
+          (balances.get(a.user_id)?.netBalance ?? 0),
+      ),
+    [activeMembers, balances],
+  );
+
+  const handleExpensePress = useCallback(
     (expense: SharedExpenseWithDetails) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setSelectedExpense(expense);
-      setActionSheetVisible(true);
     },
-    []
+    [],
   );
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
     try {
-      await deleteExpense(deleteTarget.id);
+      await deleteExpense(target.id);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       showSnackbar("Gasto eliminado", "success");
     } catch {
-      showSnackbar("Error al eliminar", "error");
+      showSnackbar("No se pudo eliminar el gasto", "error");
     }
-    setDeleteTarget(null);
   }, [deleteTarget, deleteExpense, showSnackbar]);
 
   const handleCreatePress = useCallback(() => {
     if (!canCreateExpenses) {
       showSnackbar(
         "Solo los administradores pueden crear gastos en este grupo",
-        "info"
+        "info",
       );
       return;
     }
@@ -219,536 +193,309 @@ export default function SharedExpensesScreen() {
     } as any);
   }, [router, id, canCreateExpenses, showSnackbar]);
 
-  const handleSettle = useCallback(
-    async (debt: DebtTransfer) => {
-      const key = `${debt.fromUserId}-${debt.toUserId}`;
-      setSettlingDebt(key);
-      try {
-        await settleDebt(debt.fromUserId, debt.toUserId, debt.amountCents);
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        showSnackbar("Pago marcado como hecho", "success");
-      } catch {
-        showSnackbar("Error al marcar el pago", "error");
-      } finally {
-        setSettlingDebt(null);
-      }
-    },
-    [settleDebt, showSnackbar]
-  );
+  const handleSettleConfirm = useCallback(async () => {
+    if (!settleTarget) return;
+    const debt = settleTarget;
+    setSettleTarget(null);
+    const key = `${debt.fromUserId}-${debt.toUserId}`;
+    setSettlingDebt(key);
+    try {
+      await settleDebt(debt.fromUserId, debt.toUserId, debt.amountCents);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showSnackbar("Pago marcado como hecho", "success");
+    } catch {
+      showSnackbar("No se pudo marcar el pago", "error");
+    } finally {
+      setSettlingDebt(null);
+    }
+  }, [settleTarget, settleDebt, showSnackbar]);
+
+  const expenseOptions: MenuOption[] = selectedExpense
+    ? [
+        {
+          label: "Eliminar gasto",
+          icon: "trash-outline",
+          isDestructive: true,
+          action: () => setDeleteTarget(selectedExpense),
+        },
+      ]
+    : [];
+
+  const settleMessage = (() => {
+    if (!settleTarget) return "";
+    const amount = formatCents(settleTarget.amountCents);
+    const from = memberName(activeMembers, settleTarget.fromUserId, user?.id);
+    const to = memberName(activeMembers, settleTarget.toUserId, user?.id);
+    const sentence =
+      settleTarget.fromUserId === user?.id
+        ? `Has pagado ${amount} a ${to}.`
+        : settleTarget.toUserId === user?.id
+          ? `${from} te ha pagado ${amount}.`
+          : `${from} ha pagado ${amount} a ${to}.`;
+    return `${sentence} Los saldos se actualizarán para todo el grupo.`;
+  })();
 
   const renderExpensesTab = () => {
-    if (isLoading) {
-      return (
-        <View style={styles.itemList}>
-          {[0, 1, 2, 3].map((i) => (
-            <SkeletonCard key={i} index={i} />
-          ))}
-        </View>
-      );
-    }
-
     if (expenses.length === 0) {
       return (
-        <Animated.View
-          entering={FadeInDown.duration(400).delay(100)}
-          style={styles.emptyContainer}
+        <ExpensesEmpty
+          icon="wallet-outline"
+          title="Sin gastos todavía"
+          message="Apuntad lo que paga cada uno y Closed calcula quién debe a quién."
         >
-          <SquircleView
-            style={[
-              styles.emptyCard,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outlineVariant,
-                borderWidth: 1,
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <SquircleView
-              style={[
-                styles.emptyIconContainer,
-                {
-                  backgroundColor: theme.dark
-                    ? "rgba(42,138,112,0.15)"
-                    : "rgba(42,138,112,0.08)",
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="wallet-outline"
-                size={36}
-                color={theme.colors.primary}
-              />
-            </SquircleView>
-
-            <Text
-              style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-            >
-              Sin gastos todavía
-            </Text>
-            <Text
-              style={[
-                styles.emptySubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Registra los gastos del viaje para dividirlos entre el grupo de forma justa.
-            </Text>
-
-            {canCreateExpenses && (
-            <Pressable
+          {canCreateExpenses && (
+            <CTAButton
+              title="Añadir gasto"
+              iconName="add"
               onPress={handleCreatePress}
-              style={({ pressed }) => [
-                styles.emptyButton,
-                {
-                  opacity: pressed ? 0.9 : 1,
-                  transform: [{ scale: pressed ? 0.97 : 1 }],
-                },
-              ]}
-            >
-              <SquircleView
-                style={[
-                  styles.emptyButtonInner,
-                  { backgroundColor: theme.colors.primary },
-                ]}
-                cornerSmoothing={1}
-              >
-                <Ionicons
-                  name="add"
-                  size={20}
-                  color={theme.colors.onPrimary}
-                />
-                <Text
-                  style={[
-                    styles.emptyButtonText,
-                    { color: theme.colors.onPrimary },
-                  ]}
-                >
-                  Añadir gasto
-                </Text>
-              </SquircleView>
-            </Pressable>
-            )}
-          </SquircleView>
-        </Animated.View>
+            />
+          )}
+        </ExpensesEmpty>
       );
     }
 
-    return (
-      <View style={styles.itemList}>
-        {expenses.map((expense, index) => (
-          <ExpenseCard
-            key={expense.id}
-            expense={expense}
-            index={index}
-            members={activeMembers}
-            onLongPress={handleLongPress}
-          />
+    return dayGroups.map((day, dayIndex) => (
+      <ExpenseSection
+        key={day.key}
+        title={day.label}
+        aside={formatCents(day.total)}
+        delay={Math.min(dayIndex, 5) * 50}
+      >
+        {day.expenses.map((expense, index) => (
+          <React.Fragment key={expense.id}>
+            {index > 0 && <RowSeparator />}
+            <ExpenseRow
+              expense={expense}
+              members={activeMembers}
+              currentUserId={user?.id}
+              onPress={handleExpensePress}
+            />
+          </React.Fragment>
         ))}
-      </View>
-    );
+      </ExpenseSection>
+    ));
   };
 
   const renderBalancesTab = () => {
-    if (isLoading) {
+    if (expenses.length === 0) {
       return (
-        <View style={styles.itemList}>
-          {[0, 1, 2].map((i) => (
-            <SkeletonCard key={i} index={i} />
-          ))}
-        </View>
-      );
-    }
-
-    if (balances.size === 0) {
-      return (
-        <Animated.View
-          entering={FadeInDown.duration(400).delay(100)}
-          style={styles.emptyContainer}
-        >
-          <SquircleView
-            style={[
-              styles.emptyCard,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outlineVariant,
-                borderWidth: 1,
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <SquircleView
-              style={[
-                styles.emptyIconContainer,
-                {
-                  backgroundColor: theme.dark
-                    ? "rgba(42,138,112,0.15)"
-                    : "rgba(42,138,112,0.08)",
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="bar-chart-outline"
-                size={36}
-                color={theme.colors.primary}
-              />
-            </SquircleView>
-            <Text
-              style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-            >
-              Sin saldos
-            </Text>
-            <Text
-              style={[
-                styles.emptySubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Añade gastos para ver quién debe cuánto.
-            </Text>
-          </SquircleView>
-        </Animated.View>
+        <ExpensesEmpty
+          icon="stats-chart-outline"
+          title="Sin saldos"
+          message="Cuando haya gastos, aquí veréis cuánto ha puesto cada uno."
+        />
       );
     }
 
     return (
-      <View style={styles.itemList}>
-        <Animated.View entering={FadeInDown.duration(350).delay(60)}>
-          <SquircleView
-            style={[
-              styles.summaryCard,
-              {
-                backgroundColor: theme.colors.primaryContainer,
-                borderColor: theme.colors.primary,
-                borderWidth: 1,
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <Text
-              style={[
-                styles.summaryLabel,
-                { color: theme.colors.onPrimaryContainer },
-              ]}
-            >
-              Total gastado en el viaje
-            </Text>
-            <Text
-              style={[
-                styles.summaryAmount,
-                { color: theme.colors.onPrimaryContainer },
-              ]}
-            >
-              {formatCents(totalSpent)}
-            </Text>
-          </SquircleView>
-        </Animated.View>
-
-        {activeMembers.map((member, index) => {
-          const balance = balances.get(member.user_id);
-          if (!balance) return null;
-          return (
-            <MemberBalanceCard
-              key={member.user_id}
+      <ExpenseSection footer="Lo que cada uno ha pagado menos lo que le toca, contando los pagos ya hechos.">
+        {sortedMembers.map((member, index) => (
+          <React.Fragment key={member.user_id}>
+            {index > 0 && <RowSeparator />}
+            <BalanceRow
               member={member}
-              balance={balance}
-              index={index + 1}
+              balance={balances.get(member.user_id)}
+              isMe={member.user_id === user?.id}
             />
-          );
-        })}
-      </View>
+          </React.Fragment>
+        ))}
+      </ExpenseSection>
     );
   };
 
   const renderSettleTab = () => {
-    if (isLoading) {
-      return (
-        <View style={styles.itemList}>
-          {[0, 1].map((i) => (
-            <SkeletonCard key={i} index={i} />
-          ))}
-        </View>
-      );
-    }
-
     if (debts.length === 0) {
       return (
-        <Animated.View
-          entering={FadeInDown.duration(400).delay(100)}
-          style={styles.emptyContainer}
-        >
-          <SquircleView
-            style={[
-              styles.emptyCard,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outlineVariant,
-                borderWidth: 1,
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <SquircleView
-              style={[
-                styles.emptyIconContainer,
-                {
-                  backgroundColor: theme.dark
-                    ? "rgba(42,138,112,0.15)"
-                    : "rgba(42,138,112,0.08)",
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="checkmark-done-outline"
-                size={36}
-                color={theme.colors.primary}
-              />
-            </SquircleView>
-            <Text
-              style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-            >
-              {expenses.length === 0
-                ? "Sin gastos que liquidar"
-                : "¡Todo cuadrado!"}
-            </Text>
-            <Text
-              style={[
-                styles.emptySubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              {expenses.length === 0
-                ? "Cuando registréis gastos, aquí veréis cómo saldar las cuentas."
-                : "No hay deudas pendientes entre los miembros del grupo."}
-            </Text>
-          </SquircleView>
-        </Animated.View>
+        <ExpensesEmpty
+          icon="checkmark-done-outline"
+          title={expenses.length === 0 ? "Nada que pagar" : "Todo cuadrado"}
+          message={
+            expenses.length === 0
+              ? "Cuando registréis gastos, aquí veréis cómo dejar las cuentas a cero."
+              : "Nadie debe nada a nadie."
+          }
+        />
       );
     }
 
     return (
-      <View style={styles.itemList}>
-        {debts.map((debt, index) => (
-          <SettlementCard
-            key={`${debt.fromUserId}-${debt.toUserId}`}
-            debt={debt}
-            index={index}
-            members={activeMembers}
-            onSettle={handleSettle}
-            isSettling={
-              settlingDebt === `${debt.fromUserId}-${debt.toUserId}`
-            }
-          />
-        ))}
-      </View>
+      <ExpenseSection
+        footer={
+          canSettleExpenses
+            ? "Es la forma de dejar las cuentas a cero con menos pagos. Márcalo como pagado cuando el dinero haya llegado."
+            : "Es la forma de dejar las cuentas a cero con menos pagos. Solo los administradores pueden marcar pagos en este grupo."
+        }
+      >
+        {debts.map((debt, index) => {
+          const key = `${debt.fromUserId}-${debt.toUserId}`;
+          return (
+            <React.Fragment key={key}>
+              {index > 0 && <RowSeparator />}
+              <SettlementRow
+                debt={debt}
+                members={activeMembers}
+                groupId={id}
+                currentUserId={user?.id}
+                canSettle={canSettleExpenses}
+                isSettling={settlingDebt === key}
+                onSettle={setSettleTarget}
+              />
+            </React.Fragment>
+          );
+        })}
+      </ExpenseSection>
     );
   };
 
+  const balanceLabel =
+    myBalance > 0 ? "Te deben" : myBalance < 0 ? "Debes" : "Tu saldo";
+  const balanceValue =
+    myBalance === 0 ? "Al día" : formatCents(Math.abs(myBalance));
+  const totalLabel = `${plural(expenses.length, "gasto", "gastos")} · ${formatCents(totalSpent)} en total`;
+
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <BlurTargetView
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader title="" showBackButton={true} />
-
         <ScrollView
-          style={styles.scrollView}
           contentContainerStyle={[
             styles.content,
-            { paddingBottom: 120 + insets.bottom },
+            {
+              paddingTop: insets.top + TOP_BAR_HEIGHT,
+              paddingBottom: 32 + insets.bottom,
+            },
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <Animated.View
-            entering={FadeInUp.duration(500)}
-            style={styles.titleBlock}
-          >
-            <Text
-              style={[styles.screenTitle, { color: theme.colors.primary }]}
-            >
-              Gastos
-            </Text>
-            <Text
-              style={[
-                styles.screenSubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              {isLoading
-                ? "Cargando..."
-                : expenses.length === 0
-                  ? "Gastos compartidos del viaje"
-                  : `${expenses.length} gasto${expenses.length !== 1 ? "s" : ""} · Total: ${formatCents(totalSpent)}`}
-            </Text>
-          </Animated.View>
+          <View style={styles.titleWrapper}>
+            <StepTitle main="Gastos" accent="compartidos" />
+          </View>
 
-          <Animated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(80)}
-            style={styles.tabRow}
-          >
-            <TabPill
-              label="Gastos"
-              isActive={activeTab === "expenses"}
-              onPress={() => setActiveTab("expenses")}
-              icon="receipt-outline"
-            />
-            <TabPill
-              label="Saldos"
-              isActive={activeTab === "balances"}
-              onPress={() => setActiveTab("balances")}
-              icon="bar-chart-outline"
-            />
-            <TabPill
-              label="Liquidar"
-              isActive={activeTab === "settle"}
-              onPress={() => setActiveTab("settle")}
-              icon="swap-horizontal-outline"
-            />
-          </Animated.View>
-
-          {activeTab === "expenses" && renderExpensesTab()}
-          {activeTab === "balances" && renderBalancesTab()}
-          {activeTab === "settle" && renderSettleTab()}
-        </ScrollView>
-
-        {!isLoading && activeTab === "expenses" && expenses.length > 0 && canCreateExpenses && (
-          <Animated.View
-            entering={FadeIn.duration(400).delay(300)}
-            style={[
-              styles.fabContainer,
-              { bottom: Math.max(insets.bottom + 24, 40) },
-            ]}
-          >
-            <Pressable
-              onPress={handleCreatePress}
-              style={({ pressed }) => [
-                {
-                  opacity: pressed ? 0.9 : 1,
-                  transform: [{ scale: pressed ? 0.92 : 1 }],
-                },
-              ]}
-            >
+          {/* Resumen: tu saldo, como en la tarjeta del widget en el inicio del grupo */}
+          {!isLoading && expenses.length > 0 && (
+            <Animated.View entering={FadeInDown.duration(400)}>
               <SquircleView
+                accessible
+                accessibilityLabel={`${balanceLabel}: ${balanceValue}. ${totalLabel}`}
                 style={[
-                  styles.fab,
+                  styles.summary,
                   {
-                    backgroundColor: theme.colors.primary,
-                    shadowColor: theme.colors.primary,
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.outlineVariant,
                   },
                 ]}
                 cornerSmoothing={1}
               >
-                <Ionicons
-                  name="add"
-                  size={28}
-                  color={theme.colors.onPrimary}
+                <WidgetWatermark
+                  icon="wallet-outline"
+                  color={green.accent}
+                  size={132}
+                  wide
                 />
-              </SquircleView>
-            </Pressable>
-          </Animated.View>
-        )}
-      </BlurTargetView>
-
-      <BottomSheetModal
-        visible={actionSheetVisible}
-        onDismiss={() => {
-          setActionSheetVisible(false);
-          setSelectedExpense(null);
-        }}
-        blurTarget={backgroundRef}
-      >
-        {selectedExpense && (
-          <View
-            style={[
-              styles.actionSheetContent,
-              { paddingBottom: Math.max(insets.bottom + 24, 40) },
-            ]}
-          >
-            <Text
-              style={[
-                styles.actionSheetTitle,
-                { color: theme.colors.onSurface },
-              ]}
-              numberOfLines={1}
-            >
-              {selectedExpense.description}
-            </Text>
-
-            <SquircleView
-              style={[
-                styles.actionMenuCard,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Pressable
-                style={({ pressed }) => [
-                  styles.actionOption,
-                  {
-                    backgroundColor: pressed
-                      ? theme.colors.outlineVariant
-                      : "transparent",
-                  },
-                ]}
-                onPress={() => {
-                  setActionSheetVisible(false);
-                  setDeleteTarget(selectedExpense);
-                }}
-              >
-                <SquircleView
-                  style={[
-                    styles.actionIconBox,
-                    { backgroundColor: theme.colors.surface },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="trash-outline"
-                    size={20}
-                    color="#F44336"
-                  />
-                </SquircleView>
                 <Text
                   style={[
-                    styles.actionOptionText,
-                    { color: "#F44336" },
+                    styles.summaryLabel,
+                    { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  Eliminar gasto
+                  {balanceLabel}
                 </Text>
-              </Pressable>
-            </SquircleView>
-          </View>
-        )}
-      </BottomSheetModal>
+                <Text
+                  style={[
+                    styles.summaryValue,
+                    {
+                      color:
+                        myBalance > 0
+                          ? green.text
+                          : myBalance < 0
+                            ? theme.colors.error
+                            : theme.colors.onSurface,
+                    },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {balanceValue}
+                </Text>
+                <Text
+                  style={[
+                    styles.summaryDetail,
+                    { color: theme.colors.onSurfaceVariant },
+                  ]}
+                >
+                  {totalLabel}
+                </Text>
+              </SquircleView>
+            </Animated.View>
+          )}
+
+          <Animated.View
+            entering={FadeInDown.duration(400).delay(60)}
+            style={styles.tabs}
+          >
+            <SegmentedControl
+              options={TABS}
+              value={activeTab}
+              onChange={setActiveTab}
+            />
+          </Animated.View>
+
+          {isLoading ? (
+            <ExpensesSkeleton rows={activeTab === "settle" ? 2 : 4} />
+          ) : (
+            <View>
+              {activeTab === "expenses" && renderExpensesTab()}
+              {activeTab === "balances" && renderBalancesTab()}
+              {activeTab === "settle" && renderSettleTab()}
+            </View>
+          )}
+        </ScrollView>
+
+        <FloatingTopBar
+          onBack={() => router.back()}
+          right={
+            canCreateExpenses ? (
+              <CircleButton
+                icon="add"
+                label="Añadir gasto"
+                onPress={handleCreatePress}
+              />
+            ) : undefined
+          }
+        />
+      </BlurTargetView>
+
+      <OptionsMenu
+        visible={!!selectedExpense}
+        title={selectedExpense?.description ?? ""}
+        options={expenseOptions}
+        onDismiss={() => setSelectedExpense(null)}
+        blurTarget={backgroundRef}
+      />
 
       <ConfirmDialog
         visible={!!deleteTarget}
         title="Eliminar gasto"
-        message={`¿Eliminar "${deleteTarget?.description}"? Esta acción no se puede deshacer.`}
+        message={`¿Eliminar «${deleteTarget?.description}»? Los saldos se recalcularán y no se puede deshacer.`}
         type="warning"
         confirmText="Eliminar"
         cancelText="Cancelar"
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
+        blurTargetRef={backgroundRef}
+      />
+
+      <ConfirmDialog
+        visible={!!settleTarget}
+        title="Marcar como pagado"
+        message={settleMessage}
+        type="info"
+        confirmText="Marcar pagado"
+        cancelText="Cancelar"
+        onConfirm={handleSettleConfirm}
+        onCancel={() => setSettleTarget(null)}
         blurTargetRef={backgroundRef}
       />
     </>
@@ -757,164 +504,39 @@ export default function SharedExpensesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollView: { flex: 1 },
-  content: { paddingHorizontal: 24, paddingTop: 0 },
-
-  titleBlock: { marginTop: 4, marginBottom: 4 },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
+  content: { paddingHorizontal: 24 },
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
+    marginBottom: 12,
   },
-  screenSubtitle: {
-    fontFamily: "Archivo-Medium",
+
+  summary: {
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+  },
+  summaryLabel: {
+    fontFamily: "Archivo-SemiBold",
     fontSize: 14,
-    letterSpacing: 0.3,
+  },
+  summaryValue: {
+    fontFamily: "Archivo-Bold",
+    fontSize: 34,
+    lineHeight: 42,
+    marginTop: 2,
+    marginRight: 90,
+    fontVariant: ["tabular-nums"],
+  },
+  summaryDetail: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 14,
     marginTop: 2,
   },
 
-  divider: { height: 1, marginTop: 16, marginBottom: 20 },
-
-  tabRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 16,
-  },
-  tabPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 14,
-    gap: 7,
-  },
-  tabPillLabel: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-
-  itemList: { gap: 10 },
-
-  summaryCard: {
-    borderRadius: 18,
-    padding: 20,
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  summaryLabel: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    letterSpacing: 0.2,
-    marginBottom: 4,
-  },
-  summaryAmount: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 28,
-    letterSpacing: 0.5,
-  },
-
-  skeletonCard: {
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    marginBottom: 10,
-  },
-  skeletonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  emptyContainer: { marginTop: 20 },
-  emptyCard: {
-    borderRadius: 24,
-    padding: 36,
-    alignItems: "center",
-  },
-  emptyIconContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 17,
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    letterSpacing: 0.1,
-    marginBottom: 20,
-  },
-  emptyButton: { marginTop: 4 },
-  emptyButtonInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 16,
-  },
-  emptyButtonText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 15,
-  },
-
-  fabContainer: {
-    position: "absolute",
-    right: 24,
-    zIndex: 100,
-  },
-  fab: {
-    width: 58,
-    height: 58,
-    borderRadius: 19,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-
-  actionSheetContent: {
-    paddingHorizontal: 24,
-    paddingTop: 8,
-  },
-  actionSheetTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 18,
-    marginBottom: 16,
-  },
-  actionMenuCard: {
-    borderRadius: 20,
-    overflow: "hidden",
-  },
-  actionOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 14,
-  },
-  actionIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  actionOptionText: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 15,
-    flex: 1,
+  tabs: {
+    marginTop: 20,
   },
 });
