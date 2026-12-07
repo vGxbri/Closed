@@ -1,6 +1,6 @@
 /**
  * Inicio de sesión
- * Permite entrar con email/contraseña o Google y redirige al flujo principal tras autenticarse.
+ * Permite entrar con email/contraseña, Apple (solo iOS) o Google y redirige al flujo principal tras autenticarse.
  */
 import { CTAButton } from "@/components/ui/CTAButton";
 import { GroupedField, GroupedFields } from "@/components/ui/GroupedFields";
@@ -9,6 +9,7 @@ import {
   GoogleSignin,
   statusCodes,
 } from "@react-native-google-signin/google-signin";
+import * as AppleAuthentication from "expo-apple-authentication";
 import {
   GlassView,
   isGlassEffectAPIAvailable,
@@ -44,6 +45,14 @@ import { supabase } from "@/lib/supabase";
 const isIOS = Platform.OS === "ios";
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
+// Un ID de cliente de iOS mal formado hace que el SDK de Google cierre la app al
+// iniciar sesión (no encuentra su esquema de URL), así que se comprueba antes
+const googleConfigOk =
+  !isIOS ||
+  /^[\w-]+\.apps\.googleusercontent\.com$/.test(
+    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "",
+  );
+
 // Amplía la zona táctil de los enlaces de texto hasta el mínimo recomendado
 const LINK_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 
@@ -58,7 +67,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const { returnTo } = useLocalSearchParams<{ returnTo?: string | string[] }>();
   const theme = useTheme();
-  const { signIn } = useAuth();
+  const { signIn, updateProfile } = useAuth();
   const { showSnackbar } = useSnackbar();
 
   const postLoginPath = Array.isArray(returnTo) ? returnTo[0] : returnTo;
@@ -74,6 +83,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Sign in with Apple solo se ofrece en iOS y si el dispositivo lo admite
+  const [appleAvailable, setAppleAvailable] = useState(false);
 
   const passwordRef = useRef<NativeTextInput>(null);
   const reduceMotion = useReducedMotion();
@@ -88,7 +99,21 @@ export default function LoginScreen() {
     } catch {}
   }, []);
 
+  React.useEffect(() => {
+    if (!isIOS) return;
+    AppleAuthentication.isAvailableAsync()
+      .then(setAppleAvailable)
+      .catch(() => setAppleAvailable(false));
+  }, []);
+
   const handleGoogleLogin = async () => {
+    if (!googleConfigOk) {
+      showSnackbar(
+        "El inicio de sesión con Google no está disponible ahora mismo",
+        "error",
+      );
+      return;
+    }
     try {
       setLoading(true);
       await GoogleSignin.hasPlayServices();
@@ -119,6 +144,57 @@ export default function LoginScreen() {
       } else {
         showSnackbar(error.message || "Error Google Login", "error");
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAppleLogin = async () => {
+    try {
+      setLoading(true);
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      if (!credential.identityToken) {
+        throw new Error("Apple no ha devuelto el token de acceso");
+      }
+
+      const { data, error } = await supabase.auth.signInWithIdToken({
+        provider: "apple",
+        token: credential.identityToken,
+      });
+      if (error) throw error;
+
+      // Apple solo da el nombre la primera vez que se autoriza la app y no va
+      // en el token: se guarda ahora para que el perfil no quede con el correo
+      const fullName = credential.fullName
+        ? AppleAuthentication.formatFullName(credential.fullName).trim()
+        : "";
+      if (fullName && !data.user?.user_metadata?.full_name) {
+        try {
+          await updateProfile({ display_name: fullName });
+          await supabase.auth.updateUser({
+            data: {
+              full_name: fullName,
+              given_name: credential.fullName?.givenName ?? undefined,
+              family_name: credential.fullName?.familyName ?? undefined,
+            },
+          });
+        } catch {
+          // El nombre se puede cambiar luego en el perfil: no bloquea la entrada
+        }
+      }
+
+      navigateAfterLogin();
+    } catch (error: any) {
+      if (error?.code === "ERR_REQUEST_CANCELED") {
+        return;
+      }
+      showSnackbar("No se ha podido iniciar sesión con Apple", "error");
     } finally {
       setLoading(false);
     }
@@ -392,74 +468,44 @@ export default function LoginScreen() {
                 />
               </View>
 
-              {isIOS && glassAvailable ? (
-                <GlassView style={styles.socialCapsule} isInteractive>
-                  <Pressable
-                    onPress={handleGoogleLogin}
-                    disabled={loading}
-                    accessibilityRole="button"
-                    accessibilityLabel="Continuar con Google"
-                    accessibilityState={{ disabled: loading, busy: loading }}
-                    style={styles.socialCapsuleContent}
-                  >
-                    <Ionicons
-                      name="logo-google"
-                      size={20}
-                      color={theme.colors.onSurface}
-                    />
-                    <Text
-                      style={[
-                        styles.socialButtonText,
-                        { color: theme.colors.onSurface },
-                      ]}
-                    >
-                      Google
-                    </Text>
-                  </Pressable>
-                </GlassView>
-              ) : (
-                <Pressable
-                  onPress={handleGoogleLogin}
+              {appleAvailable && (
+                <SocialButton
+                  icon="logo-apple"
+                  label="Continuar con Apple"
+                  onPress={handleAppleLogin}
                   disabled={loading}
-                  accessibilityRole="button"
-                  accessibilityLabel="Continuar con Google"
-                  accessibilityState={{ disabled: loading, busy: loading }}
-                  style={({ pressed }) => [
-                    styles.socialButtonContainer,
-                    {
-                      opacity: loading ? 0.6 : pressed ? 0.9 : 1,
-                    },
-                  ]}
-                >
-                  <SquircleView
-                    style={[
-                      styles.socialButton,
-                      {
-                        backgroundColor: theme.colors.surface,
-                        borderColor: "rgba(255,255,255,0.1)",
-                        borderWidth: 1,
-                      },
-                    ]}
-                    cornerSmoothing={1}
-                  >
-                    <View style={styles.socialButtonContent}>
-                      <Ionicons
-                        name="logo-google"
-                        size={20}
-                        color={theme.colors.onSurface}
-                      />
-                      <Text
-                        style={[
-                          styles.socialButtonText,
-                          { color: theme.colors.onSurface },
-                        ]}
-                      >
-                        Google
-                      </Text>
-                    </View>
-                  </SquircleView>
-                </Pressable>
+                />
               )}
+              <SocialButton
+                icon="logo-google"
+                label="Continuar con Google"
+                onPress={handleGoogleLogin}
+                disabled={loading}
+              />
+
+              <Text
+                style={[
+                  styles.legalText,
+                  { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                Al continuar aceptas los{" "}
+                <Text
+                  accessibilityRole="link"
+                  onPress={() => router.push("/legal/terminos" as never)}
+                  style={[styles.legalLink, { color: theme.colors.primary }]}
+                >
+                  Términos de uso
+                </Text>{" "}
+                y la{" "}
+                <Text
+                  accessibilityRole="link"
+                  onPress={() => router.push("/legal/privacidad" as never)}
+                  style={[styles.legalLink, { color: theme.colors.primary }]}
+                >
+                  Política de privacidad
+                </Text>
+              </Text>
             </Animated.View>
 
             <Animated.View
@@ -484,6 +530,81 @@ export default function LoginScreen() {
         </View>
       </SafeAreaView>
     </View>
+  );
+}
+
+// Botón de acceso con un proveedor: cápsula de cristal en iOS 26+ y opaca en el resto
+function SocialButton({
+  icon,
+  label,
+  onPress,
+  disabled,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  onPress: () => void;
+  disabled: boolean;
+}) {
+  const theme = useTheme();
+  const content = (
+    <>
+      <Ionicons
+        name={icon}
+        size={20}
+        color={theme.colors.onSurface}
+        {...DECORATIVE_ICON}
+      />
+      <Text
+        style={[styles.socialButtonText, { color: theme.colors.onSurface }]}
+      >
+        {label}
+      </Text>
+    </>
+  );
+
+  if (isIOS && glassAvailable) {
+    return (
+      <GlassView style={styles.socialCapsule} isInteractive>
+        <Pressable
+          onPress={onPress}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ disabled, busy: disabled }}
+          style={styles.socialCapsuleContent}
+        >
+          {content}
+        </Pressable>
+      </GlassView>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, busy: disabled }}
+      style={({ pressed }) => [
+        styles.socialButtonContainer,
+        { opacity: disabled ? 0.6 : pressed ? 0.9 : 1 },
+      ]}
+    >
+      <SquircleView
+        style={[
+          styles.socialButton,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: "rgba(255,255,255,0.1)",
+            borderWidth: 1,
+          },
+        ]}
+        cornerSmoothing={1}
+      >
+        <View style={styles.socialButtonContent}>{content}</View>
+      </SquircleView>
+    </Pressable>
   );
 }
 
@@ -627,6 +748,16 @@ const styles = StyleSheet.create({
   socialButtonText: {
     fontFamily: "Archivo-Bold",
     fontSize: 16,
+  },
+  legalText: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+    paddingHorizontal: 16,
+  },
+  legalLink: {
+    fontFamily: "Archivo-SemiBold",
   },
   footer: {
     flexDirection: "row",
