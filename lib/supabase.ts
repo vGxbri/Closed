@@ -7,7 +7,11 @@ import { createClient, SupabaseClientOptions } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || 'YOUR_SUPABASE_URL';
-export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
+// Clave publicable (sb_publishable_...). La anon antigua (JWT) deja de funcionar a finales de 2026.
+export const SUPABASE_PUBLISHABLE_KEY =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+  'YOUR_SUPABASE_PUBLISHABLE_KEY';
 
 const memoryStorage: Record<string, string> = {};
 
@@ -80,6 +84,6 @@ const supabaseOptions: SupabaseClientOptions<'public'> = {
   },
 };
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, supabaseOptions);
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, supabaseOptions);
 
 export type SupabaseClient = typeof supabase;

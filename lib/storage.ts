@@ -4,7 +4,7 @@
  */
 
 import { Platform } from 'react-native';
-import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/supabase';
+import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../lib/supabase';
 
 export class StorageError extends Error {
   code: string;
@@ -78,12 +78,13 @@ export async function uploadMediaToStorage(options: UploadOptions): Promise<Uplo
     const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${bucket}/${storagePath}`;
     
     const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token || SUPABASE_ANON_KEY;
+    const token = session?.access_token || SUPABASE_PUBLISHABLE_KEY;
 
     const result = await FileSystem.uploadAsync(uploadUrl, uri, {
       httpMethod: 'POST',
       uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
       headers: {
+        'apikey': SUPABASE_PUBLISHABLE_KEY,
         'Authorization': `Bearer ${token}`,
         'Content-Type': contentType,
       },
