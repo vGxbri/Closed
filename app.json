@@ -59,6 +59,7 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
+      "expo-apple-authentication",
       "expo-asset",
       "expo-sharing",
       [
