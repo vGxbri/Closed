@@ -2,6 +2,8 @@
  * Textos legales
  * Términos de uso y política de privacidad de Closed, y datos de contacto de soporte.
  * BORRADOR: revisar antes de publicar y completar los datos entre corchetes.
+ * La web pública (docs/) se genera desde aquí: tras cambiarlos, ejecutar
+ * `node scripts/build-legal-site.mjs`.
  */
 
 /** Correo al que llegan las consultas de soporte y los avisos de contenido. */
@@ -92,7 +94,7 @@ const PRIVACY: LegalDocument = {
     {
       title: "Qué datos tratamos",
       paragraphs: [
-        "Datos de cuenta: tu correo, tu nombre y tu foto de perfil. Si entras con Google, recibimos de Google tu nombre, tu correo y tu foto.",
+        "Datos de cuenta: tu correo, tu nombre y tu foto de perfil. Si entras con Google, recibimos de Google tu nombre, tu correo y tu foto. Si entras con Apple, recibimos de Apple tu nombre y tu correo, que puede ser una dirección privada de reenvío si así lo eliges.",
         "Contenido que compartes en tus grupos: mensajes, fotos y vídeos, eventos, gastos, notas, listas, votaciones y el nombre y la foto que uses en cada grupo.",
         "Reportes y bloqueos que hagas, para poder revisarlos y aplicarlos.",
         "No usamos publicidad, no hacemos seguimiento entre apps y no vendemos tus datos.",
@@ -108,7 +110,7 @@ const PRIVACY: LegalDocument = {
       title: "Quién puede verlos",
       paragraphs: [
         "Lo que publicas en un grupo solo lo ven los miembros de ese grupo. Tu nombre y tu foto de perfil pueden verlos los usuarios que compartan grupo contigo.",
-        "Los datos se guardan en Supabase, nuestro proveedor de base de datos y almacenamiento, en servidores de la Unión Europea (Irlanda). El inicio de sesión con Google lo gestiona Google.",
+        "Los datos se guardan en Supabase, nuestro proveedor de base de datos y almacenamiento, en servidores de la Unión Europea (Irlanda). El inicio de sesión con Google o con Apple lo gestionan Google y Apple.",
       ],
     },
     {
