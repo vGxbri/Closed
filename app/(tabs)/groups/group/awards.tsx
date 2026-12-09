@@ -28,7 +28,8 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { useGroup, useGroupAwards } from "@/hooks";
-import { supabase } from "@/lib/supabase";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
+import { realtimeChannel } from "@/lib/realtime";
 import { Award, AwardStatus } from "@/types/database";
 
 type TabKey = "active" | "completed";
@@ -63,18 +64,14 @@ export default function AwardsListScreen() {
   const { group, isAdmin } = useGroup(id);
   const { awards, isLoading, refetch } = useGroupAwards(id);
 
-  useFocusEffect(
-    useCallback(() => {
-      refetch();
-    }, [refetch]),
-  );
+  // Al volver de un premio se refresca sin esqueleto: la lista sigue a la vista
+  useRefreshOnFocus(refetch);
 
   useFocusEffect(
     useCallback(() => {
       if (!id) return;
 
-      const subscription = supabase
-        .channel(`awards-list-realtime:${id}`)
+      const subscription = realtimeChannel(`awards-list-realtime:${id}`)
         .on(
           "postgres_changes",
           {

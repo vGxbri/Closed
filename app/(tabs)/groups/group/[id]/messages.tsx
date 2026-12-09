@@ -11,7 +11,7 @@ import {
   isLiquidGlassAvailable,
 } from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
-import { useGlobalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -53,6 +53,8 @@ import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
+import { useGroupRouteId } from "@/hooks/useGroupRouteId";
+import { isCached, readCache, writeCache } from "@/lib/queryCache";
 import {
   enrichMessagesWithReplies,
   mergeReplyContextFrom,
@@ -231,7 +233,7 @@ function ChatTitle({ name, coverUri, memberCount, onPress }: ChatTitleProps) {
 }
 
 export default function MessagesScreen() {
-  const { id } = useGlobalSearchParams<{ id: string }>();
+  const id = useGroupRouteId();
   const router = useRouter();
   const { user, profile } = useAuth();
   const { group, isAdmin } = useGroup(id as string);
@@ -244,9 +246,14 @@ export default function MessagesScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
-  const [messages, setMessages] = useState<MessageView[]>([]);
+  // Los últimos mensajes se guardan para pintar el chat al momento al volver
+  const cacheKey = `messages:${id}`;
+  const [messages, setMessages] = useState<MessageView[]>(
+    () => readCache<MessageView[]>(cacheKey) ?? [],
+  );
   const [inputText, setInputText] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !isCached(cacheKey));
+
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const [hasMore, setHasMore] = useState(false);
@@ -298,6 +305,17 @@ export default function MessagesScreen() {
       ),
     [messages, blockedIds],
   );
+
+  // Se guarda la primera página, sin los mensajes que aún se están enviando
+  useEffect(() => {
+    if (isLoading) return;
+    writeCache(
+      cacheKey,
+      messages
+        .filter((m) => !m.id.startsWith("optimistic-"))
+        .slice(0, PAGE_SIZE),
+    );
+  }, [cacheKey, isLoading, messages]);
 
   useEffect(() => {
     if (!id) {

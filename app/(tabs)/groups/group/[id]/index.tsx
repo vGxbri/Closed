@@ -16,9 +16,12 @@ import {
 } from "@/components/widgets/visuals";
 import { StatusView } from "@/components/ui/StatusView";
 import { useAuth, useGroup } from "@/hooks";
+import { useGroupRouteId } from "@/hooks/useGroupRouteId";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
+import { useCachedState } from "@/lib/queryCache";
+import { realtimeChannel } from "@/lib/realtime";
 import { computeBalances, formatCents } from "@/lib/sharedExpenses";
 import { getOptimizedMediaUrl } from "@/lib/storage";
-import { supabase } from "@/lib/supabase";
 import { awardsService } from "@/services/awards.service";
 import { bucketListService } from "@/services/bucketList.service";
 import { eventsService } from "@/services/events.service";
@@ -41,7 +44,7 @@ import {
 } from "expo-glass-effect";
 import { useFocusEffect } from "expo-router/react-navigation";
 import { Image } from "expo-image";
-import { Stack, useGlobalSearchParams, useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   Dimensions,
@@ -312,9 +315,18 @@ function WidgetDetail({ children, color }: WidgetTextProps) {
 const ArchivoWidgetCard = React.memo<WidgetCardProps>(
   ({ widget, index, onPress, groupId }) => {
     const theme = useTheme();
-    const [photos, setPhotos] = useState<string[]>([]);
-    const [imageCount, setImageCount] = useState(0);
-    const [storageUsed, setStorageUsed] = useState(0);
+    const [photos, setPhotos] = useCachedState<string[]>(
+      `home:${groupId}:photos`,
+      [],
+    );
+    const [imageCount, setImageCount] = useCachedState(
+      `home:${groupId}:imageCount`,
+      0,
+    );
+    const [storageUsed, setStorageUsed] = useCachedState(
+      `home:${groupId}:storageUsed`,
+      0,
+    );
 
     useFocusEffect(
       React.useCallback(() => {
@@ -337,7 +349,7 @@ const ArchivoWidgetCard = React.memo<WidgetCardProps>(
         return () => {
           cancelled = true;
         };
-      }, [groupId]),
+      }, [groupId, setPhotos, setImageCount, setStorageUsed]),
     );
 
     const storageRatio = Math.min(storageUsed / STORAGE_LIMIT_BYTES, 1);
@@ -530,12 +542,15 @@ GenericWidgetCard.displayName = "GenericWidgetCard";
 const BlocWidgetCard = React.memo<WidgetCardProps>(
   ({ widget, index, onPress, groupId }) => {
     const palette = useWidgetTone("pink");
-    const [noteCount, setNoteCount] = useState(0);
+    const [noteCount, setNoteCount] = useCachedState(
+      `home:${groupId}:noteCount`,
+      0,
+    );
     // La primera de la lista: la fijada o, si no hay, la última editada
-    const [topNote, setTopNote] = useState<{
+    const [topNote, setTopNote] = useCachedState<{
       title: string;
       pinned: boolean;
-    } | null>(null);
+    } | null>(`home:${groupId}:topNote`, null);
 
     useFocusEffect(
       React.useCallback(() => {
@@ -557,7 +572,7 @@ const BlocWidgetCard = React.memo<WidgetCardProps>(
         return () => {
           cancelled = true;
         };
-      }, [groupId]),
+      }, [groupId, setNoteCount, setTopNote]),
     );
 
     const countLabel = `${noteCount} ${plural(noteCount, "nota", "notas")}`;
@@ -608,8 +623,14 @@ BlocWidgetCard.displayName = "BlocWidgetCard";
 const AgendaWidgetCard = React.memo<WidgetCardProps>(
   ({ widget, index, onPress, groupId }) => {
     const palette = useWidgetTone("coral");
-    const [events, setEvents] = useState<CalendarEvent[]>([]);
-    const [monthCount, setMonthCount] = useState(0);
+    const [events, setEvents] = useCachedState<CalendarEvent[]>(
+      `home:${groupId}:events`,
+      [],
+    );
+    const [monthCount, setMonthCount] = useCachedState(
+      `home:${groupId}:monthCount`,
+      0,
+    );
 
     useFocusEffect(
       React.useCallback(() => {
@@ -628,8 +649,7 @@ const AgendaWidgetCard = React.memo<WidgetCardProps>(
         };
         load();
 
-        const subscription = supabase
-          .channel(`group-agenda-realtime:${groupId}`)
+        const subscription = realtimeChannel(`group-agenda-realtime:${groupId}`)
           .on(
             "postgres_changes",
             {
@@ -648,7 +668,7 @@ const AgendaWidgetCard = React.memo<WidgetCardProps>(
           cancelled = true;
           subscription.unsubscribe();
         };
-      }, [groupId]),
+      }, [groupId, setEvents, setMonthCount]),
     );
 
     // La fecha grande es la del próximo evento; sin eventos, la de hoy
@@ -725,9 +745,18 @@ AgendaWidgetCard.displayName = "AgendaWidgetCard";
 const PlanesWidgetCard = React.memo<WidgetCardProps>(
   ({ widget, index, onPress, groupId }) => {
     const palette = useWidgetTone("blue");
-    const [pendingCount, setPendingCount] = useState(0);
-    const [completedCount, setCompletedCount] = useState(0);
-    const [nextPlan, setNextPlan] = useState<string | null>(null);
+    const [pendingCount, setPendingCount] = useCachedState(
+      `home:${groupId}:pendingCount`,
+      0,
+    );
+    const [completedCount, setCompletedCount] = useCachedState(
+      `home:${groupId}:completedCount`,
+      0,
+    );
+    const [nextPlan, setNextPlan] = useCachedState<string | null>(
+      `home:${groupId}:nextPlan`,
+      null,
+    );
 
     useFocusEffect(
       React.useCallback(() => {
@@ -747,8 +776,9 @@ const PlanesWidgetCard = React.memo<WidgetCardProps>(
         };
         load();
 
-        const subscription = supabase
-          .channel(`group-bucketlist-realtime:${groupId}`)
+        const subscription = realtimeChannel(
+          `group-bucketlist-realtime:${groupId}`,
+        )
           .on(
             "postgres_changes",
             {
@@ -767,7 +797,7 @@ const PlanesWidgetCard = React.memo<WidgetCardProps>(
           cancelled = true;
           subscription.unsubscribe();
         };
-      }, [groupId]),
+      }, [groupId, setPendingCount, setCompletedCount, setNextPlan]),
     );
 
     const total = pendingCount + completedCount;
@@ -837,10 +867,19 @@ const GastosWidgetCard = React.memo<WidgetCardProps>(
     const palette = useWidgetTone("green");
     const { user } = useAuth();
     const userId = user?.id;
-    const [expenseCount, setExpenseCount] = useState(0);
-    const [totalSpent, setTotalSpent] = useState(0);
+    const [expenseCount, setExpenseCount] = useCachedState(
+      `home:${groupId}:expenseCount`,
+      0,
+    );
+    const [totalSpent, setTotalSpent] = useCachedState(
+      `home:${groupId}:totalSpent`,
+      0,
+    );
     // Saldo propio en céntimos: positivo si te deben, negativo si debes
-    const [myBalance, setMyBalance] = useState(0);
+    const [myBalance, setMyBalance] = useCachedState(
+      `home:${groupId}:myBalance`,
+      0,
+    );
 
     useFocusEffect(
       React.useCallback(() => {
@@ -875,8 +914,9 @@ const GastosWidgetCard = React.memo<WidgetCardProps>(
         };
 
         // Los pagos entre miembros también cambian el saldo
-        const subscription = supabase
-          .channel(`group-expenses-realtime:${groupId}`)
+        const subscription = realtimeChannel(
+          `group-expenses-realtime:${groupId}`,
+        )
           .on(
             "postgres_changes",
             {
@@ -903,7 +943,7 @@ const GastosWidgetCard = React.memo<WidgetCardProps>(
           cancelled = true;
           subscription.unsubscribe();
         };
-      }, [groupId, userId]),
+      }, [groupId, userId, setExpenseCount, setTotalSpent, setMyBalance]),
     );
 
     const balanceLabel =
@@ -950,8 +990,11 @@ GastosWidgetCard.displayName = "GastosWidgetCard";
 const PremiosWidgetCard = React.memo<WidgetCardProps>(
   ({ widget, index, onPress, groupId }) => {
     const palette = useWidgetTone("amber");
-    const [total, setTotal] = useState(0);
-    const [votingAwards, setVotingAwards] = useState<Award[]>([]);
+    const [total, setTotal] = useCachedState(`home:${groupId}:total`, 0);
+    const [votingAwards, setVotingAwards] = useCachedState<Award[]>(
+      `home:${groupId}:votingAwards`,
+      [],
+    );
 
     useFocusEffect(
       React.useCallback(() => {
@@ -983,8 +1026,7 @@ const PremiosWidgetCard = React.memo<WidgetCardProps>(
         };
         load();
 
-        const subscription = supabase
-          .channel(`group-awards-realtime:${groupId}`)
+        const subscription = realtimeChannel(`group-awards-realtime:${groupId}`)
           .on(
             "postgres_changes",
             {
@@ -1003,7 +1045,7 @@ const PremiosWidgetCard = React.memo<WidgetCardProps>(
           cancelled = true;
           subscription.unsubscribe();
         };
-      }, [groupId]),
+      }, [groupId, setTotal, setVotingAwards]),
     );
 
     const current = votingAwards[0];
@@ -1075,11 +1117,26 @@ const FLASHBACK_LABELS: Partial<Record<FlashbackPartyStatus, string>> = {
 const FlashbackWidgetCard = React.memo<WidgetCardProps>(
   ({ widget, index, onPress, groupId }) => {
     const palette = useWidgetTone("purple");
-    const [status, setStatus] = useState<FlashbackPartyStatus | null>(null);
-    const [partyName, setPartyName] = useState<string | null>(null);
-    const [startsAt, setStartsAt] = useState<string | null>(null);
-    const [photoLimit, setPhotoLimit] = useState(36);
-    const [photosTaken, setPhotosTaken] = useState(0);
+    const [status, setStatus] = useCachedState<FlashbackPartyStatus | null>(
+      `home:${groupId}:status`,
+      null,
+    );
+    const [partyName, setPartyName] = useCachedState<string | null>(
+      `home:${groupId}:partyName`,
+      null,
+    );
+    const [startsAt, setStartsAt] = useCachedState<string | null>(
+      `home:${groupId}:startsAt`,
+      null,
+    );
+    const [photoLimit, setPhotoLimit] = useCachedState(
+      `home:${groupId}:photoLimit`,
+      36,
+    );
+    const [photosTaken, setPhotosTaken] = useCachedState(
+      `home:${groupId}:photosTaken`,
+      0,
+    );
 
     useFocusEffect(
       React.useCallback(() => {
@@ -1100,7 +1157,14 @@ const FlashbackWidgetCard = React.memo<WidgetCardProps>(
         return () => {
           cancelled = true;
         };
-      }, [groupId]),
+      }, [
+        groupId,
+        setStatus,
+        setPartyName,
+        setStartsAt,
+        setPhotoLimit,
+        setPhotosTaken,
+      ]),
     );
 
     const isLive = status === "active";
@@ -1546,7 +1610,7 @@ const GroupDetailSkeleton = React.memo(() => {
 GroupDetailSkeleton.displayName = "GroupDetailSkeleton";
 
 export default function GroupDetailScreen() {
-  const { id } = useGlobalSearchParams<{ id: string }>();
+  const id = useGroupRouteId();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // En iOS la barra nativa ya forma parte del área segura inferior.
@@ -1595,7 +1659,10 @@ export default function GroupDetailScreen() {
   const canManageWidgets =
     isAdmin || (group?.settings?.allow_member_manage_widgets ?? false);
 
-  const [widgets, setWidgets] = useState<GroupWidgetWithDetails[]>([]);
+  const [widgets, setWidgets] = useCachedState<GroupWidgetWithDetails[]>(
+    `widgets:${id}`,
+    [],
+  );
 
   const fetchWidgets = useCallback(async () => {
     if (!id) return;
@@ -1603,14 +1670,17 @@ export default function GroupDetailScreen() {
       const data = await widgetsService.getGroupWidgets(id as string);
       setWidgets(data);
     } catch {}
-  }, [id]);
+  }, [id, setWidgets]);
 
-  useFocusEffect(
-    React.useCallback(() => {
-      refetch();
-      fetchWidgets();
-    }, [refetch, fetchWidgets]),
-  );
+  // useGroup ya carga el grupo al montar; al volver se refresca todo por detrás
+  React.useEffect(() => {
+    fetchWidgets();
+  }, [fetchWidgets]);
+
+  useRefreshOnFocus(() => {
+    refetch();
+    fetchWidgets();
+  });
 
   const handleWidgetPress = useCallback(
     (widget: GroupWidgetWithDetails) => {

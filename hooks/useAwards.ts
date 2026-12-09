@@ -3,19 +3,23 @@
  * Estado y mutaciones de awards y nominaciones por grupo.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { awardsService } from '../services/awards.service';
+import { useCallback, useEffect, useState } from "react";
+import { isCached, useCachedState } from "../lib/queryCache";
+import { awardsService } from "../services/awards.service";
 import {
   Award,
   AwardStatus,
   AwardWithNominees,
   CreateAwardInput,
   UpdateAwardInput,
-} from '../types/database';
+} from "../types/database";
 
+// Los premios guardados se pintan al momento y se refrescan por detrás: el
+// estado de carga solo vale para la primera vez, sin nada que mostrar
 export function useGroupAwards(groupId: string | undefined) {
-  const [awards, setAwards] = useState<Award[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const cacheKey = groupId ? `awards:${groupId}` : null;
+  const [awards, setAwards] = useCachedState<Award[]>(cacheKey, []);
+  const [isLoading, setIsLoading] = useState(() => !isCached(cacheKey));
   const [error, setError] = useState<Error | null>(null);
 
   const fetchAwards = useCallback(async () => {
@@ -26,7 +30,6 @@ export function useGroupAwards(groupId: string | undefined) {
     }
 
     try {
-      setIsLoading(true);
       setError(null);
       const data = await awardsService.getGroupAwards(groupId);
       setAwards(data);
@@ -35,15 +38,18 @@ export function useGroupAwards(groupId: string | undefined) {
     } finally {
       setIsLoading(false);
     }
-  }, [groupId]);
+  }, [groupId, setAwards]);
 
   useEffect(() => {
     fetchAwards();
   }, [fetchAwards]);
 
-  const createAward = async (input: Omit<CreateAwardInput, 'group_id'>) => {
-    if (!groupId) throw new Error('No group ID');
-    const award = await awardsService.createAward({ ...input, group_id: groupId });
+  const createAward = async (input: Omit<CreateAwardInput, "group_id">) => {
+    if (!groupId) throw new Error("No group ID");
+    const award = await awardsService.createAward({
+      ...input,
+      group_id: groupId,
+    });
     await fetchAwards();
     return award;
   };
@@ -91,27 +97,27 @@ export function useAward(awardId: string | undefined) {
   }, [fetchAward]);
 
   const updateAward = async (input: UpdateAwardInput) => {
-    if (!awardId) throw new Error('No award ID');
+    if (!awardId) throw new Error("No award ID");
     const updated = await awardsService.updateAward(awardId, input);
-    setAward(prev => prev ? { ...prev, ...updated } : null);
+    setAward((prev) => (prev ? { ...prev, ...updated } : null));
     return updated;
   };
 
   const deleteAward = async () => {
-    if (!awardId) throw new Error('No award ID');
+    if (!awardId) throw new Error("No award ID");
     await awardsService.deleteAward(awardId);
     setAward(null);
   };
 
   const updateStatus = async (status: AwardStatus) => {
-    if (!awardId) throw new Error('No award ID');
+    if (!awardId) throw new Error("No award ID");
     const updated = await awardsService.updateAwardStatus(awardId, status);
-    setAward(prev => prev ? { ...prev, ...updated } : null);
+    setAward((prev) => (prev ? { ...prev, ...updated } : null));
     return updated;
   };
 
   const addNominee = async (userId: string, reason?: string) => {
-    if (!awardId) throw new Error('No award ID');
+    if (!awardId) throw new Error("No award ID");
     await awardsService.addNominee(awardId, userId, reason);
     await fetchAward();
   };
@@ -122,14 +128,14 @@ export function useAward(awardId: string | undefined) {
   };
 
   const vote = async (nomineeId: string) => {
-    if (!awardId) throw new Error('No award ID');
+    if (!awardId) throw new Error("No award ID");
     await awardsService.vote(awardId, nomineeId);
     setMyVote(nomineeId);
     await fetchAward();
   };
 
   const declareWinner = async () => {
-    if (!awardId) throw new Error('No award ID');
+    if (!awardId) throw new Error("No award ID");
     const updated = await awardsService.declareWinner(awardId);
     await fetchAward();
     return updated;
@@ -149,6 +155,6 @@ export function useAward(awardId: string | undefined) {
     removeNominee,
     vote,
     declareWinner,
-    canVote: award?.status === 'voting' && !myVote,
+    canVote: award?.status === "voting" && !myVote,
   };
 }

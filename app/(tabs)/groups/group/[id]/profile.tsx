@@ -10,7 +10,7 @@ import {
   isLiquidGlassAvailable,
 } from "expo-glass-effect";
 import * as ImagePicker from "expo-image-picker";
-import { useGlobalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -40,6 +40,7 @@ import { SaveButton } from "@/components/ui/SaveButton";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
+import { useGroupRouteId } from "@/hooks/useGroupRouteId";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { groupsService, widgetsService } from "@/services";
 import { GroupMemberView } from "@/types/database";
@@ -217,7 +218,7 @@ const ProfileSkeleton = React.memo(() => {
 ProfileSkeleton.displayName = "ProfileSkeleton";
 
 export default function ProfileScreen() {
-  const { id } = useGlobalSearchParams<{ id: string }>();
+  const id = useGroupRouteId();
   const { user, profile } = useAuth();
   const {
     group,

@@ -5,7 +5,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
 import * as Linking from "expo-linking";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Platform,
@@ -29,6 +29,7 @@ import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { SUPPORT_EMAIL } from "@/constants/legal";
 import { useAuth, useGroups } from "@/hooks";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { GroupWithDetails } from "@/types/database";
 
 const CARD_GAP = 14;
@@ -205,11 +206,8 @@ export default function GroupsScreen() {
   const backgroundRef = useRef(null);
   const { signOut, deleteAccount } = useAuth();
 
-  useFocusEffect(
-    useCallback(() => {
-      refetch();
-    }, [refetch]),
-  );
+  // useGroups ya carga al montar; al volver se refresca por detrás
+  useRefreshOnFocus(refetch);
 
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const [deleteStep, setDeleteStep] = useState<

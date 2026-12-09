@@ -48,6 +48,8 @@ import { ViewerButton } from "@/components/ui/ViewerGlass";
 import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { useAuth, useGroup } from "@/hooks";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
+import { isCached, useCachedState } from "@/lib/queryCache";
+import { realtimeChannel } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { awardsService } from "@/services";
 import { AwardWithNominees, NomineeWithProfile } from "@/types/database";
@@ -79,11 +81,18 @@ export default function AwardDetailScreen() {
   const { isAdmin, group } = useGroup(groupId);
   const { user } = useAuth();
 
-  const [award, setAward] = useState<AwardWithNominees | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Si el premio ya se abrió antes, se pinta al momento y se refresca por detrás
+  const [award, setAward] = useCachedState<AwardWithNominees | null>(
+    `award:${id}`,
+    null,
+  );
+  const [loading, setLoading] = useState(() => !isCached(`award:${id}`));
   const [actionLoading, setActionLoading] = useState(false);
 
-  const [myVote, setMyVote] = useState<string | null>(null);
+  const [myVote, setMyVote] = useCachedState<string | null>(
+    `award-vote:${id}`,
+    null,
+  );
   const backgroundRef = React.useRef(null);
 
   const [dialogConfig, setDialogConfig] = useState<{
@@ -145,7 +154,7 @@ export default function AwardDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id, showSnackbar]);
+  }, [id, setAward, setMyVote, showSnackbar]);
 
   useFocusEffect(
     useCallback(() => {
@@ -156,8 +165,7 @@ export default function AwardDetailScreen() {
   useEffect(() => {
     if (!id || !user) return;
 
-    const channel = supabase
-      .channel(`award_room:${id}`)
+    const channel = realtimeChannel(`award_room:${id}`)
       .on(
         "postgres_changes",
         {
@@ -236,7 +244,7 @@ export default function AwardDetailScreen() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [id, user, fetchAward]);
+  }, [id, user, fetchAward, setAward, setMyVote]);
 
   const [showManageNomineesModal, setShowManageNomineesModal] = useState(false);
   const [selectedNomineeIds, setSelectedNomineeIds] = useState<string[]>([]);

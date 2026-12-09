@@ -3,18 +3,25 @@
  * Lista, detalle, creación y edición de grupos privados del usuario.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { groupsService } from '../services/groups.service';
-import { CreateGroupInput, GroupWithDetails, MemberRole, UpdateGroupInput } from '../types/database';
+import { useCallback, useEffect, useState } from "react";
+import { isCached, useCachedState } from "../lib/queryCache";
+import { groupsService } from "../services/groups.service";
+import {
+  CreateGroupInput,
+  GroupWithDetails,
+  MemberRole,
+  UpdateGroupInput,
+} from "../types/database";
 
+// Los datos guardados se pintan al momento y se refrescan por detrás: el
+// estado de carga solo vale para la primera vez, sin nada que mostrar
 export function useGroups() {
-  const [groups, setGroups] = useState<GroupWithDetails[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [groups, setGroups] = useCachedState<GroupWithDetails[]>("groups", []);
+  const [isLoading, setIsLoading] = useState(() => !isCached("groups"));
   const [error, setError] = useState<Error | null>(null);
 
   const fetchGroups = useCallback(async () => {
     try {
-      setIsLoading(true);
       setError(null);
       const data = await groupsService.getMyGroups();
       setGroups(data);
@@ -23,7 +30,7 @@ export function useGroups() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [setGroups]);
 
   useEffect(() => {
     fetchGroups();
@@ -45,8 +52,12 @@ export function useGroups() {
 }
 
 export function useGroup(groupId: string | undefined) {
-  const [group, setGroup] = useState<GroupWithDetails | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const cacheKey = groupId ? `group:${groupId}` : null;
+  const [group, setGroup] = useCachedState<GroupWithDetails | null>(
+    cacheKey,
+    null,
+  );
+  const [isLoading, setIsLoading] = useState(() => !isCached(cacheKey));
   const [error, setError] = useState<Error | null>(null);
 
   const fetchGroup = useCallback(async () => {
@@ -57,7 +68,6 @@ export function useGroup(groupId: string | undefined) {
     }
 
     try {
-      setIsLoading(true);
       setError(null);
       const data = await groupsService.getGroupById(groupId);
       setGroup(data);
@@ -66,63 +76,67 @@ export function useGroup(groupId: string | undefined) {
     } finally {
       setIsLoading(false);
     }
-  }, [groupId]);
+  }, [groupId, setGroup]);
 
   useEffect(() => {
     fetchGroup();
   }, [fetchGroup]);
 
   const updateGroup = async (input: UpdateGroupInput) => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     const updated = await groupsService.updateGroup(groupId, input);
-    setGroup(prev => prev ? { ...prev, ...updated } : null);
+    setGroup((prev) => (prev ? { ...prev, ...updated } : null));
     return updated;
   };
 
   const deleteGroup = async () => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     await groupsService.deleteGroup(groupId);
     setGroup(null);
   };
 
   const leaveGroup = async () => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     await groupsService.leaveGroup(groupId);
     setGroup(null);
   };
 
   const updateMemberRole = async (userId: string, role: MemberRole) => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     await groupsService.updateMemberRole(groupId, userId, role);
     await fetchGroup();
   };
 
   const removeMember = async (userId: string) => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     await groupsService.removeMember(groupId, userId);
     await fetchGroup();
   };
 
   const regenerateInviteCode = async () => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     const newCode = await groupsService.regenerateInviteCode(groupId);
-    setGroup(prev => prev ? { ...prev, invite_code: newCode } : null);
+    setGroup((prev) => (prev ? { ...prev, invite_code: newCode } : null));
     return newCode;
   };
 
-  const updateMyMembership = async (updates: { group_display_name?: string | null; group_avatar_url?: string | null; group_bio?: string | null; }) => {
-    if (!groupId) throw new Error('No group ID');
+  const updateMyMembership = async (updates: {
+    group_display_name?: string | null;
+    group_avatar_url?: string | null;
+    group_bio?: string | null;
+  }) => {
+    if (!groupId) throw new Error("No group ID");
     await groupsService.updateMyMembership(groupId, updates);
     await fetchGroup();
   };
 
   const uploadMemberAvatar = async (uri: string) => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     return await groupsService.uploadMemberAvatar(groupId, uri);
   };
 
   const transferOwnership = async (newOwnerId: string) => {
-    if (!groupId) throw new Error('No group ID');
+    if (!groupId) throw new Error("No group ID");
     await groupsService.transferOwnership(groupId, newOwnerId);
     await fetchGroup();
   };
@@ -141,8 +155,8 @@ export function useGroup(groupId: string | undefined) {
     updateMyMembership,
     uploadMemberAvatar,
     transferOwnership,
-    isAdmin: group?.my_role === 'admin' || group?.my_role === 'owner',
-    isOwner: group?.my_role === 'owner',
+    isAdmin: group?.my_role === "admin" || group?.my_role === "owner",
+    isOwner: group?.my_role === "owner",
   };
 }
 
