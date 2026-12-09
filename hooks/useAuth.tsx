@@ -12,6 +12,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { clearCache } from "../lib/queryCache";
 import { supabase } from "../lib/supabase";
 import { authService } from "../services/auth.service";
 import { Profile } from "../types/database";
@@ -64,6 +65,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         loadProfile(newSession.user);
       } else {
         setProfile(null);
+        // Sin sesión no se conserva nada de la cuenta anterior
+        clearCache();
       }
 
       setIsLoading(false);

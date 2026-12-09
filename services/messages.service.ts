@@ -3,13 +3,14 @@
  * Chat del grupo con vistas en Supabase y respuestas en hilo.
  */
 
-import { enrichMessagesWithReplies } from '@/lib/messageReplies';
-import { groupsService } from '@/services/groups.service';
-import { supabase } from '@/lib/supabase';
-import { Message, MessageView } from '@/types/database';
+import { enrichMessagesWithReplies } from "@/lib/messageReplies";
+import { groupsService } from "@/services/groups.service";
+import { realtimeChannel } from "@/lib/realtime";
+import { supabase } from "@/lib/supabase";
+import { Message, MessageView } from "@/types/database";
 
 const MESSAGE_VIEW_COLUMNS =
-  'id, group_id, sender_id, content, type, metadata, is_edited, is_deleted, created_at, reply_to_id, sender_name, sender_avatar, reply_to_content, reply_to_sender_name';
+  "id, group_id, sender_id, content, type, metadata, is_edited, is_deleted, created_at, reply_to_id, sender_name, sender_avatar, reply_to_content, reply_to_sender_name";
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
@@ -43,13 +44,17 @@ class MessagesService {
     };
   }
 
-  async getMessages(groupId: string, limit = 50, offset = 0): Promise<MessageView[]> {
+  async getMessages(
+    groupId: string,
+    limit = 50,
+    offset = 0,
+  ): Promise<MessageView[]> {
     const [messagesResult, membersByUserId] = await Promise.all([
       supabase
-        .from('messages_view')
+        .from("messages_view")
         .select(MESSAGE_VIEW_COLUMNS)
-        .eq('group_id', groupId)
-        .order('created_at', { ascending: false })
+        .eq("group_id", groupId)
+        .order("created_at", { ascending: false })
         .range(offset, offset + limit - 1),
       this.getGroupMemberDisplayMap(groupId),
     ]);
@@ -68,11 +73,13 @@ class MessagesService {
   async sendMessage(
     groupId: string,
     content: string,
-    type: Message['type'] = 'text',
-    replyToId?: string | null
+    type: Message["type"] = "text",
+    replyToId?: string | null,
   ): Promise<Message> {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) throw new Error("Not authenticated");
 
     const insertData: Record<string, unknown> = {
       group_id: groupId,
@@ -86,7 +93,7 @@ class MessagesService {
     }
 
     const { data, error } = await supabase
-      .from('messages')
+      .from("messages")
       .insert(insertData)
       .select()
       .single();
@@ -97,26 +104,30 @@ class MessagesService {
   }
 
   async editMessage(messageId: string, newContent: string): Promise<void> {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) throw new Error("Not authenticated");
 
     const { data: msg, error: fetchErr } = await supabase
-      .from('messages')
-      .select('sender_id, created_at')
-      .eq('id', messageId)
+      .from("messages")
+      .select("sender_id, created_at")
+      .eq("id", messageId)
       .single();
 
-    if (fetchErr || !msg) throw new Error('Message not found');
-    if (msg.sender_id !== user.id) throw new Error('Cannot edit others\' messages');
+    if (fetchErr || !msg) throw new Error("Message not found");
+    if (msg.sender_id !== user.id)
+      throw new Error("Cannot edit others' messages");
 
     const elapsed = Date.now() - new Date(msg.created_at).getTime();
-    if (elapsed > EDIT_WINDOW_MS) throw new Error('Edit window expired (15 min)');
+    if (elapsed > EDIT_WINDOW_MS)
+      throw new Error("Edit window expired (15 min)");
 
     const { error } = await supabase
-      .from('messages')
+      .from("messages")
       .update({ content: newContent, is_edited: true })
-      .eq('id', messageId)
-      .eq('sender_id', user.id);
+      .eq("id", messageId)
+      .eq("sender_id", user.id);
 
     if (error) throw error;
   }
@@ -130,20 +141,22 @@ class MessagesService {
 
   /** Borrado lógico: el autor borra los suyos; admin/propietario puede borrar cualquiera. */
   async deleteMessage(messageId: string, isGroupAdmin: boolean): Promise<void> {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) throw new Error("Not authenticated");
 
     const query = supabase
-      .from('messages')
+      .from("messages")
       .update({
         is_deleted: true,
-        content: '',
+        content: "",
         metadata: { deleted_by: user.id },
       })
-      .eq('id', messageId);
+      .eq("id", messageId);
 
     if (!isGroupAdmin) {
-      query.eq('sender_id', user.id);
+      query.eq("sender_id", user.id);
     }
 
     const { error } = await query;
@@ -157,41 +170,49 @@ class MessagesService {
       onNewMessage: (message: MessageView) => void;
       onMessageUpdated: (message: MessageView) => void;
       onMessageDeleted: (messageId: string) => void;
-    }
+    },
   ) {
-    return supabase
-      .channel(`group-messages:${groupId}`)
+    return realtimeChannel(`group-messages:${groupId}`)
       .on(
-        'postgres_changes',
+        "postgres_changes",
         {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
           filter: `group_id=eq.${groupId}`,
         },
         async (payload) => {
-          const fullMsg = await this.fetchMessageViewById(payload.new.id, groupId);
+          const fullMsg = await this.fetchMessageViewById(
+            payload.new.id,
+            groupId,
+          );
           if (fullMsg) callbacks.onNewMessage(fullMsg);
-        }
+        },
       )
       .on(
-        'postgres_changes',
+        "postgres_changes",
         {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'messages',
+          event: "UPDATE",
+          schema: "public",
+          table: "messages",
           filter: `group_id=eq.${groupId}`,
         },
         async (payload) => {
           if (payload.new.is_deleted) {
             // Recargar la vista para mostrar el mensaje eliminado
-            const fullMsg = await this.fetchMessageViewById(payload.new.id, groupId);
+            const fullMsg = await this.fetchMessageViewById(
+              payload.new.id,
+              groupId,
+            );
             if (fullMsg) callbacks.onMessageUpdated(fullMsg);
           } else {
-            const fullMsg = await this.fetchMessageViewById(payload.new.id, groupId);
+            const fullMsg = await this.fetchMessageViewById(
+              payload.new.id,
+              groupId,
+            );
             if (fullMsg) callbacks.onMessageUpdated(fullMsg);
           }
-        }
+        },
       )
       .subscribe();
   }
@@ -204,14 +225,17 @@ class MessagesService {
     const maxRetries = 3;
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       const { data, error } = await supabase
-        .from('messages_view')
+        .from("messages_view")
         .select(MESSAGE_VIEW_COLUMNS)
-        .eq('id', messageId)
+        .eq("id", messageId)
         .single();
 
       if (!error && data) {
         const membersByUserId = await this.getGroupMemberDisplayMap(groupId);
-        const parsed = this.enrichMessageView(this.parseMessageView(data), membersByUserId);
+        const parsed = this.enrichMessageView(
+          this.parseMessageView(data),
+          membersByUserId,
+        );
         return (await this.hydrateReplyFromParent(parsed))[0];
       }
 
@@ -229,17 +253,20 @@ class MessagesService {
     return this.fetchMessageViewById(messageId, groupId);
   }
 
-  private async hydrateReplyFromParent(message: MessageView): Promise<MessageView[]> {
+  private async hydrateReplyFromParent(
+    message: MessageView,
+  ): Promise<MessageView[]> {
     const needsParent =
       message.reply_to_id &&
-      (!message.reply_to_content?.trim() || !message.reply_to_sender_name?.trim());
+      (!message.reply_to_content?.trim() ||
+        !message.reply_to_sender_name?.trim());
 
     if (!needsParent) return [message];
 
     const { data: parent, error } = await supabase
-      .from('messages_view')
+      .from("messages_view")
       .select(MESSAGE_VIEW_COLUMNS)
-      .eq('id', message.reply_to_id!)
+      .eq("id", message.reply_to_id!)
       .maybeSingle();
 
     if (error || !parent) {
@@ -253,8 +280,8 @@ class MessagesService {
         reply_to_content: message.reply_to_content?.trim()
           ? message.reply_to_content
           : parentMsg.is_deleted
-            ? 'Mensaje eliminado'
-            : parentMsg.content?.slice(0, 100) ?? null,
+            ? "Mensaje eliminado"
+            : (parentMsg.content?.slice(0, 100) ?? null),
         reply_to_sender_name: message.reply_to_sender_name?.trim()
           ? message.reply_to_sender_name
           : parentMsg.sender_name,
@@ -267,14 +294,14 @@ class MessagesService {
       id: String(raw.id),
       group_id: String(raw.group_id),
       sender_id: String(raw.sender_id),
-      content: String(raw.content ?? ''),
-      type: (raw.type as Message['type']) ?? 'text',
+      content: String(raw.content ?? ""),
+      type: (raw.type as Message["type"]) ?? "text",
       metadata: raw.metadata ?? null,
       is_edited: Boolean(raw.is_edited),
       is_deleted: Boolean(raw.is_deleted),
       reply_to_id: raw.reply_to_id ? String(raw.reply_to_id) : null,
       created_at: String(raw.created_at),
-      sender_name: String(raw.sender_name ?? 'Usuario'),
+      sender_name: String(raw.sender_name ?? "Usuario"),
       sender_avatar: (raw.sender_avatar as string | null) ?? null,
       reply_to_content: (raw.reply_to_content as string | null) ?? null,
       reply_to_sender_name: (raw.reply_to_sender_name as string | null) ?? null,
