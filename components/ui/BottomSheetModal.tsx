@@ -51,6 +51,8 @@ export interface BottomSheetModalProps {
   isScrolledToTop?: SharedValue<boolean>;
   contentStyle?: ViewStyle;
   blurTarget?: React.RefObject<any>;
+  /** Falso mientras hay dentro algo que se arrastra en vertical, como la rueda de fecha. */
+  dragEnabled?: boolean;
 }
 
 export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
@@ -61,6 +63,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   isScrolledToTop,
   contentStyle,
   blurTarget,
+  dragEnabled = true,
 }) => {
   const theme = useTheme();
   const snackbarContext = useContext(SnackbarContext);
@@ -97,6 +100,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const panGesture = Gesture.Pan()
+    .enabled(dragEnabled)
     .activeOffsetY([-10, 10])
     .onStart(() => {
       context.value = translateY.value;
