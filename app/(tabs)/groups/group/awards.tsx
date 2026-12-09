@@ -1,198 +1,62 @@
 /**
  * Widget Premios del grupo
- * Lista de premios y trofeos compartidos entre los miembros del grupo.
+ * Resumen de la votación en curso y lista de premios activos y completados en bloques agrupados.
  */
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router/react-navigation";
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import React, { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-} from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AwardCard } from "@/components/AwardCard";
-import { CustomHeader } from "@/components/ui/CustomHeader";
+import {
+  AwardRow,
+  AwardRowSeparator,
+  AwardSection,
+  AwardsEmpty,
+  AwardsSkeleton,
+  formatTimeLeft,
+} from "@/components/award/AwardRows";
+import { CircleButton } from "@/components/ui/CircleButton";
+import { CTAButton } from "@/components/ui/CTAButton";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { StepTitle } from "@/components/ui/StepTitle";
+import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { useGroup, useGroupAwards } from "@/hooks";
 import { supabase } from "@/lib/supabase";
 import { Award, AwardStatus } from "@/types/database";
 
 type TabKey = "active" | "completed";
 
-const STATUS_PRIORITY: Record<AwardStatus, number> = {
-  voting: 0,
-  nominations: 1,
-  draft: 2,
-  completed: 3,
-  archived: 4,
-};
+const TABS: { value: TabKey; label: string }[] = [
+  { value: "active", label: "Activos" },
+  { value: "completed", label: "Completados" },
+];
 
-const SkeletonCard = React.memo<{ index: number }>(({ index }) => {
-  const theme = useTheme();
-  return (
-    <Animated.View entering={FadeIn.duration(400).delay(index * 80)}>
-      <SquircleView
-        style={[
-          styles.skeletonCard,
-          {
-            backgroundColor: theme.colors.surfaceVariant,
-            borderColor: theme.colors.outlineVariant,
-            borderWidth: 1,
-          },
-        ]}
-        cornerSmoothing={1}
-      >
-        <View style={styles.skeletonRow}>
-          <View
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 15,
-              backgroundColor: theme.dark
-                ? "rgba(255,255,255,0.06)"
-                : "rgba(0,0,0,0.06)",
-            }}
-          />
-          <View style={{ flex: 1, gap: 8, marginLeft: 14 }}>
-            <View
-              style={{
-                height: 14,
-                borderRadius: 7,
-                width: "65%",
-                backgroundColor: theme.dark
-                  ? "rgba(255,255,255,0.08)"
-                  : "rgba(0,0,0,0.06)",
-              }}
-            />
-            <View
-              style={{
-                height: 11,
-                borderRadius: 6,
-                width: "40%",
-                backgroundColor: theme.dark
-                  ? "rgba(255,255,255,0.05)"
-                  : "rgba(0,0,0,0.04)",
-              }}
-            />
-          </View>
-          <View
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 12,
-              backgroundColor: theme.dark
-                ? "rgba(255,255,255,0.06)"
-                : "rgba(0,0,0,0.06)",
-            }}
-          />
-        </View>
-      </SquircleView>
-    </Animated.View>
-  );
-});
-SkeletonCard.displayName = "SkeletonCard";
+// Bloques de la pestaña de activos, primero lo que pide hacer algo
+const ACTIVE_SECTIONS: { status: AwardStatus; title: string }[] = [
+  { status: "voting", title: "En votación" },
+  { status: "nominations", title: "Nominaciones" },
+  { status: "draft", title: "Borradores" },
+];
 
-interface TabPillProps {
-  label: string;
-  count: number;
-  isActive: boolean;
-  onPress: () => void;
-  icon: keyof typeof Ionicons.glyphMap;
-}
+const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
 
-const TabPill = React.memo<TabPillProps>(
-  ({ label, count, isActive, onPress, icon }) => {
-    const theme = useTheme();
-
-    return (
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          {
-            opacity: pressed ? 0.85 : 1,
-            transform: [{ scale: pressed ? 0.97 : 1 }],
-          },
-        ]}
-      >
-        <SquircleView
-          style={[
-            styles.tabPill,
-            {
-              backgroundColor: isActive
-                ? theme.colors.primary
-                : theme.colors.surfaceVariant,
-              borderColor: isActive
-                ? theme.colors.primary
-                : theme.colors.outlineVariant,
-              borderWidth: 1,
-            },
-          ]}
-          cornerSmoothing={1}
-        >
-          <Ionicons
-            name={icon}
-            size={15}
-            color={
-              isActive ? theme.colors.onPrimary : theme.colors.onSurfaceVariant
-            }
-          />
-          <Text
-            style={[
-              styles.tabPillLabel,
-              {
-                color: isActive
-                  ? theme.colors.onPrimary
-                  : theme.colors.onSurfaceVariant,
-              },
-            ]}
-          >
-            {label}
-          </Text>
-          <SquircleView
-            style={[
-              styles.tabPillBadge,
-              {
-                backgroundColor: isActive
-                  ? "rgba(255,255,255,0.25)"
-                  : theme.dark
-                    ? "rgba(255,255,255,0.08)"
-                    : "rgba(0,0,0,0.06)",
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <Text
-              style={[
-                styles.tabPillBadgeText,
-                {
-                  color: isActive
-                    ? theme.colors.onPrimary
-                    : theme.colors.onSurfaceVariant,
-                },
-              ]}
-            >
-              {count}
-            </Text>
-          </SquircleView>
-        </SquircleView>
-      </Pressable>
-    );
-  },
-);
-TabPill.displayName = "TabPill";
+const endTime = (date: string | null) =>
+  date ? new Date(date).getTime() : Infinity;
 
 export default function AwardsListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const amber = useWidgetTone("amber");
 
   const [activeTab, setActiveTab] = useState<TabKey>("active");
 
@@ -235,9 +99,7 @@ export default function AwardsListScreen() {
 
   const activeAwards = useMemo(
     () =>
-      awards
-        .filter((a) => a.status !== "completed" && a.status !== "archived")
-        .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status]),
+      awards.filter((a) => a.status !== "completed" && a.status !== "archived"),
     [awards],
   );
 
@@ -246,12 +108,14 @@ export default function AwardsListScreen() {
     [awards],
   );
 
-  const votingCount = useMemo(
-    () => activeAwards.filter((a) => a.status === "voting").length,
+  // Primero la votación que antes termina, como en la tarjeta del widget
+  const votingAwards = useMemo(
+    () =>
+      activeAwards
+        .filter((a) => a.status === "voting")
+        .sort((a, b) => endTime(a.voting_end_at) - endTime(b.voting_end_at)),
     [activeAwards],
   );
-
-  const currentList = activeTab === "active" ? activeAwards : completedAwards;
 
   const handleAwardPress = useCallback(
     (award: Award) => {
@@ -272,374 +136,250 @@ export default function AwardsListScreen() {
     } as any);
   }, [router, id]);
 
-  const handleTabChange = useCallback((tab: TabKey) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setActiveTab(tab);
-  }, []);
+  const renderRows = (list: Award[]) =>
+    list.map((award, index) => (
+      <React.Fragment key={award.id}>
+        {index > 0 && <AwardRowSeparator />}
+        <AwardRow award={award} onPress={handleAwardPress} />
+      </React.Fragment>
+    ));
 
-  const subtitle = useMemo(() => {
-    if (isLoading) return "Cargando...";
-    if (awards.length === 0) return "Vota y celebra los mejores del grupo";
-    const parts: string[] = [];
-    if (activeAwards.length > 0) {
-      parts.push(
-        `${activeAwards.length} activo${activeAwards.length !== 1 ? "s" : ""}`,
-      );
-    }
-    if (votingCount > 0) {
-      parts.push(`${votingCount} en votación`);
-    }
-    if (completedAwards.length > 0) {
-      parts.push(
-        `${completedAwards.length} completado${completedAwards.length !== 1 ? "s" : ""}`,
-      );
-    }
-    return parts.join(" · ");
-  }, [
-    isLoading,
-    awards.length,
-    activeAwards.length,
-    votingCount,
-    completedAwards.length,
-  ]);
-
-  const renderContent = () => {
-    if (isLoading) {
+  const renderActiveTab = () => {
+    if (activeAwards.length === 0) {
       return (
-        <View style={styles.itemList}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <SkeletonCard key={i} index={i} />
-          ))}
-        </View>
-      );
-    }
-
-    if (currentList.length === 0) {
-      const isActiveTab = activeTab === "active";
-      return (
-        <Animated.View
-          entering={FadeInDown.duration(400).delay(100)}
-          style={styles.emptyContainer}
+        <AwardsEmpty
+          icon="trophy-outline"
+          title="Sin premios activos"
+          message="Cread un premio, nominad a los candidatos y que vote todo el grupo."
         >
-          <SquircleView
-            style={[
-              styles.emptyCard,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outlineVariant,
-                borderWidth: 1,
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <SquircleView
-              style={[
-                styles.emptyIconContainer,
-                {
-                  backgroundColor: theme.dark
-                    ? "rgba(42,138,112,0.15)"
-                    : "rgba(42,138,112,0.08)",
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name={isActiveTab ? "trophy-outline" : "checkmark-done-outline"}
-                size={36}
-                color={theme.colors.primary}
-              />
-            </SquircleView>
-
-            <Text
-              style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-            >
-              {isActiveTab ? "Sin premios activos" : "Sin premios completados"}
-            </Text>
-            <Text
-              style={[
-                styles.emptySubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              {isActiveTab
-                ? "Crea un premio y deja que el grupo vote por los nominados."
-                : "Cuando un premio termine, aparecerá aquí con el ganador."}
-            </Text>
-
-            {isActiveTab && canCreate && (
-              <Pressable
-                onPress={handleCreatePress}
-                style={({ pressed }) => [
-                  styles.emptyButton,
-                  {
-                    opacity: pressed ? 0.9 : 1,
-                    transform: [{ scale: pressed ? 0.97 : 1 }],
-                  },
-                ]}
-              >
-                <SquircleView
-                  style={[
-                    styles.emptyButtonInner,
-                    { backgroundColor: theme.colors.primary },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="add"
-                    size={20}
-                    color={theme.colors.onPrimary}
-                  />
-                  <Text
-                    style={[
-                      styles.emptyButtonText,
-                      { color: theme.colors.onPrimary },
-                    ]}
-                  >
-                    Crear premio
-                  </Text>
-                </SquircleView>
-              </Pressable>
-            )}
-          </SquircleView>
-        </Animated.View>
+          {canCreate && (
+            <CTAButton
+              title="Crear premio"
+              iconName="add"
+              onPress={handleCreatePress}
+            />
+          )}
+        </AwardsEmpty>
       );
     }
 
-    return (
-      <View style={styles.itemList}>
-        {currentList.map((award, index) => (
-          <AwardCard
-            key={award.id}
-            award={award}
-            index={index}
-            onPress={() => handleAwardPress(award)}
-          />
-        ))}
-      </View>
-    );
+    return ACTIVE_SECTIONS.map(({ status, title }, sectionIndex) => {
+      const list =
+        status === "voting"
+          ? votingAwards
+          : activeAwards.filter((a) => a.status === status);
+      if (list.length === 0) return null;
+      return (
+        <AwardSection key={status} title={title} delay={sectionIndex * 50}>
+          {renderRows(list)}
+        </AwardSection>
+      );
+    });
   };
 
-  return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
+  const renderCompletedTab = () => {
+    if (completedAwards.length === 0) {
+      return (
+        <AwardsEmpty
+          icon="ribbon-outline"
+          title="Sin premios completados"
+          message="Cuando termine una votación, el premio aparecerá aquí con su ganador."
+        />
+      );
+    }
 
-      <BlurTargetView
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
+    return <AwardSection>{renderRows(completedAwards)}</AwardSection>;
+  };
+
+  // Resumen: la votación en curso, como en la tarjeta del widget en el inicio del grupo
+  const current = votingAwards[0];
+  const others = votingAwards.length - 1;
+  const summary = current
+    ? {
+        label: "En votación",
+        value: current.name,
+        detail: [
+          formatTimeLeft(current.voting_end_at) ?? "Votación abierta",
+          others > 0 ? `${others} más` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      }
+    : {
+        label: "Premios",
+        value: String(awards.length),
+        detail: `${plural(activeAwards.length, "activo", "activos")} · ${plural(
+          completedAwards.length,
+          "completado",
+          "completados",
+        )}`,
+      };
+
+  const summaryCard = (
+    <SquircleView
+      style={[
+        styles.summary,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.outlineVariant,
+        },
+      ]}
+      cornerSmoothing={1}
+    >
+      <WidgetWatermark
+        icon="trophy-outline"
+        color={amber.accent}
+        emphasized={!!current}
+        size={132}
+        wide
+      />
+      <Text
+        style={[
+          styles.summaryLabel,
+          { color: current ? amber.text : theme.colors.onSurfaceVariant },
+        ]}
       >
-        <CustomHeader title="" showBackButton={true} />
+        {summary.label}
+      </Text>
+      <Text
+        style={[
+          current ? styles.summaryName : styles.summaryValue,
+          { color: theme.colors.onSurface },
+        ]}
+        numberOfLines={2}
+      >
+        {summary.value}
+      </Text>
+      <Text
+        style={[styles.summaryDetail, { color: theme.colors.onSurfaceVariant }]}
+      >
+        {summary.detail}
+      </Text>
+    </SquircleView>
+  );
 
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: 120 + insets.bottom },
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          <Animated.View
-            entering={FadeInUp.duration(500)}
-            style={styles.titleBlock}
-          >
-            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>
-              Premios
-            </Text>
-            <Text
-              style={[
-                styles.screenSubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              {subtitle}
-            </Text>
-          </Animated.View>
+  return (
+    <BlurTargetView
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: insets.top + TOP_BAR_HEIGHT,
+            paddingBottom: 32 + insets.bottom,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.titleWrapper}>
+          <StepTitle main="Premios del" accent="grupo" />
+        </View>
 
-          <Animated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(80)}
-            style={styles.tabRow}
-          >
-            <TabPill
-              label="Activos"
-              count={activeAwards.length}
-              isActive={activeTab === "active"}
-              onPress={() => handleTabChange("active")}
-              icon="flame-outline"
-            />
-            <TabPill
-              label="Completados"
-              count={completedAwards.length}
-              isActive={activeTab === "completed"}
-              onPress={() => handleTabChange("completed")}
-              icon="checkmark-circle-outline"
-            />
-          </Animated.View>
-
-          {renderContent()}
-        </ScrollView>
-
-        {!isLoading && canCreate && currentList.length > 0 && (
-          <Animated.View
-            entering={FadeIn.duration(400).delay(300)}
-            style={[
-              styles.fabContainer,
-              { bottom: Math.max(insets.bottom + 24, 40) },
-            ]}
-          >
-            <Pressable
-              onPress={handleCreatePress}
-              style={({ pressed }) => [
-                {
-                  opacity: pressed ? 0.9 : 1,
-                  transform: [{ scale: pressed ? 0.92 : 1 }],
-                },
-              ]}
-            >
-              <SquircleView
-                style={[
-                  styles.fab,
-                  {
-                    backgroundColor: theme.colors.primary,
-                    shadowColor: theme.colors.primary,
-                  },
-                ]}
-                cornerSmoothing={1}
+        {!isLoading && awards.length > 0 && (
+          <Animated.View entering={FadeInDown.duration(400)}>
+            {current ? (
+              <Pressable
+                onPress={() => handleAwardPress(current)}
+                accessibilityRole="button"
+                accessibilityLabel={`${summary.label}: ${summary.value}. ${summary.detail}`}
+                accessibilityHint="Abre el premio para votar"
+                style={({ pressed }) => ({
+                  transform: [{ scale: pressed ? 0.98 : 1 }],
+                })}
               >
-                <Ionicons name="add" size={28} color={theme.colors.onPrimary} />
-              </SquircleView>
-            </Pressable>
+                {summaryCard}
+              </Pressable>
+            ) : (
+              <View
+                accessible
+                accessibilityLabel={`${summary.label}: ${summary.value}. ${summary.detail}`}
+              >
+                {summaryCard}
+              </View>
+            )}
           </Animated.View>
         )}
-      </BlurTargetView>
-    </>
+
+        <Animated.View
+          entering={FadeInDown.duration(400).delay(60)}
+          style={styles.tabs}
+        >
+          <SegmentedControl
+            options={TABS}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
+        </Animated.View>
+
+        {isLoading ? (
+          <AwardsSkeleton />
+        ) : (
+          <View>
+            {activeTab === "active" && renderActiveTab()}
+            {activeTab === "completed" && renderCompletedTab()}
+          </View>
+        )}
+      </ScrollView>
+
+      <FloatingTopBar
+        onBack={() => router.back()}
+        right={
+          canCreate ? (
+            <CircleButton
+              icon="add"
+              label="Crear premio"
+              onPress={handleCreatePress}
+            />
+          ) : undefined
+        }
+      />
+    </BlurTargetView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollView: { flex: 1 },
-  content: { paddingHorizontal: 24, paddingTop: 0 },
-
-  titleBlock: { marginTop: 4, marginBottom: 4 },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
+  content: { paddingHorizontal: 24 },
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
+    marginBottom: 12,
   },
-  screenSubtitle: {
-    fontFamily: "Archivo-Medium",
+
+  summary: {
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+  },
+  summaryLabel: {
+    fontFamily: "Archivo-SemiBold",
     fontSize: 14,
-    letterSpacing: 0.3,
+  },
+  summaryValue: {
+    fontFamily: "Archivo-Bold",
+    fontSize: 34,
+    lineHeight: 42,
+    marginTop: 2,
+    marginRight: 90,
+    fontVariant: ["tabular-nums"],
+  },
+  summaryName: {
+    fontFamily: "Archivo-Bold",
+    fontSize: 24,
+    lineHeight: 30,
+    marginTop: 4,
+    marginRight: 90,
+  },
+  summaryDetail: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 14,
     marginTop: 2,
   },
 
-  divider: { height: 1, marginTop: 16, marginBottom: 20 },
-
-  tabRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 16,
-  },
-  tabPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 14,
-    gap: 7,
-  },
-  tabPillLabel: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-  tabPillBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 8,
-    minWidth: 22,
-    alignItems: "center",
-  },
-  tabPillBadgeText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 11,
-  },
-
-  itemList: { gap: 10 },
-
-  skeletonCard: {
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  skeletonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  emptyContainer: { marginTop: 20 },
-  emptyCard: {
-    borderRadius: 24,
-    padding: 36,
-    alignItems: "center",
-  },
-  emptyIconContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 17,
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    letterSpacing: 0.1,
-    marginBottom: 20,
-  },
-  emptyButton: { marginTop: 4 },
-  emptyButtonInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 16,
-  },
-  emptyButtonText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 15,
-  },
-
-  fabContainer: {
-    position: "absolute",
-    right: 24,
-    zIndex: 100,
-  },
-  fab: {
-    width: 58,
-    height: 58,
-    borderRadius: 19,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
+  tabs: {
+    marginTop: 20,
   },
 });

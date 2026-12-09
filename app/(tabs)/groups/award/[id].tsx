@@ -5,54 +5,52 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router/react-navigation";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { BlurTargetView, BlurView } from "expo-blur";
+import { BlurTargetView } from "expo-blur";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  Animated,
   Modal,
   Pressable,
   TextInput as RNTextInput,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
-import {
-  ActivityIndicator,
-  Portal,
-  Surface,
-  Text,
-  useTheme,
-} from "react-native-paper";
+import { Text, useTheme } from "react-native-paper";
 import ReanimatedAnimated, {
   FadeIn,
   FadeInDown,
-  FadeInUp,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AwardDetailSkeleton } from "@/components/award/AwardSkeletons";
-import { MemberAvatar } from "@/components/MemberAvatar";
+import {
+  AwardRowSeparator,
+  AwardSection,
+  formatTimeLeft,
+} from "@/components/award/AwardRows";
+import { BottomSheetModal } from "@/components/ui/BottomSheetModal";
 import { ConfirmDialog, DialogType } from "@/components/ui/ConfirmDialog";
-import { CustomHeader } from "@/components/ui/CustomHeader";
+import { CTAButton } from "@/components/ui/CTAButton";
+import { DateTimeRow } from "@/components/ui/DateTimeRow";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
 import { MemberSelectMenu } from "@/components/ui/MemberSelectMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
-import {
-  defaultAwardIcon,
-  getIconComponent,
-  IconName,
-} from "@/constants/icons";
+import { StatusView } from "@/components/ui/StatusView";
+import { StepTitle } from "@/components/ui/StepTitle";
+import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
+import { ViewerButton } from "@/components/ui/ViewerGlass";
+import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { useAuth, useGroup } from "@/hooks";
+import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { supabase } from "@/lib/supabase";
 import { awardsService } from "@/services";
-import { AwardWithNominees } from "@/types/database";
+import { AwardWithNominees, NomineeWithProfile } from "@/types/database";
 
 const formatDate = (dateString: string) => {
   if (!dateString) return "";
@@ -73,6 +71,10 @@ export default function AwardDetailScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { showSnackbar } = useSnackbar();
+  const amber = useWidgetTone("amber");
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
 
   const { isAdmin, group } = useGroup(groupId);
   const { user } = useAuth();
@@ -586,11 +588,12 @@ export default function AwardDetailScreen() {
     }
   };
 
-  if (loading) {
-    return <AwardDetailSkeleton />;
-  }
+  // Deja sitio a la barra flotante, que va por encima del contenido
+  const contentTop = insets.top + TOP_BAR_HEIGHT;
 
-  if (!award) {
+  if (loading) {
+    const block = theme.colors.surfaceVariant;
+
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
@@ -600,78 +603,261 @@ export default function AwardDetailScreen() {
             { backgroundColor: theme.colors.background },
           ]}
         >
-          <CustomHeader title="" showBackButton={true} />
-          <View style={styles.notFoundContainer}>
-            <SquircleView
+          <ReanimatedAnimated.View
+            entering={FadeIn.duration(400)}
+            style={[styles.content, { paddingTop: contentTop + 24 }]}
+          >
+            <View style={[styles.skeletonTitle, { backgroundColor: block }]} />
+            <View
               style={[
-                styles.notFoundIcon,
-                { backgroundColor: theme.colors.surfaceVariant },
+                styles.skeletonTitle,
+                styles.skeletonTitleShort,
+                { backgroundColor: block },
               ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="warning-outline"
-                size={36}
-                color={theme.colors.onSurfaceVariant}
-              />
-            </SquircleView>
-            <Text
-              style={[styles.notFoundTitle, { color: theme.colors.onSurface }]}
-            >
-              Premio no encontrado
-            </Text>
-            <Text
-              style={[
-                styles.notFoundSubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              No hemos podido cargar este premio.
-            </Text>
-          </View>
+            />
+            <View style={[styles.skeletonCard, { backgroundColor: block }]} />
+            <View style={[styles.skeletonGroup, { backgroundColor: block }]} />
+          </ReanimatedAnimated.View>
+          <FloatingTopBar onBack={() => router.back()} />
         </View>
       </>
     );
   }
 
-  const getStatusConfig = () => {
-    switch (award.status) {
-      case "voting":
-        return {
-          label: "Votando",
-          color: "#F59E0B",
-          bg: "rgba(245, 158, 11, 0.15)",
-          icon: "flame-outline" as keyof typeof Ionicons.glyphMap,
-        };
-      case "nominations":
-        return {
-          label: "Nominaciones",
-          color: theme.colors.tertiary,
-          bg: `${theme.colors.tertiary}22`,
-          icon: "hand-right-outline" as keyof typeof Ionicons.glyphMap,
-        };
-      case "completed":
-        return {
-          label: "Completado",
-          color: "#22C55E",
-          bg: "rgba(34, 197, 94, 0.15)",
-          icon: "trophy" as keyof typeof Ionicons.glyphMap,
-        };
-      default:
-        return {
-          label: "Borrador",
-          color: theme.colors.onSurfaceVariant,
-          bg: theme.colors.surfaceVariant,
-          icon: "document-outline" as keyof typeof Ionicons.glyphMap,
-        };
-    }
-  };
+  if (!award) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <StatusView
+          icon="trophy-outline"
+          color={theme.colors.onSurfaceVariant}
+          title="Premio no encontrado"
+          message="No hemos podido cargar este premio. Puede que lo hayan eliminado."
+          onClose={() => router.back()}
+        >
+          <CTAButton
+            title="Volver"
+            iconName="arrow-back"
+            onPress={() => router.back()}
+          />
+        </StatusView>
+      </>
+    );
+  }
 
-  const statusConfig = getStatusConfig();
   const totalVotes = award.nominees.reduce(
     (acc, curr) => acc + (curr.vote_count || 0),
     0,
   );
+  const winner = award.nominees.find((n) => n.is_winner);
+  const isCompleted = award.status === "completed";
+  const isVoting = award.status === "voting";
+  const isDraft = award.status === "draft";
+
+  // Nombre y avatar de cada nominado tal como se ven en este grupo
+  const nomineeProfile = (nominee: NomineeWithProfile) => {
+    const member = group?.members.find((m) => m.user_id === nominee.user_id);
+    return {
+      name: member
+        ? getMemberDisplayName(member)
+        : nominee.user?.display_name || "Alguien",
+      avatar: member
+        ? getMemberAvatarUrl(member)
+        : (nominee.user?.avatar_url ?? null),
+    };
+  };
+
+  const titleAccent = isVoting
+    ? "en votación"
+    : award.status === "nominations"
+      ? "en nominaciones"
+      : isCompleted
+        ? !award.winner_id
+          ? "desierto"
+          : award.is_revealed
+            ? "con ganador"
+            : "por revelar"
+        : "en borrador";
+
+  // Resumen del estado, como la tarjeta de saldo en gastos
+  const summary = (() => {
+    if (isVoting) {
+      return {
+        label: "Votación abierta",
+        accent: true,
+        value: formatTimeLeft(award.voting_end_at) ?? "Sin fecha de cierre",
+        detail: [
+          `${totalVotes} ${totalVotes === 1 ? "voto" : "votos"}`,
+          award.voting_end_at
+            ? `cierra el ${formatDate(award.voting_end_at)}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    }
+    if (isCompleted) {
+      if (!award.winner_id || !winner) {
+        return {
+          label: "Resultado",
+          accent: false,
+          value: "Desierto",
+          detail: "No hubo votos suficientes para decidir un ganador.",
+        };
+      }
+      if (!award.is_revealed) {
+        return {
+          label: "Ganador",
+          accent: true,
+          value: "Por revelar",
+          detail: isAdmin
+            ? "Revélalo desde Administración cuando quieras."
+            : "Un administrador lo revelará pronto.",
+        };
+      }
+      return {
+        label: "Ganador",
+        accent: true,
+        value: nomineeProfile(winner).name,
+        detail: `${winner.vote_count} de ${totalVotes} ${totalVotes === 1 ? "voto" : "votos"}`,
+      };
+    }
+    const count = award.nominees.length;
+    return {
+      label: "Nominados",
+      accent: false,
+      value: String(count),
+      detail:
+        award.status === "nominations"
+          ? (formatTimeLeft(award.nominations_end_at) ??
+            "Nominaciones abiertas")
+          : count < 2
+            ? "Hacen falta al menos 2 para abrir la votación."
+            : isAdmin
+              ? "Ya puedes abrir la votación."
+              : "La votación aún no ha empezado.",
+    };
+  })();
+
+  const nomineesTitle =
+    award.vote_type === "person"
+      ? "Nominados"
+      : award.vote_type === "photo"
+        ? "Fotos"
+        : award.vote_type === "video"
+          ? "Vídeos"
+          : award.vote_type === "audio"
+            ? "Audios"
+            : "Textos";
+
+  // Fila para añadir candidatos, al principio del bloque, solo en borrador
+  const addRow =
+    isAdmin && isDraft
+      ? award.vote_type === "person"
+        ? {
+            icon: "person-add-outline" as const,
+            title: "Gestionar nominados",
+            onPress: openManageNomineesModal,
+          }
+        : {
+            icon: (award.vote_type === "video"
+              ? "videocam-outline"
+              : award.vote_type === "audio"
+                ? "musical-notes-outline"
+                : award.vote_type === "text"
+                  ? "document-text-outline"
+                  : "camera-outline") as keyof typeof Ionicons.glyphMap,
+            title:
+              award.vote_type === "video"
+                ? "Añadir vídeo"
+                : award.vote_type === "audio"
+                  ? "Añadir audio"
+                  : award.vote_type === "text"
+                    ? "Añadir texto"
+                    : "Añadir foto",
+            onPress: handleAddNomineeWithPhoto,
+          }
+      : null;
+
+  const isCurrentUserNominee =
+    award.vote_type === "person" &&
+    award.nominees.some((n) => n.user_id === user?.id);
+
+  const nomineesFooter = isVoting
+    ? myVote
+      ? award.voting_settings?.allow_vote_change
+        ? "Ya has votado. Puedes cambiar tu voto hasta que cierre la votación."
+        : "Ya has votado. Los resultados se verán al terminar."
+      : isCurrentUserNominee && !award.voting_settings?.nominees_can_vote
+        ? "Estás nominado, así que en este premio no puedes votar."
+        : "Elige a tu favorito. Los votos no se ven hasta el final."
+    : undefined;
+
+  type AdminAction = {
+    icon: keyof typeof Ionicons.glyphMap;
+    color: string;
+    title: string;
+    description: string;
+    destructive?: boolean;
+    onPress: () => void;
+  };
+
+  const adminActions: AdminAction[] = [];
+  if (isDraft) {
+    adminActions.push({
+      icon: "play-circle-outline",
+      color: theme.colors.primary,
+      title: "Iniciar votación",
+      description: "Abre el premio para recibir votos",
+      onPress: () => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        setShowStartVotingModal(true);
+      },
+    });
+  }
+  if (isVoting) {
+    adminActions.push({
+      icon: "stop-circle-outline",
+      color: theme.colors.primary,
+      title: "Finalizar votación",
+      description: "Cierra los votos y decide el ganador",
+      onPress: handleFinishVoting,
+    });
+  }
+  if (isCompleted && !award.is_revealed && award.winner_id) {
+    adminActions.push({
+      icon: "eye-outline",
+      color: theme.colors.primary,
+      title: "Revelar ganador",
+      description: "Muestra el resultado a todo el grupo",
+      onPress: handleRevealWinner,
+    });
+  }
+  if (isDraft || award.status === "nominations") {
+    adminActions.push({
+      icon: "pencil-outline",
+      color: theme.colors.onSurfaceVariant,
+      title: "Editar premio",
+      description: "Icono, nombre y descripción",
+      onPress: () => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        router.push({
+          pathname: "/groups/award/edit",
+          params: { id, groupId },
+        } as any);
+      },
+    });
+  }
+  adminActions.push({
+    icon: "trash-outline",
+    color: theme.colors.error,
+    title: "Eliminar premio",
+    description: "Se borra con sus votos. No se puede deshacer.",
+    destructive: true,
+    onPress: handleDelete,
+  });
+
+  const summaryText = `${summary.label}: ${summary.value}. ${summary.detail}`;
 
   return (
     <>
@@ -680,830 +866,394 @@ export default function AwardDetailScreen() {
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader title="" showBackButton={true} />
         <ScrollView
-          style={styles.container}
           contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: 60 + insets.bottom },
+            styles.content,
+            { paddingTop: contentTop, paddingBottom: 32 + insets.bottom },
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <ReanimatedAnimated.View
-            entering={FadeInUp.duration(500)}
-            style={styles.titleBlock}
-          >
-            <Text
-              style={[styles.screenTitle, { color: theme.colors.primary }]}
-              numberOfLines={2}
-            >
-              {award.name}
-            </Text>
-            {award.description ? (
-              <Text
-                style={[
-                  styles.screenSubtitle,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                {award.description}
-              </Text>
-            ) : null}
-          </ReanimatedAnimated.View>
+          <View style={styles.titleWrapper}>
+            <StepTitle
+              main={award.name}
+              accent={titleAccent}
+              subtitle={award.description || undefined}
+            />
+          </View>
 
-          <ReanimatedAnimated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
-
-          <ReanimatedAnimated.View
-            entering={FadeInDown.duration(350).delay(80)}
-            style={styles.section}
-          >
+          {/* Resumen del estado: el icono del premio de fondo, como en el widget */}
+          <ReanimatedAnimated.View entering={FadeInDown.duration(400)}>
             <SquircleView
+              accessible
+              accessibilityLabel={summaryText}
               style={[
-                styles.statusCard,
+                styles.summary,
                 {
                   backgroundColor: theme.colors.surface,
-                  borderColor:
-                    award.status === "voting"
-                      ? "#F59E0B"
-                      : award.status === "completed"
-                        ? theme.colors.primary
-                        : theme.colors.outlineVariant,
-                  borderWidth: award.status === "voting" ? 1.5 : 1,
+                  borderColor: theme.colors.outlineVariant,
                 },
               ]}
               cornerSmoothing={1}
             >
-              <View style={styles.statusCardRow}>
-                <SquircleView
-                  style={[
-                    styles.statusCardIcon,
-                    {
-                      backgroundColor: theme.dark
-                        ? "rgba(42,138,112,0.15)"
-                        : "rgba(42,138,112,0.08)",
-                      borderColor: theme.colors.primary,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  {getIconComponent(
-                    (award.icon as IconName) || defaultAwardIcon,
-                    28,
-                    theme.colors.primary,
-                  )}
-                </SquircleView>
-
-                <View style={styles.statusCardTextBlock}>
-                  <SquircleView
-                    style={[
-                      styles.statusBadge,
-                      {
-                        backgroundColor: statusConfig.bg,
-                        borderColor: statusConfig.color,
-                        borderWidth: 1,
-                      },
-                    ]}
-                    cornerSmoothing={1}
-                  >
-                    <Ionicons
-                      name={statusConfig.icon}
-                      size={12}
-                      color={statusConfig.color}
-                    />
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        { color: statusConfig.color },
-                      ]}
-                    >
-                      {statusConfig.label}
-                    </Text>
-                  </SquircleView>
-
-                  {["voting", "completed"].includes(award.status) && (
-                    <View style={styles.statRow}>
-                      <Ionicons
-                        name="stats-chart-outline"
-                        size={13}
-                        color={theme.colors.onSurfaceVariant}
-                      />
-                      <Text
-                        style={[
-                          styles.statRowText,
-                          { color: theme.colors.onSurfaceVariant },
-                        ]}
-                      >
-                        {totalVotes}{" "}
-                        {totalVotes === 1 ? "voto total" : "votos totales"}
-                      </Text>
-                    </View>
-                  )}
-
-                  {award.status === "voting" && award.voting_end_at && (
-                    <View style={styles.statRow}>
-                      <Ionicons
-                        name="time-outline"
-                        size={13}
-                        color={theme.colors.onSurfaceVariant}
-                      />
-                      <Text
-                        style={[
-                          styles.statRowText,
-                          { color: theme.colors.onSurfaceVariant },
-                        ]}
-                      >
-                        Termina {formatDate(award.voting_end_at)}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              {award.status === "completed" && (
-                <SquircleView
-                  style={[
-                    styles.completedBanner,
-                    {
-                      backgroundColor: !award.winner_id
-                        ? theme.colors.surfaceVariant
-                        : award.is_revealed
-                          ? "rgba(34,197,94,0.12)"
-                          : theme.dark
-                            ? "rgba(42,138,112,0.15)"
-                            : "rgba(42,138,112,0.08)",
-                      borderColor: !award.winner_id
-                        ? theme.colors.outlineVariant
-                        : award.is_revealed
-                          ? "#22C55E"
-                          : theme.colors.primary,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name={
-                      !award.winner_id
-                        ? "alert-circle-outline"
-                        : award.is_revealed
-                          ? "checkmark-circle"
-                          : "eye-off-outline"
-                    }
-                    size={16}
-                    color={
-                      !award.winner_id
-                        ? theme.colors.onSurfaceVariant
-                        : award.is_revealed
-                          ? "#22C55E"
-                          : theme.colors.primary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.completedBannerText,
-                      {
-                        color: !award.winner_id
-                          ? theme.colors.onSurfaceVariant
-                          : award.is_revealed
-                            ? "#22C55E"
-                            : theme.colors.primary,
-                      },
-                    ]}
-                  >
-                    {!award.winner_id
-                      ? "Premio desierto · insuficientes votos"
-                      : award.is_revealed
-                        ? "¡Ganador revelado!"
-                        : "Ganador pendiente de revelar"}
-                  </Text>
-                </SquircleView>
-              )}
+              <WidgetWatermark
+                icon={
+                  isCompleted && award.winner_id ? "trophy" : "trophy-outline"
+                }
+                color={amber.accent}
+                emphasized={isVoting}
+                size={132}
+                wide
+              />
+              <Text
+                style={[
+                  styles.summaryLabel,
+                  {
+                    color: summary.accent
+                      ? amber.text
+                      : theme.colors.onSurfaceVariant,
+                  },
+                ]}
+              >
+                {summary.label}
+              </Text>
+              <Text
+                style={[styles.summaryValue, { color: theme.colors.onSurface }]}
+                numberOfLines={2}
+                adjustsFontSizeToFit
+              >
+                {summary.value}
+              </Text>
+              <Text
+                style={[
+                  styles.summaryDetail,
+                  { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                {summary.detail}
+              </Text>
             </SquircleView>
           </ReanimatedAnimated.View>
 
-          <ReanimatedAnimated.View
-            entering={FadeInDown.duration(350).delay(120)}
-            style={styles.section}
+          <AwardSection
+            title={nomineesTitle}
+            aside={String(award.nominees.length)}
+            footer={nomineesFooter}
+            delay={60}
           >
-            <View style={styles.sectionTitleRow}>
-              <Text
-                style={[styles.sectionTitle, { color: theme.colors.onSurface }]}
-              >
-                {award.vote_type === "person"
-                  ? "Nominados"
-                  : award.vote_type === "photo"
-                    ? "Fotos"
-                    : award.vote_type === "video"
-                      ? "Vídeos"
-                      : award.vote_type === "audio"
-                        ? "Audios"
-                        : "Textos"}
-              </Text>
-              <SquircleView
-                style={[
-                  styles.sectionCountBadge,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outlineVariant,
-                    borderWidth: 1,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
+            {addRow && (
+              <>
+                <Pressable
+                  onPress={addRow.onPress}
+                  disabled={actionLoading}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.row,
+                    { opacity: pressed ? 0.55 : 1 },
+                  ]}
+                >
+                  <View style={styles.rowIconSlot}>
+                    <Ionicons
+                      name={addRow.icon}
+                      size={22}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.rowTitle,
+                      styles.rowText,
+                      { color: theme.colors.primary },
+                    ]}
+                  >
+                    {addRow.title}
+                  </Text>
+                </Pressable>
+                {award.nominees.length > 0 && <AwardRowSeparator />}
+              </>
+            )}
+
+            {award.nominees.length === 0 && !addRow && (
+              <View style={styles.row}>
                 <Text
                   style={[
-                    styles.sectionCountText,
+                    styles.rowSubtitle,
+                    styles.rowText,
                     { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  {award.nominees.length}
-                </Text>
-              </SquircleView>
-            </View>
-
-            {isAdmin &&
-              award?.vote_type === "person" &&
-              award.status === "draft" && (
-                <Pressable
-                  onPress={openManageNomineesModal}
-                  style={({ pressed }) => [
-                    {
-                      opacity: pressed ? 0.85 : 1,
-                      transform: [{ scale: pressed ? 0.98 : 1 }],
-                    },
-                  ]}
-                >
-                  <SquircleView
-                    style={[
-                      styles.manageButton,
-                      {
-                        backgroundColor: theme.colors.surface,
-                        borderColor: theme.colors.outlineVariant,
-                        borderWidth: 1,
-                      },
-                    ]}
-                    cornerSmoothing={1}
-                  >
-                    <Ionicons
-                      name="person-add-outline"
-                      size={17}
-                      color={theme.colors.primary}
-                    />
-                    <Text
-                      style={[
-                        styles.manageButtonText,
-                        { color: theme.colors.onSurface },
-                      ]}
-                    >
-                      Gestionar nominados
-                    </Text>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={16}
-                      color={theme.colors.onSurfaceVariant}
-                    />
-                  </SquircleView>
-                </Pressable>
-              )}
-
-            <View style={styles.nomineesList}>
-              {award.nominees.length === 0 && (
-                <SquircleView
-                  style={[
-                    styles.emptyNominees,
-                    {
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.outlineVariant,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="people-outline"
-                    size={28}
-                    color={theme.colors.onSurfaceVariant}
-                  />
-                  <Text
-                    style={[
-                      styles.emptyNomineesText,
-                      { color: theme.colors.onSurfaceVariant },
-                    ]}
-                  >
-                    {isAdmin
-                      ? award.vote_type === "person"
-                        ? "Añade al menos 2 nominados para empezar"
-                        : "Añade contenido para empezar"
-                      : "Aún no hay nominados"}
-                  </Text>
-                </SquircleView>
-              )}
-
-              {award.nominees.map((nominee, nomineeIndex) => {
-                const isWinner =
-                  award.status === "completed" &&
-                  nominee.is_winner &&
-                  award.is_revealed;
-
-                return (
-                  <ReanimatedAnimated.View
-                    key={nominee.id}
-                    entering={FadeInDown.duration(300).delay(
-                      160 + nomineeIndex * 50,
-                    )}
-                  >
-                    <SquircleView
-                      style={[
-                        styles.nomineeCard,
-                        {
-                          backgroundColor: isWinner
-                            ? "rgba(255,215,0,0.08)"
-                            : theme.colors.surface,
-                          borderColor: isWinner
-                            ? "#FFD700"
-                            : theme.colors.outlineVariant,
-                          borderWidth: isWinner ? 1.5 : 1,
-                          paddingTop: isWinner ? 36 : 16,
-                        },
-                      ]}
-                      cornerSmoothing={1}
-                    >
-                      {isWinner && (
-                        <View
-                          style={[
-                            styles.winnerBanner,
-                            { backgroundColor: "#FFD700" },
-                          ]}
-                        >
-                          <Ionicons name="trophy" size={12} color="#000" />
-                          <Text
-                            style={{
-                              color: "#000",
-                              fontWeight: "700",
-                              marginLeft: 4,
-                              fontSize: 11,
-                            }}
-                          >
-                            GANADOR
-                          </Text>
-                        </View>
-                      )}
-
-                      <View style={styles.nomineeUserRow}>
-                        <MemberAvatar user={nominee.user} size="md" />
-                        <View style={{ flex: 1, marginLeft: 12 }}>
-                          <Text
-                            variant="bodyLarge"
-                            style={{ fontWeight: "600" }}
-                          >
-                            {nominee.user.display_name}
-                          </Text>
-                          {award.vote_type !== "person" &&
-                            nominee.nomination_reason && (
-                              <Text
-                                variant="labelSmall"
-                                style={{ color: theme.colors.onSurfaceVariant }}
-                              >
-                                {nominee.nomination_reason}
-                              </Text>
-                            )}
-                        </View>
-
-                        {award.status === "voting" &&
-                          (() => {
-                            const isCurrentUserNominee =
-                              award.vote_type === "person" &&
-                              award.nominees.some(
-                                (n) => n.user_id === user?.id,
-                              );
-                            const isSelf = nominee.user_id === user?.id;
-
-                            const isVoteDisabled =
-                              actionLoading ||
-                              (!!myVote &&
-                                !award.voting_settings?.allow_vote_change) ||
-                              (isCurrentUserNominee &&
-                                !award.voting_settings?.nominees_can_vote) ||
-                              (isCurrentUserNominee &&
-                                isSelf &&
-                                !award.voting_settings?.allow_self_vote);
-
-                            const isDisabledStyle =
-                              isVoteDisabled && myVote !== nominee.id
-                                ? { opacity: 0.5 }
-                                : {};
-
-                            return (
-                              <TouchableOpacity
-                                style={[
-                                  styles.voteButton,
-                                  {
-                                    backgroundColor:
-                                      myVote === nominee.id
-                                        ? theme.colors.primary
-                                        : "transparent",
-                                    borderColor:
-                                      myVote === nominee.id
-                                        ? theme.colors.primary
-                                        : theme.colors.outline,
-                                  },
-                                  isDisabledStyle,
-                                ]}
-                                disabled={isVoteDisabled}
-                                onPress={() => handleVote(nominee.id)}
-                              >
-                                <Ionicons
-                                  name={
-                                    myVote === nominee.id
-                                      ? "checkmark"
-                                      : "heart-outline"
-                                  }
-                                  size={16}
-                                  color={
-                                    myVote === nominee.id
-                                      ? theme.colors.onPrimary
-                                      : theme.colors.outline
-                                  }
-                                />
-                                <Text
-                                  style={{
-                                    marginLeft: 6,
-                                    fontWeight: "600",
-                                    color:
-                                      myVote === nominee.id
-                                        ? theme.colors.onPrimary
-                                        : theme.colors.outline,
-                                  }}
-                                >
-                                  {myVote === nominee.id ? "Votado" : "Votar"}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })()}
-
-                        {award.status !== "voting" && myVote === nominee.id && (
-                          <View
-                            style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              backgroundColor: isWinner
-                                ? "#FFD70025"
-                                : theme.colors.primaryContainer,
-                              paddingHorizontal: 12,
-                              paddingVertical: 6,
-                              borderRadius: 20,
-                              borderWidth: 1,
-                              borderColor: isWinner
-                                ? "#FFD700"
-                                : theme.colors.primary,
-                            }}
-                          >
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={16}
-                              color={
-                                isWinner ? "#B8860B" : theme.colors.onSurface
-                              }
-                            />
-                            <Text
-                              variant="labelSmall"
-                              style={{
-                                color: isWinner
-                                  ? "#B8860B"
-                                  : theme.colors.onSurface,
-                                marginLeft: 6,
-                                fontWeight: "700",
-                              }}
-                            >
-                              Tu voto
-                            </Text>
-                          </View>
-                        )}
-
-                        {award.is_revealed && (
-                          <View
-                            style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              backgroundColor: theme.colors.surfaceVariant,
-                              paddingHorizontal: 10,
-                              paddingVertical: 6,
-                              borderRadius: 20,
-                              marginLeft: 8,
-                            }}
-                          >
-                            <Text
-                              variant="labelSmall"
-                              style={{
-                                color: theme.colors.onSurfaceVariant,
-                                fontWeight: "700",
-                              }}
-                            >
-                              {nominee.vote_count}{" "}
-                              {nominee.vote_count === 1 ? "voto" : "votos"}
-                            </Text>
-                          </View>
-                        )}
-
-                        {isAdmin &&
-                          award.status === "draft" &&
-                          award.vote_type !== "person" && (
-                            <TouchableOpacity
-                              onPress={() => handleDeleteNomination(nominee.id)}
-                              style={{ padding: 8 }}
-                            >
-                              <Ionicons
-                                name="trash-outline"
-                                size={20}
-                                color={theme.colors.error}
-                              />
-                            </TouchableOpacity>
-                          )}
-                      </View>
-
-                      {nominee.content_url && (
-                        <View style={styles.nomineeContentWrapper}>
-                          {award.vote_type === "video" ? (
-                            <TouchableOpacity
-                              onPress={() =>
-                                setSelectedImage(nominee.content_url)
-                              }
-                              activeOpacity={0.9}
-                              style={styles.mediaContainer}
-                            >
-                              <NomineeVideoThumbnail
-                                uri={nominee.content_url}
-                              />
-                            </TouchableOpacity>
-                          ) : award.vote_type === "audio" ? (
-                            <TouchableOpacity
-                              onPress={() =>
-                                setSelectedImage(nominee.content_url)
-                              }
-                              activeOpacity={0.9}
-                            >
-                              <NomineeAudioPlayer
-                                uri={nominee.content_url}
-                                title={nominee.nomination_reason || "Audio"}
-                              />
-                            </TouchableOpacity>
-                          ) : award.vote_type === "text" ? (
-                            <NomineeTextCard text={nominee.content_url} />
-                          ) : (
-                            <TouchableOpacity
-                              onPress={() =>
-                                setSelectedImage(nominee.content_url)
-                              }
-                              activeOpacity={0.9}
-                              style={styles.mediaContainer}
-                            >
-                              <Image
-                                source={{ uri: nominee.content_url }}
-                                style={styles.nomineeImage}
-                                contentFit="cover"
-                              />
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      )}
-                    </SquircleView>
-                  </ReanimatedAnimated.View>
-                );
-              })}
-            </View>
-          </ReanimatedAnimated.View>
-
-          {isAdmin && (
-            <ReanimatedAnimated.View
-              entering={FadeInDown.duration(350).delay(180)}
-              style={styles.section}
-            >
-              <View style={styles.sectionTitleRow}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: theme.colors.onSurface },
-                  ]}
-                >
-                  Administración
+                  Aún no hay nominados.
                 </Text>
               </View>
+            )}
 
-              <SquircleView
-                style={[
-                  styles.adminCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                    borderWidth: 1,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                {(() => {
-                  type AdminAction = {
-                    icon: keyof typeof Ionicons.glyphMap;
-                    iconColor?: string;
-                    iconBg?: string;
-                    title: string;
-                    subtitle: string;
-                    titleColor?: string;
-                    onPress: () => void;
-                  };
+            {award.nominees.map((nominee, nomineeIndex) => {
+              const { name, avatar } = nomineeProfile(nominee);
+              const isWinner =
+                isCompleted && nominee.is_winner && award.is_revealed;
+              const isMyVote = myVote === nominee.id;
+              const isSelf = nominee.user_id === user?.id;
 
-                  const actions: AdminAction[] = [];
+              const isVoteDisabled =
+                actionLoading ||
+                (!!myVote && !award.voting_settings?.allow_vote_change) ||
+                (isCurrentUserNominee &&
+                  !award.voting_settings?.nominees_can_vote) ||
+                (isCurrentUserNominee &&
+                  isSelf &&
+                  !award.voting_settings?.allow_self_vote);
 
-                  if (["draft", "nominations"].includes(award.status)) {
-                    actions.push({
-                      icon: "pencil-outline",
-                      title: "Editar premio",
-                      subtitle: "Cambia icono, nombre o descripción",
-                      onPress: () => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        router.push({
-                          pathname: "/groups/award/edit",
-                          params: { id, groupId },
-                        } as any);
-                      },
-                    });
-                  }
+              const subtitle = [
+                isWinner ? "Ganador" : null,
+                award.vote_type !== "person" &&
+                award.vote_type !== "audio" &&
+                nominee.nomination_reason
+                  ? nominee.nomination_reason
+                  : null,
+                !isVoting && isMyVote ? "Tu voto" : null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
 
-                  if (award.status === "draft") {
-                    actions.push({
-                      icon: "play-circle",
-                      iconColor: theme.colors.primary,
-                      iconBg: theme.dark
-                        ? "rgba(42,138,112,0.15)"
-                        : "rgba(42,138,112,0.08)",
-                      title: "Iniciar votación",
-                      subtitle: "Abre el premio para recibir votos",
-                      onPress: () => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        setShowStartVotingModal(true);
-                      },
-                    });
-
-                    if (
-                      ["photo", "video", "audio", "text"].includes(
-                        award.vote_type,
-                      )
-                    ) {
-                      const addLabel =
-                        award.vote_type === "video"
-                          ? "Añadir vídeo"
-                          : award.vote_type === "audio"
-                            ? "Añadir audio"
-                            : award.vote_type === "text"
-                              ? "Añadir texto"
-                              : "Añadir foto";
-                      const addIcon: keyof typeof Ionicons.glyphMap =
-                        award.vote_type === "video"
-                          ? "videocam-outline"
-                          : award.vote_type === "audio"
-                            ? "musical-notes-outline"
-                            : award.vote_type === "text"
-                              ? "document-text-outline"
-                              : "camera-outline";
-                      actions.push({
-                        icon: addIcon,
-                        title: addLabel,
-                        subtitle: "Sube nuevo contenido al premio",
-                        onPress: handleAddNomineeWithPhoto,
-                      });
-                    }
-                  }
-
-                  if (award.status === "voting") {
-                    actions.push({
-                      icon: "stop-circle",
-                      iconColor: "#F59E0B",
-                      iconBg: "rgba(245,158,11,0.12)",
-                      title: "Finalizar votación",
-                      subtitle: "Cierra los votos y declara ganador",
-                      onPress: handleFinishVoting,
-                    });
-                  }
-
-                  if (
-                    award.status === "completed" &&
-                    !award.is_revealed &&
-                    award.winner_id
-                  ) {
-                    actions.push({
-                      icon: "eye-outline",
-                      iconColor: "#22C55E",
-                      iconBg: "rgba(34,197,94,0.12)",
-                      title: "Revelar ganador",
-                      subtitle: "Muestra el resultado a todos",
-                      onPress: handleRevealWinner,
-                    });
-                  }
-
-                  actions.push({
-                    icon: "trash-outline",
-                    iconColor: theme.colors.error,
-                    iconBg: `${theme.colors.error}15`,
-                    title: "Eliminar premio",
-                    subtitle: "Esta acción es irreversible",
-                    titleColor: theme.colors.error,
-                    onPress: handleDelete,
-                  });
-
-                  return actions.map((action, idx) => {
-                    const isLast = idx === actions.length - 1;
-                    return (
-                      <React.Fragment key={action.title}>
-                        <Pressable
-                          onPress={action.onPress}
-                          style={({ pressed }) => [
-                            styles.adminButton,
+              return (
+                <React.Fragment key={nominee.id}>
+                  {nomineeIndex > 0 && <AwardRowSeparator />}
+                  <View style={styles.row}>
+                    <UserAvatar
+                      uri={avatar}
+                      name={name}
+                      seed={getAvatarSeed(nominee.user_id, groupId)}
+                      size={36}
+                    />
+                    <View
+                      style={styles.rowText}
+                      accessible
+                      accessibilityLabel={[
+                        name,
+                        subtitle,
+                        award.is_revealed
+                          ? `${nominee.vote_count} ${nominee.vote_count === 1 ? "voto" : "votos"}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(". ")}
+                    >
+                      <Text
+                        style={[
+                          styles.rowTitle,
+                          { color: theme.colors.onSurface },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {name}
+                      </Text>
+                      {!!subtitle && (
+                        <Text
+                          style={[
+                            styles.rowSubtitle,
                             {
-                              backgroundColor: pressed
-                                ? theme.dark
-                                  ? "rgba(255,255,255,0.04)"
-                                  : "rgba(0,0,0,0.03)"
-                                : "transparent",
+                              color: isWinner
+                                ? amber.text
+                                : theme.colors.onSurfaceVariant,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {subtitle}
+                        </Text>
+                      )}
+                    </View>
+
+                    {isWinner && (
+                      <Ionicons name="trophy" size={18} color={amber.text} />
+                    )}
+
+                    {award.is_revealed && (
+                      <Text
+                        style={[
+                          styles.rowValue,
+                          { color: theme.colors.onSurfaceVariant },
+                        ]}
+                      >
+                        {nominee.vote_count}{" "}
+                        {nominee.vote_count === 1 ? "voto" : "votos"}
+                      </Text>
+                    )}
+
+                    {isVoting && (
+                      <Pressable
+                        onPress={() => handleVote(nominee.id)}
+                        disabled={isVoteDisabled && !isMyVote}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          isMyVote ? `Tu voto: ${name}` : `Votar a ${name}`
+                        }
+                        accessibilityState={{
+                          selected: isMyVote,
+                          disabled: isVoteDisabled && !isMyVote,
+                        }}
+                        hitSlop={6}
+                        style={({ pressed }) => [
+                          styles.voteButton,
+                          {
+                            backgroundColor: isMyVote
+                              ? `${theme.colors.primary}1F`
+                              : neutralFill,
+                            opacity:
+                              isVoteDisabled && !isMyVote
+                                ? 0.4
+                                : pressed
+                                  ? 0.6
+                                  : 1,
+                          },
+                        ]}
+                      >
+                        {isMyVote && (
+                          <Ionicons
+                            name="checkmark"
+                            size={16}
+                            color={theme.colors.primary}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.voteText,
+                            {
+                              color: isMyVote
+                                ? theme.colors.primary
+                                : theme.colors.onSurface,
                             },
                           ]}
                         >
-                          <SquircleView
-                            style={[
-                              styles.adminButtonIcon,
-                              {
-                                backgroundColor:
-                                  action.iconBg ?? theme.colors.surfaceVariant,
-                                borderColor:
-                                  action.iconColor ??
-                                  theme.colors.outlineVariant,
-                                borderWidth: 1,
-                              },
-                            ]}
-                            cornerSmoothing={1}
-                          >
-                            <Ionicons
-                              name={action.icon}
-                              size={18}
-                              color={
-                                action.iconColor ??
-                                theme.colors.onSurfaceVariant
-                              }
-                            />
-                          </SquircleView>
-                          <View style={styles.adminButtonText}>
-                            <Text
-                              style={[
-                                styles.adminButtonTitle,
-                                {
-                                  color:
-                                    action.titleColor ?? theme.colors.onSurface,
-                                },
-                              ]}
-                            >
-                              {action.title}
-                            </Text>
-                            <Text
-                              style={[
-                                styles.adminButtonSubtitle,
-                                { color: theme.colors.onSurfaceVariant },
-                              ]}
-                            >
-                              {action.subtitle}
-                            </Text>
-                          </View>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={18}
-                            color={theme.colors.onSurfaceVariant}
+                          {isMyVote ? "Tu voto" : "Votar"}
+                        </Text>
+                      </Pressable>
+                    )}
+
+                    {isAdmin && isDraft && award.vote_type !== "person" && (
+                      <Pressable
+                        onPress={() => handleDeleteNomination(nominee.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Quitar la nominación de ${name}`}
+                        hitSlop={10}
+                        style={({ pressed }) => ({
+                          opacity: pressed ? 0.5 : 1,
+                        })}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={20}
+                          color={theme.colors.error}
+                        />
+                      </Pressable>
+                    )}
+                  </View>
+
+                  {nominee.content_url && (
+                    <View style={styles.nomineeContent}>
+                      {award.vote_type === "video" ? (
+                        <Pressable
+                          onPress={() => setSelectedImage(nominee.content_url)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ver el vídeo de ${name}`}
+                          style={styles.mediaContainer}
+                        >
+                          <NomineeVideoThumbnail uri={nominee.content_url} />
+                        </Pressable>
+                      ) : award.vote_type === "audio" ? (
+                        <Pressable
+                          onPress={() => setSelectedImage(nominee.content_url)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Escuchar el audio de ${name}`}
+                        >
+                          <NomineeAudioPlayer
+                            title={nominee.nomination_reason || "Audio"}
                           />
                         </Pressable>
-                        {!isLast && (
-                          <View
-                            style={[
-                              styles.adminDivider,
-                              {
-                                backgroundColor: theme.colors.outlineVariant,
-                              },
-                            ]}
+                      ) : award.vote_type === "text" ? (
+                        <NomineeTextCard text={nominee.content_url} />
+                      ) : (
+                        <Pressable
+                          onPress={() => setSelectedImage(nominee.content_url)}
+                          accessibilityRole="imagebutton"
+                          accessibilityLabel={`Ver la foto de ${name}`}
+                          style={styles.mediaContainer}
+                        >
+                          <Image
+                            source={{ uri: nominee.content_url }}
+                            style={styles.nomineeImage}
+                            contentFit="cover"
                           />
-                        )}
-                      </React.Fragment>
-                    );
-                  });
-                })()}
-              </SquircleView>
-            </ReanimatedAnimated.View>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </AwardSection>
+
+          {isAdmin && (
+            <AwardSection title="Administración" delay={120}>
+              {adminActions.map((action, index) => (
+                <React.Fragment key={action.title}>
+                  {index > 0 && <AwardRowSeparator />}
+                  <Pressable
+                    onPress={action.onPress}
+                    disabled={actionLoading}
+                    accessibilityRole="button"
+                    accessibilityHint={action.description}
+                    style={({ pressed }) => [
+                      styles.row,
+                      { opacity: pressed ? 0.55 : 1 },
+                    ]}
+                  >
+                    <View style={styles.rowIconSlot}>
+                      <Ionicons
+                        name={action.icon}
+                        size={22}
+                        color={action.color}
+                      />
+                    </View>
+                    <View style={styles.rowText}>
+                      <Text
+                        style={[
+                          styles.rowTitle,
+                          {
+                            color: action.destructive
+                              ? theme.colors.error
+                              : theme.colors.onSurface,
+                          },
+                        ]}
+                      >
+                        {action.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.rowSubtitle,
+                          { color: theme.colors.onSurfaceVariant },
+                        ]}
+                      >
+                        {action.description}
+                      </Text>
+                    </View>
+                    {!action.destructive && (
+                      <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={theme.colors.onSurfaceVariant}
+                      />
+                    )}
+                  </Pressable>
+                </React.Fragment>
+              ))}
+            </AwardSection>
           )}
         </ScrollView>
+
+        <FloatingTopBar onBack={() => router.back()} />
       </BlurTargetView>
 
-      <StartVotingModal
+      <StartVotingSheet
         visible={showStartVotingModal}
         onClose={() => setShowStartVotingModal(false)}
         onConfirm={handleStartVoting}
@@ -1518,12 +1268,13 @@ export default function AwardDetailScreen() {
         onRequestClose={() => setSelectedImage(null)}
       >
         <View style={styles.fullScreenImageContainer}>
-          <TouchableOpacity
-            style={styles.closeButton}
-            onPress={() => setSelectedImage(null)}
-          >
-            <Ionicons name="close-circle" size={40} color="white" />
-          </TouchableOpacity>
+          <View style={[contentStyles.viewerClose, { top: insets.top + 6 }]}>
+            <ViewerButton
+              icon="chevron-back"
+              label="Cerrar"
+              onPress={() => setSelectedImage(null)}
+            />
+          </View>
 
           {award?.vote_type === "video" ? (
             <FullScreenVideoPlayer uri={selectedImage || ""} />
@@ -1539,7 +1290,7 @@ export default function AwardDetailScreen() {
         </View>
       </Modal>
 
-      <TextNominationModal
+      <TextNominationSheet
         visible={showTextModal}
         onClose={() => setShowTextModal(false)}
         onConfirm={handleSubmitTextNomination}
@@ -1561,7 +1312,7 @@ export default function AwardDetailScreen() {
         minSelection={2}
       />
 
-      <AudioTitleModal
+      <AudioTitleSheet
         visible={showAudioTitleModal}
         onClose={() => setShowAudioTitleModal(false)}
         onConfirm={handleSubmitAudioNomination}
@@ -1586,405 +1337,202 @@ export default function AwardDetailScreen() {
   );
 }
 
-interface StartVotingModalProps {
+type Deadline = "24h" | "48h" | "1w" | "custom";
+
+const DEADLINE_OPTIONS: { key: Deadline; label: string }[] = [
+  { key: "24h", label: "24 horas" },
+  { key: "48h", label: "48 horas" },
+  { key: "1w", label: "Una semana" },
+  { key: "custom", label: "Hasta una fecha" },
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+interface SheetHeaderProps {
+  title: string;
+  subtitle?: string;
+}
+
+// Título y explicación de las hojas, como en el perfil del grupo
+function SheetHeader({ title, subtitle }: SheetHeaderProps) {
+  const theme = useTheme();
+
+  return (
+    <>
+      <Text
+        accessibilityRole="header"
+        style={[sheetStyles.title, { color: theme.colors.onSurface }]}
+      >
+        {title}
+      </Text>
+      {subtitle && (
+        <Text
+          style={[
+            sheetStyles.subtitle,
+            { color: theme.colors.onSurfaceVariant },
+          ]}
+        >
+          {subtitle}
+        </Text>
+      )}
+    </>
+  );
+}
+
+interface StartVotingSheetProps {
   visible: boolean;
   onClose: () => void;
-  onConfirm: (
-    mode: "24h" | "48h" | "1w" | "custom",
-    customDate: string,
-    customTime: string,
-  ) => void;
+  onConfirm: (mode: Deadline, customDate: string, customTime: string) => void;
   award: AwardWithNominees | null;
   blurTarget?: React.RefObject<any>;
 }
 
-function StartVotingModal({
+// Hoja para abrir la votación: cuánto tiempo estará abierta
+function StartVotingSheet({
   visible,
   onClose,
   onConfirm,
   award,
   blurTarget,
-}: StartVotingModalProps) {
+}: StartVotingSheetProps) {
   const theme = useTheme();
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.85)).current;
-  const translateYAnim = useRef(new Animated.Value(40)).current;
-  const [shouldRender, setShouldRender] = useState(visible);
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
 
-  const [deadlineMode, setDeadlineMode] = useState<
-    "24h" | "48h" | "1w" | "custom"
-  >("24h");
+  const [deadline, setDeadline] = useState<Deadline>("24h");
+  const [customDate, setCustomDate] = useState(tomorrow);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  const dateRef = useRef("");
-  const timeRef = useRef("");
-
-  useEffect(() => {
+  // Cada vez que se abre, vuelve a la opción por defecto
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
-      setDeadlineMode("24h");
-      dateRef.current = "";
-      timeRef.current = "";
+      setDeadline("24h");
+      setCustomDate(tomorrow());
+      setPickerOpen(false);
     }
-  }, [visible]);
+  }
 
-  useEffect(() => {
-    if (visible) {
-      setShouldRender(true);
-      opacityAnim.setValue(0);
-      scaleAnim.setValue(0.85);
-      translateYAnim.setValue(40);
+  const count = award?.nominees.length ?? 0;
+  const canStart = count >= 2;
+  const noun =
+    award?.vote_type === "photo"
+      ? "fotos"
+      : award?.vote_type === "video"
+        ? "vídeos"
+        : award?.vote_type === "audio"
+          ? "audios"
+          : award?.vote_type === "text"
+            ? "textos"
+            : "nominados";
 
-      Animated.parallel([
-        Animated.timing(opacityAnim, {
-          toValue: 1,
-          duration: 250,
-          useNativeDriver: true,
-        }),
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }),
-        Animated.spring(translateYAnim, {
-          toValue: 0,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }),
-      ]).start();
-    } else {
-      Animated.parallel([
-        Animated.timing(opacityAnim, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scaleAnim, {
-          toValue: 0.85,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateYAnim, {
-          toValue: 40,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setShouldRender(false);
-      });
-    }
-  }, [visible, opacityAnim, scaleAnim, translateYAnim]);
-
-  if (!shouldRender) return null;
-
-  const canStart = award && award.nominees.length >= 2;
+  const handleStart = () => {
+    onConfirm(
+      deadline,
+      `${pad(customDate.getDate())}/${pad(customDate.getMonth() + 1)}/${customDate.getFullYear()}`,
+      `${pad(customDate.getHours())}:${pad(customDate.getMinutes())}`,
+    );
+    onClose();
+  };
 
   return (
-    <Portal>
-      <View style={modalStyles.container}>
-        <Pressable style={modalStyles.backdrop} onPress={onClose}>
-          <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity: opacityAnim }]}
-          >
-            <BlurView
-              intensity={25}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-              blurMethod={blurTarget ? "dimezisBlurView" : undefined}
-              blurTarget={blurTarget}
-            />
-          </Animated.View>
-        </Pressable>
+    <BottomSheetModal
+      visible={visible}
+      onDismiss={onClose}
+      blurTarget={blurTarget}
+      contentStyle={sheetStyles.content}
+      // Girar la rueda de fecha hacia abajo arrastraría la hoja
+      dragEnabled={!(deadline === "custom" && pickerOpen)}
+    >
+      <SheetHeader
+        title="Abrir votación"
+        subtitle={
+          canStart
+            ? "Elige cuánto tiempo estará abierta. Al cerrarse se decide el ganador."
+            : `Hacen falta al menos 2 ${noun} para abrir la votación. Ahora hay ${count}.`
+        }
+      />
 
-        <Animated.View
-          style={[
-            modalStyles.dialogContainer,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.surfaceVariant,
-              transform: [{ scale: scaleAnim }, { translateY: translateYAnim }],
-              opacity: opacityAnim,
-            },
-          ]}
-        >
-          <View
-            style={[
-              modalStyles.iconContainer,
-              {
-                backgroundColor: `${theme.colors.primary}20`,
-                borderColor: theme.colors.primary,
-              },
-            ]}
-          >
-            <Ionicons
-              name="play-circle"
-              size={40}
-              color={theme.colors.primary}
-            />
-          </View>
-
-          <Text
-            variant="titleLarge"
-            style={[modalStyles.title, { color: theme.colors.onSurface }]}
-          >
-            Iniciar Votación
-          </Text>
-
-          <Text
-            variant="bodyMedium"
-            style={[
-              modalStyles.message,
-              { color: theme.colors.onSurfaceVariant },
-            ]}
-          >
-            {canStart
-              ? "Configura la duración de la votación"
-              : "Necesitas más nominados para iniciar"}
-          </Text>
-
-          {award && award.nominees.length < 2 && (
-            <View
-              style={[
-                modalStyles.warningBox,
-                { backgroundColor: "#FF980020", borderColor: "#FF9800" },
-              ]}
-            >
-              <Ionicons name="alert-circle" size={20} color="#FF9800" />
-              <Text
-                style={{
-                  color: "#FF9800",
-                  marginLeft: 10,
-                  fontWeight: "600",
-                  fontSize: 13,
-                  includeFontPadding: false,
-                  textAlignVertical: "center",
-                }}
-              >
-                Se necesitan mínimo 2{" "}
-                {award.vote_type === "person"
-                  ? "nominados"
-                  : award.vote_type === "photo"
-                    ? "fotos"
-                    : award.vote_type === "video"
-                      ? "vídeos"
-                      : award.vote_type === "audio"
-                        ? "audios"
-                        : "textos"}
-              </Text>
-            </View>
-          )}
-
-          {canStart && (
-            <>
-              <Text
-                variant="labelLarge"
-                style={{
-                  color: theme.colors.onSurfaceVariant,
-                  marginBottom: 12,
-                  alignSelf: "flex-start",
-                }}
-              >
-                Duración
-              </Text>
-              <View style={modalStyles.durationGrid}>
-                {(
-                  [
-                    { key: "24h", label: "24h", icon: "time-outline" },
-                    { key: "48h", label: "48h", icon: "time-outline" },
-                    { key: "1w", label: "1 Sem", icon: "calendar-outline" },
-                    { key: "custom", label: "Custom", icon: "create-outline" },
-                  ] as const
-                ).map((option) => (
-                  <TouchableOpacity
-                    key={option.key}
+      {canStart && (
+        <View style={[sheetStyles.group, { backgroundColor: neutralFill }]}>
+          {DEADLINE_OPTIONS.map((option, index) => {
+            const selected = deadline === option.key;
+            return (
+              <React.Fragment key={option.key}>
+                {index > 0 && <AwardRowSeparator inset={16} />}
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setDeadline(option.key);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  style={({ pressed }) => [
+                    sheetStyles.row,
+                    { opacity: pressed ? 0.55 : 1 },
+                  ]}
+                >
+                  <Text
                     style={[
-                      modalStyles.durationOption,
-                      {
-                        borderColor:
-                          deadlineMode === option.key
-                            ? theme.colors.primary
-                            : theme.colors.outline,
-                        backgroundColor:
-                          deadlineMode === option.key
-                            ? theme.colors.primaryContainer
-                            : "transparent",
-                      },
+                      sheetStyles.rowTitle,
+                      { color: theme.colors.onSurface },
                     ]}
-                    onPress={() => setDeadlineMode(option.key)}
                   >
+                    {option.label}
+                  </Text>
+                  {selected && (
                     <Ionicons
-                      name={option.icon as any}
-                      size={18}
-                      color={
-                        deadlineMode === option.key
-                          ? theme.colors.onSurface
-                          : theme.colors.onSurfaceVariant
-                      }
+                      name="checkmark"
+                      size={22}
+                      color={theme.colors.primary}
                     />
-                    <Text
-                      style={{
-                        color:
-                          deadlineMode === option.key
-                            ? theme.colors.onSurface
-                            : theme.colors.onSurfaceVariant,
-                        fontWeight: "600",
-                        marginTop: 4,
-                        fontSize: 12,
-                      }}
-                    >
-                      {option.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {deadlineMode === "custom" && (
-                <View style={modalStyles.customDateRow}>
-                  <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text
-                      variant="labelSmall"
-                      style={{
-                        color: theme.colors.onSurfaceVariant,
-                        marginBottom: 4,
-                      }}
-                    >
-                      Fecha
-                    </Text>
-                    <View
-                      style={{
-                        borderWidth: 1,
-                        borderColor: theme.colors.outline,
-                        borderRadius: 10,
-                        backgroundColor: theme.colors.surface,
-                        paddingHorizontal: 12,
-                        height: 48,
-                        flexDirection: "row",
-                        alignItems: "center",
-                      }}
-                    >
-                      <Ionicons
-                        name="calendar-outline"
-                        size={18}
-                        color={theme.colors.primary}
-                        style={{ marginRight: 8 }}
-                      />
-                      <RNTextInput
-                        placeholder="DD/MM/YYYY"
-                        placeholderTextColor={theme.colors.onSurfaceVariant}
-                        defaultValue=""
-                        onChangeText={(text) => (dateRef.current = text)}
-                        style={{
-                          color: theme.colors.onSurface,
-                          fontSize: 14,
-                          flex: 1,
-                          paddingVertical: 0,
-                        }}
-                      />
-                    </View>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      variant="labelSmall"
-                      style={{
-                        color: theme.colors.onSurfaceVariant,
-                        marginBottom: 4,
-                      }}
-                    >
-                      Hora
-                    </Text>
-                    <View
-                      style={{
-                        borderWidth: 1,
-                        borderColor: theme.colors.outline,
-                        borderRadius: 10,
-                        backgroundColor: theme.colors.surface,
-                        paddingHorizontal: 12,
-                        height: 48,
-                        flexDirection: "row",
-                        alignItems: "center",
-                      }}
-                    >
-                      <Ionicons
-                        name="time-outline"
-                        size={18}
-                        color={theme.colors.primary}
-                        style={{ marginRight: 8 }}
-                      />
-                      <RNTextInput
-                        placeholder="HH:MM"
-                        placeholderTextColor={theme.colors.onSurfaceVariant}
-                        defaultValue=""
-                        onChangeText={(text) => (timeRef.current = text)}
-                        style={{
-                          color: theme.colors.onSurface,
-                          fontSize: 14,
-                          flex: 1,
-                          paddingVertical: 0,
-                        }}
-                      />
-                    </View>
-                  </View>
-                </View>
-              )}
+                  )}
+                </Pressable>
+              </React.Fragment>
+            );
+          })}
+          {deadline === "custom" && (
+            <>
+              <AwardRowSeparator inset={16} />
+              <DateTimeRow
+                label="Cierra"
+                value={customDate}
+                onChange={setCustomDate}
+                expanded={pickerOpen}
+                onToggle={() => setPickerOpen((prev) => !prev)}
+                minimumDate={new Date()}
+              />
             </>
           )}
+        </View>
+      )}
 
-          <View style={modalStyles.actions}>
-            <TouchableOpacity
-              style={[
-                modalStyles.cancelButton,
-                { borderColor: theme.colors.surfaceVariant },
-              ]}
-              onPress={onClose}
-              activeOpacity={0.7}
-            >
-              <Text
-                variant="labelLarge"
-                style={{
-                  color: theme.colors.onSurfaceVariant,
-                  fontWeight: "600",
-                }}
-              >
-                Cancelar
-              </Text>
-            </TouchableOpacity>
-            {canStart && (
-              <TouchableOpacity
-                style={[
-                  modalStyles.confirmButton,
-                  {
-                    backgroundColor: theme.colors.primary,
-                    borderColor: theme.colors.primary,
-                  },
-                ]}
-                onPress={() => {
-                  onConfirm(deadlineMode, dateRef.current, timeRef.current);
-                  onClose();
-                }}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name="play"
-                  size={16}
-                  color={theme.colors.onPrimary}
-                  style={{ marginRight: 6 }}
-                />
-                <Text
-                  variant="labelLarge"
-                  style={{ color: theme.colors.onPrimary, fontWeight: "700" }}
-                >
-                  Comenzar
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </Animated.View>
+      <View style={sheetStyles.actions}>
+        {canStart ? (
+          <CTAButton
+            title="Abrir votación"
+            iconName="play"
+            onPress={handleStart}
+          />
+        ) : (
+          <CTAButton
+            title="Entendido"
+            iconName="checkmark"
+            onPress={onClose}
+            backgroundColor={theme.colors.surfaceVariant}
+            textColor={theme.colors.onSurface}
+          />
+        )}
       </View>
-    </Portal>
+    </BottomSheetModal>
   );
 }
 
-interface TextNominationModalProps {
+interface TextSheetProps {
   visible: boolean;
   onClose: () => void;
   onConfirm: (text: string) => void;
@@ -1992,259 +1540,79 @@ interface TextNominationModalProps {
   blurTarget?: React.RefObject<any>;
 }
 
-function TextNominationModal({
+// Hoja para nominar un texto
+function TextNominationSheet({
   visible,
   onClose,
   onConfirm,
   actionLoading,
   blurTarget,
-}: TextNominationModalProps) {
+}: TextSheetProps) {
   const theme = useTheme();
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.85)).current;
-  const translateYAnim = useRef(new Animated.Value(40)).current;
-  const [shouldRender, setShouldRender] = useState(visible);
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
+  const [text, setText] = useState("");
 
-  const textRef = useRef("");
-  const [charCount, setCharCount] = useState(0);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setText("");
+  }
 
-  useEffect(() => {
-    if (visible) {
-      textRef.current = "";
-      setCharCount(0);
-    }
-  }, [visible]);
-
-  useEffect(() => {
-    if (visible) {
-      setShouldRender(true);
-      opacityAnim.setValue(0);
-      scaleAnim.setValue(0.85);
-      translateYAnim.setValue(40);
-
-      Animated.parallel([
-        Animated.timing(opacityAnim, {
-          toValue: 1,
-          duration: 250,
-          useNativeDriver: true,
-        }),
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }),
-        Animated.spring(translateYAnim, {
-          toValue: 0,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }),
-      ]).start();
-    } else {
-      Animated.parallel([
-        Animated.timing(opacityAnim, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scaleAnim, {
-          toValue: 0.85,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateYAnim, {
-          toValue: 40,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setShouldRender(false);
-      });
-    }
-  }, [visible, opacityAnim, scaleAnim, translateYAnim]);
-
-  if (!shouldRender) return null;
-
-  const canSubmit = charCount > 0;
+  const canSubmit = text.trim().length > 0;
 
   return (
-    <Portal>
-      <View style={modalStyles.container}>
-        <Pressable style={modalStyles.backdrop} onPress={onClose}>
-          <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity: opacityAnim }]}
-          >
-            <BlurView
-              intensity={25}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-              blurMethod={blurTarget ? "dimezisBlurView" : undefined}
-              blurTarget={blurTarget}
-            />
-          </Animated.View>
-        </Pressable>
-
-        <Animated.View
-          style={[
-            modalStyles.dialogContainer,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.surfaceVariant,
-              transform: [{ scale: scaleAnim }, { translateY: translateYAnim }],
-              opacity: opacityAnim,
-            },
-          ]}
-        >
-          <View
-            style={[
-              modalStyles.iconContainer,
-              {
-                backgroundColor: `${theme.colors.primary}20`,
-                borderColor: theme.colors.primary,
-              },
-            ]}
-          >
-            <Ionicons
-              name="document-text"
-              size={40}
-              color={theme.colors.primary}
-            />
-          </View>
-
-          <Text
-            variant="titleLarge"
-            style={[modalStyles.title, { color: theme.colors.onSurface }]}
-          >
-            Tu Nominación
-          </Text>
-
-          <Text
-            variant="bodyMedium"
-            style={[
-              modalStyles.message,
-              { color: theme.colors.onSurfaceVariant },
-            ]}
-          >
-            Escribe el texto que quieres nominar
-          </Text>
-
-          <View style={{ width: "100%", marginBottom: 20 }}>
-            <View
-              style={{
-                borderWidth: 1,
-                borderColor: theme.colors.outline,
-                borderRadius: 14,
-                backgroundColor: theme.colors.surface,
-                minHeight: 120,
-                paddingHorizontal: 16,
-                paddingVertical: 12,
-              }}
-            >
-              <RNTextInput
-                placeholder="Escribe tu texto aquí..."
-                placeholderTextColor={theme.colors.onSurfaceVariant}
-                defaultValue=""
-                onChangeText={(text) => {
-                  textRef.current = text;
-                  setCharCount(text.length);
-                }}
-                multiline
-                style={{
-                  color: theme.colors.onSurface,
-                  fontSize: 16,
-                  textAlignVertical: "top",
-                  flex: 1,
-                }}
-              />
-            </View>
-            <Text
-              variant="labelSmall"
-              style={{
-                color: theme.colors.onSurfaceVariant,
-                textAlign: "right",
-                marginTop: 6,
-              }}
-            >
-              {charCount} caracteres
-            </Text>
-          </View>
-
-          <View style={modalStyles.actions}>
-            <TouchableOpacity
-              style={[
-                modalStyles.cancelButton,
-                { borderColor: theme.colors.surfaceVariant },
-              ]}
-              onPress={onClose}
-              activeOpacity={0.7}
-            >
-              <Text
-                variant="labelLarge"
-                style={{
-                  color: theme.colors.onSurfaceVariant,
-                  fontWeight: "600",
-                }}
-              >
-                Cancelar
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                modalStyles.confirmButton,
-                {
-                  backgroundColor: canSubmit
-                    ? theme.colors.primaryContainer
-                    : theme.colors.surfaceVariant,
-                  borderColor: canSubmit
-                    ? theme.colors.primary
-                    : theme.colors.outline,
-                  opacity: canSubmit ? 1 : 0.6,
-                },
-              ]}
-              onPress={() => onConfirm(textRef.current)}
-              disabled={!canSubmit || actionLoading}
-              activeOpacity={0.7}
-            >
-              {actionLoading ? (
-                <ActivityIndicator
-                  size="small"
-                  color={theme.colors.onSurface}
-                />
-              ) : (
-                <>
-                  <Ionicons
-                    name="send"
-                    size={16}
-                    color={
-                      canSubmit
-                        ? theme.colors.onSurface
-                        : theme.colors.onSurfaceVariant
-                    }
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text
-                    variant="labelLarge"
-                    style={{
-                      color: canSubmit
-                        ? theme.colors.onSurface
-                        : theme.colors.onSurfaceVariant,
-                      fontWeight: "700",
-                    }}
-                  >
-                    Enviar
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
+    <BottomSheetModal
+      visible={visible}
+      onDismiss={onClose}
+      blurTarget={blurTarget}
+      contentStyle={sheetStyles.content}
+    >
+      <SheetHeader
+        title="Añadir texto"
+        subtitle="Una frase, un mensaje o lo que queráis votar."
+      />
+      <View style={[sheetStyles.group, { backgroundColor: neutralFill }]}>
+        <RNTextInput
+          accessibilityLabel="Texto"
+          placeholder="Escribe aquí…"
+          placeholderTextColor={theme.colors.onSurfaceVariant}
+          value={text}
+          onChangeText={setText}
+          multiline
+          autoFocus
+          maxLength={500}
+          selectionColor={theme.colors.primary}
+          style={[sheetStyles.textArea, { color: theme.colors.onSurface }]}
+        />
       </View>
-    </Portal>
+      <Text
+        style={[sheetStyles.counter, { color: theme.colors.onSurfaceVariant }]}
+      >
+        {text.length} de 500
+      </Text>
+      <View style={sheetStyles.actions}>
+        <CTAButton
+          title="Añadir texto"
+          loadingText="Añadiendo..."
+          iconName="add"
+          onPress={() => onConfirm(text)}
+          loading={actionLoading}
+          disabled={!canSubmit}
+          backgroundColor={
+            canSubmit ? theme.colors.primary : theme.colors.surfaceVariant
+          }
+          textColor={
+            canSubmit ? theme.colors.onPrimary : theme.colors.onSurfaceVariant
+          }
+        />
+      </View>
+    </BottomSheetModal>
   );
 }
 
-interface AudioTitleModalProps {
+interface AudioSheetProps {
   visible: boolean;
   onClose: () => void;
   onConfirm: (title: string) => void;
@@ -2253,366 +1621,138 @@ interface AudioTitleModalProps {
   blurTarget?: React.RefObject<any>;
 }
 
-function AudioTitleModal({
+// Hoja para poner título a un audio antes de subirlo
+function AudioTitleSheet({
   visible,
   onClose,
   onConfirm,
   audioFileName,
   actionLoading,
   blurTarget,
-}: AudioTitleModalProps) {
+}: AudioSheetProps) {
   const theme = useTheme();
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.85)).current;
-  const translateYAnim = useRef(new Animated.Value(40)).current;
-  const [shouldRender, setShouldRender] = useState(visible);
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
+  const [title, setTitle] = useState("");
 
-  const titleRef = useRef("");
-  const [hasText, setHasText] = useState(false);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setTitle("");
+  }
 
-  useEffect(() => {
-    if (visible) {
-      titleRef.current = "";
-      setHasText(false);
-    }
-  }, [visible]);
-
-  useEffect(() => {
-    if (visible) {
-      setShouldRender(true);
-      opacityAnim.setValue(0);
-      scaleAnim.setValue(0.85);
-      translateYAnim.setValue(40);
-
-      Animated.parallel([
-        Animated.timing(opacityAnim, {
-          toValue: 1,
-          duration: 250,
-          useNativeDriver: true,
-        }),
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }),
-        Animated.spring(translateYAnim, {
-          toValue: 0,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }),
-      ]).start();
-    } else {
-      Animated.parallel([
-        Animated.timing(opacityAnim, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scaleAnim, {
-          toValue: 0.85,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateYAnim, {
-          toValue: 40,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setShouldRender(false);
-      });
-    }
-  }, [visible, opacityAnim, scaleAnim, translateYAnim]);
-
-  if (!shouldRender) return null;
-
-  const canSubmit = hasText;
+  const canSubmit = title.trim().length > 0;
 
   return (
-    <Portal>
-      <View style={modalStyles.container}>
-        <Pressable style={modalStyles.backdrop} onPress={onClose}>
-          <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity: opacityAnim }]}
-          >
-            <BlurView
-              intensity={25}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-              blurMethod={blurTarget ? "dimezisBlurView" : undefined}
-              blurTarget={blurTarget}
-            />
-          </Animated.View>
-        </Pressable>
-
-        <Animated.View
-          style={[
-            modalStyles.dialogContainer,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.surfaceVariant,
-              transform: [{ scale: scaleAnim }, { translateY: translateYAnim }],
-              opacity: opacityAnim,
-            },
-          ]}
-        >
-          <View
-            style={[
-              modalStyles.iconContainer,
-              {
-                backgroundColor: `${theme.colors.primary}20`,
-                borderColor: theme.colors.primary,
-              },
-            ]}
-          >
-            <Ionicons
-              name="musical-notes"
-              size={40}
-              color={theme.colors.primary}
-            />
-          </View>
-
-          <Text
-            variant="titleLarge"
-            style={[modalStyles.title, { color: theme.colors.onSurface }]}
-          >
-            Título del Audio
-          </Text>
-
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: theme.colors.surfaceVariant,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              borderRadius: 10,
-              marginBottom: 16,
-            }}
-          >
-            <Ionicons
-              name="document-outline"
-              size={16}
-              color={theme.colors.onSurfaceVariant}
-            />
-            <Text
-              variant="labelMedium"
-              style={{ color: theme.colors.onSurfaceVariant, marginLeft: 8 }}
-              numberOfLines={1}
-            >
-              {audioFileName}
-            </Text>
-          </View>
-
-          <View style={{ width: "100%", marginBottom: 20 }}>
-            <View
-              style={{
-                borderWidth: 1,
-                borderColor: theme.colors.outline,
-                borderRadius: 14,
-                backgroundColor: theme.colors.surface,
-                paddingHorizontal: 12,
-                height: 56,
-                flexDirection: "row",
-                alignItems: "center",
-              }}
-            >
-              <Ionicons
-                name="pencil"
-                size={18}
-                color={theme.colors.primary}
-                style={{ marginRight: 8 }}
-              />
-              <RNTextInput
-                placeholder="Dale un nombre a tu audio..."
-                placeholderTextColor={theme.colors.onSurfaceVariant}
-                defaultValue=""
-                onChangeText={(text) => {
-                  titleRef.current = text;
-                  setHasText(text.trim().length > 0);
-                }}
-                style={{
-                  color: theme.colors.onSurface,
-                  fontSize: 16,
-                  flex: 1,
-                }}
-              />
-            </View>
-          </View>
-
-          <View style={modalStyles.actions}>
-            <TouchableOpacity
-              style={[
-                modalStyles.cancelButton,
-                { borderColor: theme.colors.surfaceVariant },
-              ]}
-              onPress={onClose}
-              activeOpacity={0.7}
-            >
-              <Text
-                variant="labelLarge"
-                style={{
-                  color: theme.colors.onSurfaceVariant,
-                  fontWeight: "600",
-                }}
-              >
-                Cancelar
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                modalStyles.confirmButton,
-                {
-                  backgroundColor: canSubmit
-                    ? theme.colors.primaryContainer
-                    : theme.colors.surfaceVariant,
-                  borderColor: canSubmit
-                    ? theme.colors.primary
-                    : theme.colors.outline,
-                  opacity: canSubmit ? 1 : 0.6,
-                },
-              ]}
-              onPress={() => onConfirm(titleRef.current)}
-              disabled={!canSubmit || actionLoading}
-              activeOpacity={0.7}
-            >
-              {actionLoading ? (
-                <ActivityIndicator
-                  size="small"
-                  color={theme.colors.onSurface}
-                />
-              ) : (
-                <>
-                  <Ionicons
-                    name="cloud-upload"
-                    size={16}
-                    color={
-                      canSubmit
-                        ? theme.colors.onSurface
-                        : theme.colors.onSurfaceVariant
-                    }
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text
-                    variant="labelLarge"
-                    style={{
-                      color: canSubmit
-                        ? theme.colors.onSurface
-                        : theme.colors.onSurfaceVariant,
-                      fontWeight: "700",
-                    }}
-                  >
-                    Subir
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
+    <BottomSheetModal
+      visible={visible}
+      onDismiss={onClose}
+      blurTarget={blurTarget}
+      contentStyle={sheetStyles.content}
+    >
+      <SheetHeader title="Título del audio" subtitle={audioFileName} />
+      <View style={[sheetStyles.group, { backgroundColor: neutralFill }]}>
+        <RNTextInput
+          accessibilityLabel="Título del audio"
+          placeholder="Ponle un nombre"
+          placeholderTextColor={theme.colors.onSurfaceVariant}
+          value={title}
+          onChangeText={setTitle}
+          autoFocus
+          maxLength={60}
+          returnKeyType="done"
+          onSubmitEditing={() => canSubmit && onConfirm(title)}
+          selectionColor={theme.colors.primary}
+          style={[sheetStyles.input, { color: theme.colors.onSurface }]}
+        />
       </View>
-    </Portal>
+      <View style={sheetStyles.actions}>
+        <CTAButton
+          title="Subir audio"
+          loadingText="Subiendo..."
+          iconName="arrow-up"
+          onPress={() => onConfirm(title)}
+          loading={actionLoading}
+          disabled={!canSubmit}
+          backgroundColor={
+            canSubmit ? theme.colors.primary : theme.colors.surfaceVariant
+          }
+          textColor={
+            canSubmit ? theme.colors.onPrimary : theme.colors.onSurfaceVariant
+          }
+        />
+      </View>
+    </BottomSheetModal>
   );
 }
 
-const modalStyles = StyleSheet.create({
-  container: {
-    ...StyleSheet.absoluteFill,
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 1000,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  dialogContainer: {
-    width: "88%",
-    maxWidth: 360,
-    borderRadius: 24,
-    padding: 28,
-    paddingTop: 32,
-    alignItems: "center",
-    borderWidth: 1,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    elevation: 24,
-  },
-  iconContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-    borderWidth: 2,
+const sheetStyles = StyleSheet.create({
+  content: {
+    paddingHorizontal: 16,
+    paddingBottom: 34,
   },
   title: {
-    fontWeight: "700",
-    textAlign: "center",
-    marginBottom: 10,
-    letterSpacing: -0.3,
+    fontFamily: "Archivo-Bold",
+    fontSize: 20,
+    lineHeight: 25,
+    paddingHorizontal: 6,
+    paddingTop: 4,
   },
-  message: {
-    textAlign: "center",
-    marginBottom: 20,
-    lineHeight: 22,
-    paddingHorizontal: 8,
+  subtitle: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 14,
+    lineHeight: 19,
+    paddingHorizontal: 6,
+    marginTop: 4,
   },
-  warningBox: {
+  group: {
+    borderRadius: 22,
+    overflow: "hidden",
+    marginTop: 14,
+  },
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 16,
-    width: "100%",
+    minHeight: 52,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
-  durationGrid: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 16,
-    width: "100%",
-  },
-  durationOption: {
+  rowTitle: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 16,
   },
-  customDateRow: {
-    flexDirection: "row",
-    width: "100%",
-    marginBottom: 16,
+  input: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+  },
+  textArea: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 16,
+    lineHeight: 22,
+    minHeight: 120,
+    maxHeight: 220,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
+    textAlignVertical: "top",
+  },
+  counter: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 13,
+    textAlign: "right",
+    marginTop: 6,
+    marginHorizontal: 6,
   },
   actions: {
-    flexDirection: "row",
-    gap: 12,
-    width: "100%",
-  },
-  cancelButton: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  confirmButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1.5,
+    marginTop: 20,
   },
 });
 
+// Vídeo en miniatura dentro de la fila del nominado, sin sonido
 function NomineeVideoThumbnail({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (player) => {
     player.muted = true;
@@ -2620,23 +1760,15 @@ function NomineeVideoThumbnail({ uri }: { uri: string }) {
   });
 
   return (
-    <View style={{ width: "100%", height: 200, backgroundColor: "#000" }}>
+    <View style={contentStyles.video}>
       <VideoView
         player={player}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
         nativeControls={false}
       />
-      <View
-        style={{
-          ...StyleSheet.absoluteFill,
-          backgroundColor: "rgba(0,0,0,0.3)",
-          justifyContent: "center",
-          alignItems: "center",
-          pointerEvents: "none",
-        }}
-      >
-        <Ionicons name="play-circle" size={40} color="white" />
+      <View style={contentStyles.videoOverlay} pointerEvents="none">
+        <Ionicons name="play-circle" size={44} color="#fff" />
       </View>
     </View>
   );
@@ -2651,7 +1783,7 @@ function FullScreenVideoPlayer({ uri }: { uri: string }) {
   return (
     <VideoView
       player={player}
-      style={{ width: "100%", height: "100%" }}
+      style={contentStyles.fullScreen}
       contentFit="contain"
       allowsPictureInPicture
       fullscreenOptions={{ enable: true }}
@@ -2659,104 +1791,55 @@ function FullScreenVideoPlayer({ uri }: { uri: string }) {
   );
 }
 
-function NomineeAudioPlayer({ uri, title }: { uri: string; title?: string }) {
+// Audio del nominado: ficha con el botón de reproducir y una onda decorativa
+function NomineeAudioPlayer({ title }: { title?: string }) {
   const theme = useTheme();
+  const amber = useWidgetTone("amber");
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
+
   return (
-    <Surface
-      style={{
-        width: "100%",
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: theme.colors.secondaryContainer,
-        backgroundColor: theme.colors.surfaceVariant,
-        overflow: "hidden",
-      }}
-      elevation={0}
-    >
+    <View style={[contentStyles.audio, { backgroundColor: neutralFill }]}>
       <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          padding: 16,
-        }}
+        style={[
+          contentStyles.audioPlay,
+          { backgroundColor: `${amber.accent}1F` },
+        ]}
       >
-        <View
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 16,
-            backgroundColor: theme.colors.primaryContainer,
-            borderWidth: 1.5,
-            borderColor: theme.colors.primary,
-            justifyContent: "center",
-            alignItems: "center",
-          }}
+        <Ionicons
+          name="play"
+          size={20}
+          color={amber.text}
+          style={contentStyles.playIcon}
+        />
+      </View>
+      <View style={contentStyles.audioText}>
+        <Text
+          style={[contentStyles.audioTitle, { color: theme.colors.onSurface }]}
+          numberOfLines={1}
         >
-          <Ionicons
-            name="play"
-            size={24}
-            color={theme.colors.onSurface}
-            style={{ marginLeft: 2 }}
-          />
-        </View>
-
-        <View style={{ flex: 1, marginLeft: 14 }}>
-          <Text
-            style={{
-              color: theme.colors.onSurface,
-              fontWeight: "700",
-              fontSize: 15,
-              marginBottom: 8,
-              letterSpacing: -0.3,
-            }}
-            numberOfLines={1}
-          >
-            {title || "Audio"}
-          </Text>
-
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-end",
-              gap: 3,
-              height: 24,
-            }}
-          >
-            {[14, 20, 10, 24, 16, 12, 18, 14, 22, 10, 18, 14, 20, 12].map(
-              (h, i) => (
-                <View
-                  key={i}
-                  style={{
-                    width: 3,
-                    height: h,
-                    backgroundColor: theme.colors.primary,
-                    opacity: 0.6,
-                    borderRadius: 2,
-                  }}
-                />
-              ),
-            )}
-          </View>
-        </View>
-
+          {title || "Audio"}
+        </Text>
         <View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 10,
-            backgroundColor: theme.colors.secondaryContainer,
-            justifyContent: "center",
-            alignItems: "center",
-          }}
+          style={contentStyles.wave}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <Ionicons
-            name="musical-notes"
-            size={18}
-            color={theme.colors.onSurfaceVariant}
-          />
+          {[8, 14, 6, 16, 10, 7, 12, 9, 15, 6, 12, 9, 14, 8, 11, 6].map(
+            (height, index) => (
+              <View
+                key={index}
+                style={[
+                  contentStyles.waveBar,
+                  { height, backgroundColor: theme.colors.onSurfaceVariant },
+                ]}
+              />
+            ),
+          )}
         </View>
       </View>
-    </Surface>
+    </View>
   );
 }
 
@@ -2769,320 +1852,253 @@ function FullScreenAudioPlayer({ uri }: { uri: string }) {
     else player.play();
   };
 
+  const seconds = (value?: number) => {
+    const total = Math.floor(value ?? 0);
+    return `${Math.floor(total / 60)}:${pad(total % 60)}`;
+  };
+
   return (
-    <View
-      style={[
-        styles.fullScreenImage,
-        {
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: "#1a1a2e",
-        },
-      ]}
-    >
+    <View style={contentStyles.audioFull}>
       <Ionicons
         name="musical-notes"
-        size={100}
-        color="#fff"
-        style={{ marginBottom: 40, opacity: 0.5 }}
+        size={96}
+        color="rgba(255,255,255,0.4)"
+        style={contentStyles.audioFullIcon}
       />
-
-      <TouchableOpacity
+      <Pressable
         onPress={togglePlay}
-        style={{
-          width: 100,
-          height: 100,
-          borderRadius: 50,
-          backgroundColor: "rgba(255,255,255,0.15)",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
+        accessibilityRole="button"
+        accessibilityLabel={status.playing ? "Pausar" : "Reproducir"}
+        style={({ pressed }) => [
+          contentStyles.audioFullButton,
+          { opacity: pressed ? 0.7 : 1 },
+        ]}
       >
         <Ionicons
           name={status.playing ? "pause" : "play"}
-          size={44}
+          size={40}
           color="#fff"
-          style={{ marginLeft: status.playing ? 0 : 4 }}
+          style={!status.playing && contentStyles.playIcon}
         />
-      </TouchableOpacity>
-
-      <Text
-        style={{
-          color: "rgba(255,255,255,0.7)",
-          marginTop: 24,
-          fontSize: 16,
-          fontWeight: "500",
-        }}
-      >
-        {status.currentTime ? Math.floor(status.currentTime / 1000) : 0}s /{" "}
-        {status.duration ? Math.floor(status.duration / 1000) : 0}s
+      </Pressable>
+      <Text style={contentStyles.audioFullTime}>
+        {seconds(status.currentTime)} / {seconds(status.duration)}
       </Text>
     </View>
   );
 }
 
+// Texto nominado: entre comillas, en la cursiva de acento de la app
 function NomineeTextCard({ text }: { text: string }) {
   const theme = useTheme();
-  return (
-    <Surface
-      style={{
-        width: "100%",
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: theme.colors.secondaryContainer,
-        backgroundColor: theme.colors.surfaceVariant,
-        overflow: "hidden",
-      }}
-      elevation={0}
-    >
-      <View
-        style={{
-          position: "absolute",
-          top: 12,
-          left: 12,
-          width: 32,
-          height: 32,
-          borderRadius: 8,
-          backgroundColor: theme.colors.primaryContainer,
-          borderWidth: 1,
-          borderColor: theme.colors.primary,
-          justifyContent: "center",
-          alignItems: "center",
-          zIndex: 1,
-        }}
-      >
-        <Ionicons
-          name="chatbubble-ellipses"
-          size={16}
-          color={theme.colors.onSurface}
-        />
-      </View>
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
 
-      <View
-        style={{ paddingTop: 56, paddingHorizontal: 16, paddingBottom: 16 }}
+  return (
+    <View style={[contentStyles.textCard, { backgroundColor: neutralFill }]}>
+      <ScrollView
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={false}
+        style={contentStyles.textScroll}
       >
-        <ScrollView
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-          style={{ maxHeight: 100 }}
-        >
-          <Text
-            style={{
-              fontSize: 15,
-              lineHeight: 24,
-              color: theme.colors.onSurface,
-              fontStyle: "italic",
-              fontWeight: "500",
-            }}
-          >
-            &quot;{text}&quot;
-          </Text>
-        </ScrollView>
-      </View>
-    </Surface>
+        <Text style={[contentStyles.quote, { color: theme.colors.onSurface }]}>
+          «{text}»
+        </Text>
+      </ScrollView>
+    </View>
   );
 }
+
+const contentStyles = StyleSheet.create({
+  video: {
+    width: "100%",
+    height: 200,
+    backgroundColor: "#000",
+  },
+  videoOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.25)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  fullScreen: {
+    width: "100%",
+    height: "100%",
+  },
+
+  audio: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 18,
+    padding: 12,
+  },
+  audioPlay: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  // El triángulo de reproducir parece descentrado si no se empuja un poco
+  playIcon: {
+    marginLeft: 3,
+  },
+  audioText: {
+    flex: 1,
+    gap: 6,
+  },
+  audioTitle: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 15,
+  },
+  wave: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    height: 16,
+    opacity: 0.5,
+  },
+  waveBar: {
+    width: 3,
+    borderRadius: 2,
+  },
+
+  audioFull: {
+    width: "100%",
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  audioFullIcon: {
+    marginBottom: 40,
+  },
+  audioFullButton: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  audioFullTime: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 16,
+    color: "rgba(255,255,255,0.7)",
+    marginTop: 24,
+    fontVariant: ["tabular-nums"],
+  },
+
+  textCard: {
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  textScroll: {
+    maxHeight: 120,
+  },
+  quote: {
+    fontFamily: "InstrumentSerif-Italic",
+    fontSize: 22,
+    lineHeight: 28,
+  },
+
+  viewerClose: {
+    position: "absolute",
+    left: 16,
+    zIndex: 1,
+  },
+});
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  notFoundContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    gap: 12,
-  },
-  notFoundIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-  notFoundTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 18,
-    textAlign: "center",
-  },
-  notFoundSubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    letterSpacing: 0.1,
-  },
-  scrollContent: {
+  content: {
     paddingHorizontal: 24,
-    paddingTop: 0,
   },
-
-  titleBlock: { marginTop: 4, marginBottom: 4 },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
-  },
-  screenSubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    letterSpacing: 0.3,
-    marginTop: 2,
-    lineHeight: 20,
-  },
-  divider: { height: 1, marginTop: 16, marginBottom: 20 },
-
-  section: { marginBottom: 24 },
-  sectionTitleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-    gap: 10,
-  },
-  sectionTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 17,
-    letterSpacing: 0.2,
-  },
-  sectionCountBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 10,
-    minWidth: 28,
-    alignItems: "center",
-  },
-  sectionCountText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 12,
-    letterSpacing: 0.3,
-  },
-
-  statusCard: {
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  statusCardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  statusCardIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  statusCardTextBlock: {
-    flex: 1,
-    gap: 6,
-  },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-    alignSelf: "flex-start",
-  },
-  statusBadgeText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 11.5,
-    letterSpacing: 0.3,
-  },
-  statRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  statRowText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-    letterSpacing: 0.2,
-  },
-  completedBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 14,
-    marginTop: 14,
-  },
-  completedBannerText: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.2,
-    flex: 1,
-  },
-
-  manageButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 16,
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
     marginBottom: 12,
   },
-  manageButtonText: {
-    flex: 1,
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 14,
-    letterSpacing: 0.2,
-  },
 
-  nomineesList: { gap: 10 },
-  nomineeCard: {
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
+  summary: {
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
-  },
-  emptyNominees: {
-    borderRadius: 20,
-    paddingVertical: 28,
     paddingHorizontal: 20,
-    alignItems: "center",
-    gap: 10,
+    paddingVertical: 18,
   },
-  emptyNomineesText: {
-    fontFamily: "Archivo-Medium",
+  summaryLabel: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 14,
+  },
+  summaryValue: {
+    fontFamily: "Archivo-Bold",
+    fontSize: 30,
+    lineHeight: 38,
+    marginTop: 2,
+    marginRight: 90,
+  },
+  summaryDetail: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 14,
+    lineHeight: 19,
+    marginTop: 2,
+    marginRight: 40,
+  },
+
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 64,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  // Hueco del tamaño de un avatar para que los textos queden alineados
+  rowIconSlot: {
+    width: 36,
+    alignItems: "center",
+  },
+  rowText: {
+    flex: 1,
+  },
+  rowTitle: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 16,
+  },
+  rowSubtitle: {
+    fontFamily: "Archivo-Regular",
     fontSize: 13,
-    textAlign: "center",
-    letterSpacing: 0.1,
+    lineHeight: 17,
+    marginTop: 2,
   },
-  winnerBanner: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderBottomLeftRadius: 12,
-    borderTopRightRadius: 20,
-  },
-  nomineeUserRow: {
-    flexDirection: "row",
-    alignItems: "center",
+  rowValue: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 14,
+    fontVariant: ["tabular-nums"],
   },
   voteButton: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 4,
+    height: 34,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 17,
   },
-  nomineeContentWrapper: {
-    marginTop: 12,
+  voteText: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 14,
+  },
+
+  // El contenido de cada nominado va bajo su fila, alineado con el texto
+  nomineeContent: {
+    paddingLeft: 16 + 36 + 12,
+    paddingRight: 16,
+    paddingBottom: 14,
   },
   mediaContainer: {
     borderRadius: 14,
@@ -3092,45 +2108,28 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 200,
     borderRadius: 14,
-    backgroundColor: "#f0f0f0",
   },
 
-  adminCard: {
-    borderRadius: 20,
-    overflow: "hidden",
+  skeletonTitle: {
+    width: "70%",
+    height: 36,
+    borderRadius: 10,
+    marginBottom: 10,
   },
-  adminButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+  skeletonTitleShort: {
+    width: "45%",
+    marginBottom: 24,
   },
-  adminButtonIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
+  skeletonCard: {
+    height: 116,
+    borderRadius: 24,
   },
-  adminButtonText: {
-    flex: 1,
-    gap: 2,
+  skeletonGroup: {
+    height: 200,
+    borderRadius: 22,
+    marginTop: 24,
   },
-  adminButtonTitle: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 14.5,
-    letterSpacing: 0.1,
-  },
-  adminButtonSubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-    letterSpacing: 0.1,
-  },
-  adminDivider: {
-    height: 1,
-    marginLeft: 68,
-  },
+
   fullScreenImageContainer: {
     flex: 1,
     backgroundColor: "black",
@@ -3140,11 +2139,5 @@ const styles = StyleSheet.create({
   fullScreenImage: {
     width: "100%",
     height: "100%",
-  },
-  closeButton: {
-    position: "absolute",
-    top: 50,
-    right: 20,
-    zIndex: 1,
   },
 });
