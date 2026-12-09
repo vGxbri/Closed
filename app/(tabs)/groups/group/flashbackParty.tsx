@@ -1,385 +1,634 @@
 /**
- * Revelación de Flashback
- * Muestra en carrusel las fotos capturadas durante un Flashback activo.
+ * Flashback revelado
+ * Resumen de la fiesta y sus fotos en cuadrícula, como el archivo del grupo, con el mismo visor:
+ * la foto crece desde su miniatura, se cierra arrastrando y vuelve a su hueco.
+ * Desde el menú se cambia de flashback, se crea otro o se elimina.
  */
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router/react-navigation";
+import { BlurTargetView } from "expo-blur";
+import { File, Paths } from "expo-file-system";
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Stack,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Dimensions,
   FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
-import SquircleView from "react-native-fast-squircle";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Text, useTheme } from "react-native-paper";
 import Animated, {
   FadeIn,
   FadeInDown,
-  FadeInUp,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import RNShare from "react-native-share";
 
+import { CreatePartySheet } from "@/components/flashback/CreatePartySheet";
+import {
+  FlashbackEmpty,
+  FlashbackPartyRow,
+  FlashbackRowSeparator,
+  FlashbackSummary,
+  formatPartyDate,
+  plural,
+} from "@/components/flashback/FlashbackRows";
 import { BottomSheetModal } from "@/components/ui/BottomSheetModal";
+import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { CustomHeader } from "@/components/ui/CustomHeader";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
+import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
-import { flashbackService } from "@/services/flashback.service";
+import { StepTitle } from "@/components/ui/StepTitle";
+import {
+  VIEWER_BUTTON_SIZE,
+  ViewerButton,
+  ViewerGlass,
+} from "@/components/ui/ViewerGlass";
+import { ZoomableImage } from "@/components/ui/ZoomableImage";
+import { ZoomFrame } from "@/components/ui/ZoomFrame";
+import { useAuth, useGroup } from "@/hooks";
+import {
+  flashbackService,
+  getFlashbackThumbUrl,
+} from "@/services/flashback.service";
 import {
   FlashbackPartyWithDetails,
   FlashbackPhotoWithUser,
 } from "@/types/database";
-import { CreatePartyModal } from "./flashback";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
-const GRID_GAP = 4;
-const COLS = 3;
-const PHOTO_SIZE = (SCREEN_WIDTH - 24 * 2 - GRID_GAP * (COLS - 1)) / COLS;
 
-const FlashbackPhotoViewer = React.memo<{
-  visible: boolean;
+// Cuadrícula como la del archivo: tres columnas cuadradas con una separación mínima
+const GRID_COLUMNS = 3;
+const GRID_GAP = 2;
+
+// Muelles de la transición, los mismos que el visor del archivo
+const ZOOM_SPRING = { duration: 420, dampingRatio: 0.86 };
+const BACK_SPRING = { duration: 350, dampingRatio: 0.9 };
+
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+// Proporción de cada foto, conocida al cargar su miniatura en la cuadrícula
+const knownAspects = new Map<string, number>();
+
+// Marco de la foto en el visor: ajustada a toda la pantalla
+const getViewerRect = (photo: FlashbackPhotoWithUser): Rect => {
+  const aspect = knownAspects.get(photo.id) ?? 3 / 4;
+  const width = Math.min(SCREEN_WIDTH, SCREEN_HEIGHT * aspect);
+  const height = width / aspect;
+  return {
+    x: (SCREEN_WIDTH - width) / 2,
+    y: (SCREEN_HEIGHT - height) / 2,
+    width,
+    height,
+  };
+};
+
+const authorOf = (photo: FlashbackPhotoWithUser) =>
+  photo.user?.display_name ?? "Anónimo";
+
+// Fotos sin miniatura (las anteriores a que se generaran): se pinta la foto entera
+const missingThumbs = new Set<string>();
+
+const gridSource = (photo: FlashbackPhotoWithUser) =>
+  missingThumbs.has(photo.id)
+    ? photo.photo_url
+    : getFlashbackThumbUrl(photo.photo_url);
+
+interface PhotoCellProps {
+  photo: FlashbackPhotoWithUser;
+  size: number;
+  /** Abierta en el visor: la foto "sale" de su hueco mientras se ve. */
+  isHidden: boolean;
+  onPress: (photo: FlashbackPhotoWithUser) => void;
+  registerCell: (id: string, node: View | null) => void;
+}
+
+const PhotoCell = React.memo<PhotoCellProps>(
+  ({ photo, size, isHidden, onPress, registerCell }) => {
+    const theme = useTheme();
+    const photoId = photo.id;
+    const [uri, setUri] = useState(() => gridSource(photo));
+
+    const setRef = useCallback(
+      (node: View | null) => registerCell(photoId, node),
+      [registerCell, photoId],
+    );
+
+    const handleLoad = useCallback(
+      (event: { source: { width: number; height: number } }) => {
+        const { width, height } = event.source;
+        if (width > 0 && height > 0) knownAspects.set(photoId, width / height);
+      },
+      [photoId],
+    );
+
+    // Sin miniatura en el almacenamiento: se queda con la foto entera
+    const handleError = useCallback(() => {
+      if (uri === photo.photo_url) return;
+      missingThumbs.add(photoId);
+      setUri(photo.photo_url);
+    }, [uri, photo.photo_url, photoId]);
+
+    return (
+      <Pressable
+        ref={setRef}
+        onPress={() => onPress(photo)}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={`Foto de ${authorOf(photo)}`}
+        style={({ pressed }) => [
+          {
+            width: size,
+            height: size,
+            backgroundColor: theme.dark
+              ? "rgba(255,255,255,0.08)"
+              : "rgba(0,0,0,0.05)",
+          },
+          pressed && styles.cellPressed,
+          isHidden && styles.cellHidden,
+        ]}
+      >
+        <Image
+          source={{ uri }}
+          onLoad={handleLoad}
+          onError={handleError}
+          recyclingKey={photo.id}
+          cachePolicy="memory-disk"
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={150}
+        />
+      </Pressable>
+    );
+  },
+);
+
+PhotoCell.displayName = "PhotoCell";
+
+interface ViewerPageProps {
+  photo: FlashbackPhotoWithUser;
+  onToggleUI: () => void;
+  onLoad: (photoId: string) => void;
+  onZoomChange: (zoomed: boolean) => void;
+}
+
+// Página del visor: la miniatura, ya en memoria por la cuadrícula, se ve al instante
+// mientras llega la foto entera. Se acerca pellizcando o con doble toque
+const ViewerPage = React.memo<ViewerPageProps>(
+  ({ photo, onToggleUI, onLoad, onZoomChange }) => {
+    const fit = getViewerRect(photo);
+    return (
+      <ZoomableImage
+        width={SCREEN_WIDTH}
+        height={SCREEN_HEIGHT}
+        contentWidth={fit.width}
+        contentHeight={fit.height}
+        onZoomChange={onZoomChange}
+        onTap={onToggleUI}
+        accessibilityLabel={`Foto de ${authorOf(photo)}`}
+      >
+        <Image
+          source={{ uri: photo.photo_url }}
+          placeholder={{ uri: gridSource(photo) }}
+          placeholderContentFit="contain"
+          recyclingKey={photo.id}
+          cachePolicy="memory-disk"
+          onLoad={() => onLoad(photo.id)}
+          style={styles.viewerImage}
+          contentFit="contain"
+        />
+      </ZoomableImage>
+    );
+  },
+);
+
+ViewerPage.displayName = "ViewerPage";
+
+interface ViewerProps {
   photos: FlashbackPhotoWithUser[];
   initialIndex: number;
+  /** Celda desde la que se abre, para crecer desde ella; null si no se pudo medir. */
+  originRect: Rect | null;
+  /** Dónde está ahora la celda de una foto, para volver a ella al cerrar. */
+  getCellRect: (id: string) => Promise<Rect | null>;
+  /** La foto que se está viendo: su celda se oculta mientras tanto. */
+  onCurrentChange: (id: string) => void;
   onClose: () => void;
-}>(({ visible, photos, initialIndex, onClose }) => {
-  const insets = useSafeAreaInsets();
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [showUI, setShowUI] = useState(true);
-  const [isClosing, setIsClosing] = useState(false);
-  const flatListRef = useRef<FlatList>(null);
+  onShare: (photo: FlashbackPhotoWithUser) => void;
+}
 
+type ViewerPhase = "opening" | "open" | "closing";
+
+// Visor como el del archivo: la foto crece desde su miniatura, se pasa de una a otra
+// deslizando, se cierra arrastrando y vuelve a su hueco de la cuadrícula.
+// La imagen que viaja entre la celda y el visor está siempre montada con la foto actual,
+// así que al cerrar ya está pintada y no parpadea. Se monta al abrir el visor.
+function FlashbackPhotoViewer({
+  photos,
+  initialIndex,
+  originRect,
+  getCellRect,
+  onCurrentChange,
+  onClose,
+  onShare,
+}: ViewerProps) {
+  const insets = useSafeAreaInsets();
+  const [startRect] = useState(() => {
+    const photo = photos[initialIndex];
+    return originRect && photo
+      ? { from: originRect, to: getViewerRect(photo) }
+      : null;
+  });
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const [showUI, setShowUI] = useState(true);
+  const [isDragging, setIsDragging] = useState(false);
+  // Con la foto acercada, deslizar mueve la foto: ni cambia de foto ni cierra
+  const [zoomed, setZoomed] = useState(false);
+  // opening: la miniatura crece desde su celda; open: el carrusel; closing: vuelve a su celda
+  const [phase, setPhase] = useState<ViewerPhase>(
+    startRect ? "opening" : "open",
+  );
+  // El carrusel se monta al terminar de crecer la miniatura: montarlo a la vez que empieza
+  // la animación le roba los primeros fotogramas y se nota un tirón al abrir
+  const [listMounted, setListMounted] = useState(!startRect);
+
+  // El carrusel se enseña cuando la miniatura ha llegado y la foto de su página está pintada
+  const openDoneRef = useRef(!startRect);
+  const pageLoadedRef = useRef(false);
+  const revealedRef = useRef(!startRect);
+
+  // Arrastre para cerrar
+  const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
   const scale = useSharedValue(1);
-  const backgroundOpacity = useSharedValue(1);
+  // Fondo negro: aparece con la foto y se aclara al arrastrarla
+  const backdrop = useSharedValue(0);
+  // Contenido de las barras: se desvanece por dentro del cristal
+  const ui = useSharedValue(0);
+  // Carrusel e imagen viajera: nunca se ven a la vez
+  const listOpacity = useSharedValue(startRect ? 0 : 1);
+  const zoomOpacity = useSharedValue(startRect ? 1 : 0);
+  // Marco de la imagen viajera; mientras el visor está abierto, el de la foto actual
+  const initialRect = startRect?.from ?? getViewerRect(photos[initialIndex]);
+  const zoomX = useSharedValue(initialRect.x);
+  const zoomY = useSharedValue(initialRect.y);
+  const zoomW = useSharedValue(initialRect.width);
+  const zoomH = useSharedValue(initialRect.height);
+
+  // Como en Fotos, las barras se van al arrastrar y durante las transiciones
+  const chromeVisible = showUI && phase === "open" && !isDragging;
+
+  const reveal = useCallback(() => {
+    if (revealedRef.current || !openDoneRef.current || !pageLoadedRef.current)
+      return;
+    revealedRef.current = true;
+    listOpacity.set(1);
+    // Un par de fotogramas después, para que la página ya esté en pantalla
+    zoomOpacity.set(withDelay(48, withTiming(0, { duration: 0 })));
+    setPhase("open");
+  }, [listOpacity, zoomOpacity]);
+
+  const finishOpen = useCallback(() => {
+    openDoneRef.current = true;
+    setListMounted(true);
+    reveal();
+    // Si la foto tarda, se enseña el carrusel igualmente con su miniatura
+    setTimeout(() => {
+      pageLoadedRef.current = true;
+      reveal();
+    }, 350);
+  }, [reveal]);
+
+  const handlePageLoad = useCallback(
+    (photoId: string) => {
+      if (photoId !== photos[initialIndex]?.id) return;
+      pageLoadedRef.current = true;
+      reveal();
+    },
+    [photos, initialIndex, reveal],
+  );
+
+  const toggleUI = useCallback(() => setShowUI((prev) => !prev), []);
+
+  // Antes de pintar: la miniatura empieza a crecer en el mismo fotograma en que se abre
+  useLayoutEffect(() => {
+    if (!startRect) {
+      backdrop.set(withTiming(1, { duration: 200 }));
+      return;
+    }
+    const { to } = startRect;
+    backdrop.set(withTiming(1, { duration: 250 }));
+    zoomX.set(withSpring(to.x, ZOOM_SPRING));
+    zoomY.set(withSpring(to.y, ZOOM_SPRING));
+    zoomW.set(withSpring(to.width, ZOOM_SPRING));
+    zoomH.set(
+      withSpring(to.height, ZOOM_SPRING, (finished) => {
+        if (finished) runOnJS(finishOpen)();
+      }),
+    );
+  }, [startRect, backdrop, zoomX, zoomY, zoomW, zoomH, finishOpen]);
 
   useEffect(() => {
-    if (visible) {
-      setShowUI(true);
-      setIsClosing(false);
-      setCurrentIndex(initialIndex);
-      translateY.value = 0;
-      scale.value = 1;
-      backgroundOpacity.value = 1;
+    ui.set(withTiming(chromeVisible ? 1 : 0, { duration: 200 }));
+  }, [chromeVisible, ui]);
 
-      setTimeout(() => {
-        if (
-          flatListRef.current &&
-          initialIndex >= 0 &&
-          initialIndex < photos.length
-        ) {
-          flatListRef.current.scrollToIndex({
-            index: initialIndex,
-            animated: false,
-          });
-        }
-      }, 0);
+  // Vuelve a su celda desde donde esté ahora, también a medio arrastre
+  const beginClose = useCallback(async () => {
+    if (phase === "closing") return;
+
+    const photo = photos[currentIndex] ?? photos[0];
+    if (!photo) {
+      onClose();
+      return;
+    }
+
+    const base = getViewerRect(photo);
+    const s = scale.get();
+    const centerX = base.x + base.width / 2 + translateX.get();
+    const centerY = base.y + base.height / 2 + translateY.get();
+
+    // La imagen viajera ya muestra esta foto: se coloca donde está la página y se cambian
+    zoomX.set(centerX - (base.width * s) / 2);
+    zoomY.set(centerY - (base.height * s) / 2);
+    zoomW.set(base.width * s);
+    zoomH.set(base.height * s);
+    zoomOpacity.set(1);
+    listOpacity.set(0);
+    setPhase("closing");
+
+    const to = await getCellRect(photo.id);
+    backdrop.set(withTiming(0, { duration: 250 }));
+
+    if (to) {
+      zoomX.set(withSpring(to.x, ZOOM_SPRING));
+      zoomY.set(withSpring(to.y, ZOOM_SPRING));
+      zoomW.set(withSpring(to.width, ZOOM_SPRING));
+      zoomH.set(
+        withSpring(to.height, ZOOM_SPRING, (finished) => {
+          if (finished) runOnJS(onClose)();
+        }),
+      );
+    } else {
+      // Su celda no está a la vista: se aleja hacia abajo y se desvanece
+      zoomY.set(withTiming(zoomY.get() + 80, { duration: 220 }));
+      zoomOpacity.set(
+        withTiming(0, { duration: 220 }, (finished) => {
+          if (finished) runOnJS(onClose)();
+        }),
+      );
     }
   }, [
-    visible,
-    initialIndex,
-    photos.length,
-    translateY,
+    phase,
+    photos,
+    currentIndex,
+    onClose,
+    getCellRect,
     scale,
-    backgroundOpacity,
+    translateX,
+    translateY,
+    backdrop,
+    listOpacity,
+    zoomX,
+    zoomY,
+    zoomW,
+    zoomH,
+    zoomOpacity,
   ]);
 
-  const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
-    if (viewableItems.length > 0) {
-      setCurrentIndex(viewableItems[0].index);
-    }
-  }).current;
+  const handleScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    const photo = photos[index];
+    if (!photo || index === currentIndex) return;
+    setCurrentIndex(index);
+    onCurrentChange(photo.id);
+    // La imagen viajera pasa a la nueva foto, oculta, para tenerla lista al cerrar
+    const rect = getViewerRect(photo);
+    zoomX.set(rect.x);
+    zoomY.set(rect.y);
+    zoomW.set(rect.width);
+    zoomH.set(rect.height);
+  };
 
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
-
-  const handleClose = useCallback(() => {
-    setIsClosing(false);
-    onClose();
-  }, [onClose]);
-
+  // Como en Fotos: la foto sigue al dedo, encoge al bajar y el fondo se aclara
   const panGesture = Gesture.Pan()
-    .enabled(visible && !isClosing)
+    .enabled(phase === "open" && !zoomed)
+    .maxPointers(1)
     .activeOffsetY([-10, 10])
     .failOffsetX([-20, 20])
+    .onStart(() => {
+      runOnJS(setIsDragging)(true);
+    })
     .onUpdate((event) => {
-      translateY.value = event.translationY;
-      scale.value = Math.max(
-        0.8,
-        1 - Math.abs(event.translationY) / SCREEN_HEIGHT,
-      );
-      backgroundOpacity.value = Math.max(
-        0.2,
-        1 - Math.abs(event.translationY) / (SCREEN_HEIGHT / 2),
+      translateX.set(event.translationX);
+      translateY.set(event.translationY);
+      const down = Math.max(event.translationY, 0);
+      scale.set(Math.max(0.6, 1 - down / (SCREEN_HEIGHT * 1.2)));
+      backdrop.set(
+        Math.max(0, 1 - Math.abs(event.translationY) / (SCREEN_HEIGHT * 0.35)),
       );
     })
     .onEnd((event) => {
-      if (
-        Math.abs(event.translationY) > 120 ||
-        Math.abs(event.velocityY) > 800
-      ) {
-        runOnJS(setIsClosing)(true);
-        const destY = event.translationY + event.velocityY * 0.2;
-        translateY.value = withTiming(destY, { duration: 250 });
-        scale.value = withTiming(0.4, { duration: 250 });
-        backgroundOpacity.value = withTiming(
-          0,
-          { duration: 250 },
-          (finished) => {
-            if (finished) runOnJS(handleClose)();
-          },
-        );
+      if (event.translationY > 100 || event.velocityY > 800) {
+        runOnJS(beginClose)();
       } else {
-        translateY.value = withTiming(0, { duration: 250 });
-        scale.value = withTiming(1, { duration: 250 });
-        backgroundOpacity.value = withTiming(1, { duration: 250 });
+        translateX.set(withSpring(0, BACK_SPRING));
+        translateY.set(withSpring(0, BACK_SPRING));
+        scale.set(withSpring(1, BACK_SPRING));
+        backdrop.set(withTiming(1, { duration: 200 }));
+        runOnJS(setIsDragging)(false);
       }
     });
 
-  const animatedImageStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }, { scale: scale.value }],
-  }));
-
-  const animatedBackgroundStyle = useAnimatedStyle(() => ({
-    opacity: backgroundOpacity.value,
-  }));
-
-  const topUIStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(showUI ? 1 : 0, { duration: 200 }),
+  const listStyle = useAnimatedStyle(() => ({
+    opacity: listOpacity.get(),
     transform: [
-      { translateY: withTiming(showUI ? 0 : -20, { duration: 200 }) },
+      { translateX: translateX.get() },
+      { translateY: translateY.get() },
+      { scale: scale.get() },
     ],
   }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.get() }));
+  const fade = useAnimatedStyle(() => ({ opacity: ui.get() }));
 
-  const bottomUIStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(showUI ? 1 : 0, { duration: 200 }),
-    transform: [{ translateY: withTiming(showUI ? 0 : 20, { duration: 200 }) }],
-  }));
+  const renderPage = useCallback(
+    ({ item }: { item: FlashbackPhotoWithUser }) => (
+      <ViewerPage
+        photo={item}
+        onToggleUI={toggleUI}
+        onLoad={handlePageLoad}
+        onZoomChange={setZoomed}
+      />
+    ),
+    [toggleUI, handlePageLoad],
+  );
 
-  if (photos.length === 0) return null;
+  const photo = photos[currentIndex] ?? photos[0];
+  if (!photo) return null;
 
-  const currentPhoto = photos[currentIndex] || photos[0];
-  const toggleUI = () => setShowUI((prev) => !prev);
+  const author = authorOf(photo);
+  const base = getViewerRect(photo);
+  const date = new Date(photo.created_at);
+  const dateText = date.toLocaleDateString("es-ES", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const timeText = date.toLocaleTimeString("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   return (
-    <View
-      style={[
-        StyleSheet.absoluteFill,
-        { zIndex: visible ? 1000 : -1, elevation: visible ? 100 : 0 },
-      ]}
-      pointerEvents={visible ? "auto" : "none"}
-    >
-      {visible && (
-        <>
-          <Animated.View
-            style={[StyleSheet.absoluteFill, animatedBackgroundStyle]}
-          >
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: "rgba(0,0,0,0.95)" },
-              ]}
+    <View style={[StyleSheet.absoluteFill, styles.viewer]}>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, styles.viewerBackdrop, backdropStyle]}
+      />
+
+      {listMounted && (
+        <GestureDetector gesture={panGesture}>
+          <Animated.View style={[styles.viewerList, listStyle]}>
+            <FlatList
+              data={photos}
+              horizontal
+              pagingEnabled
+              scrollEnabled={phase === "open" && !zoomed}
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item) => item.id}
+              onMomentumScrollEnd={handleScrollEnd}
+              getItemLayout={(_, index) => ({
+                length: SCREEN_WIDTH,
+                offset: SCREEN_WIDTH * index,
+                index,
+              })}
+              initialScrollIndex={initialIndex}
+              // Solo la foto actual y sus vecinas
+              initialNumToRender={1}
+              maxToRenderPerBatch={2}
+              windowSize={3}
+              renderItem={renderPage}
             />
           </Animated.View>
-
-          <Animated.View
-            style={[
-              { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
-              animatedBackgroundStyle,
-              topUIStyle,
-            ]}
-            pointerEvents={showUI ? "box-none" : "none"}
-          >
-            <Animated.View
-              entering={FadeInUp.duration(400)}
-              style={[
-                viewerStyles.topBar,
-                { paddingTop: Math.max(insets.top, 20) + 8 },
-              ]}
-            >
-              <TouchableOpacity
-                onPress={handleClose}
-                style={viewerStyles.closeBtn}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              >
-                <Ionicons name="close" size={26} color="#FFFFFF" />
-              </TouchableOpacity>
-
-              <View style={viewerStyles.topInfo}>
-                {currentPhoto.user && (
-                  <Text style={viewerStyles.author}>
-                    {currentPhoto.user.display_name}
-                  </Text>
-                )}
-                <Text style={viewerStyles.date}>
-                  {new Date(currentPhoto.created_at).toLocaleDateString(
-                    "es-ES",
-                    {
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    },
-                  )}
-                </Text>
-              </View>
-            </Animated.View>
-          </Animated.View>
-
-          <GestureDetector gesture={panGesture}>
-            <Animated.View style={[{ flex: 1 }, animatedImageStyle]}>
-              <FlatList
-                ref={flatListRef}
-                data={photos}
-                horizontal
-                pagingEnabled
-                showsHorizontalScrollIndicator={false}
-                keyExtractor={(item) => item.id}
-                onViewableItemsChanged={onViewableItemsChanged}
-                viewabilityConfig={viewabilityConfig}
-                getItemLayout={(_, index) => ({
-                  length: SCREEN_WIDTH,
-                  offset: SCREEN_WIDTH * index,
-                  index,
-                })}
-                initialScrollIndex={
-                  initialIndex >= 0 && initialIndex < photos.length
-                    ? initialIndex
-                    : 0
-                }
-                renderItem={({ item }) => (
-                  <View style={viewerStyles.itemContainer}>
-                    <Pressable
-                      style={viewerStyles.imagePressable}
-                      onPress={toggleUI}
-                    >
-                      <Image
-                        source={{ uri: item.photo_url }}
-                        style={viewerStyles.image}
-                        contentFit="contain"
-                      />
-                    </Pressable>
-                  </View>
-                )}
-              />
-            </Animated.View>
-          </GestureDetector>
-
-          <Animated.View
-            style={[
-              {
-                position: "absolute",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 10,
-              },
-              animatedBackgroundStyle,
-              bottomUIStyle,
-            ]}
-            pointerEvents={showUI ? "box-none" : "none"}
-          >
-            <Animated.View
-              entering={FadeInDown.duration(400)}
-              style={[
-                viewerStyles.bottomBar,
-                { paddingBottom: Math.max(insets.bottom, 20) + 20 },
-              ]}
-            >
-              <View style={viewerStyles.metadataRow}>
-                <View style={viewerStyles.metadataItem}>
-                  <Ionicons
-                    name="image-outline"
-                    size={14}
-                    color="rgba(255,255,255,0.5)"
-                  />
-                  <Text style={viewerStyles.metadataText}>
-                    Foto #{currentPhoto.shot_number}
-                  </Text>
-                </View>
-                <View style={viewerStyles.metadataItem}>
-                  <Text style={viewerStyles.metadataText}>
-                    {currentIndex + 1} de {photos.length}
-                  </Text>
-                </View>
-              </View>
-            </Animated.View>
-          </Animated.View>
-        </>
+        </GestureDetector>
       )}
+
+      {/* Imagen viajera: recortada como la celda al salir y entera al llegar */}
+      <ZoomFrame
+        x={zoomX}
+        y={zoomY}
+        width={zoomW}
+        height={zoomH}
+        opacity={zoomOpacity}
+        baseWidth={base.width}
+        baseHeight={base.height}
+      >
+        <Image
+          source={{ uri: photo.photo_url }}
+          placeholder={{ uri: gridSource(photo) }}
+          placeholderContentFit="cover"
+          recyclingKey={photo.id}
+          cachePolicy="memory-disk"
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+        />
+      </ZoomFrame>
+
+      {/* Arriba: volver, y quién y cuándo la hizo */}
+      <View
+        style={[styles.viewerTop, { paddingTop: insets.top + 6 }]}
+        pointerEvents={chromeVisible ? "box-none" : "none"}
+      >
+        <ViewerButton
+          icon="chevron-back"
+          label="Cerrar"
+          onPress={beginClose}
+          visible={chromeVisible}
+          fade={fade}
+        />
+        <ViewerGlass
+          visible={chromeVisible}
+          fade={fade}
+          style={styles.viewerTitle}
+          contentStyle={styles.viewerTitleContent}
+        >
+          <View
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={`Foto de ${author}, ${dateText} a las ${timeText}`}
+            style={styles.viewerTitleContent}
+          >
+            <Text numberOfLines={1} style={styles.viewerTitleMain}>
+              {author}
+            </Text>
+            <Text numberOfLines={1} style={styles.viewerTitleSub}>
+              {dateText} · {timeText}
+            </Text>
+          </View>
+        </ViewerGlass>
+        <View style={styles.viewerSpacer} />
+      </View>
+
+      {/* Abajo: compartir y en qué foto del carrete estamos */}
+      <View
+        style={[
+          styles.viewerBottom,
+          { paddingBottom: Math.max(insets.bottom, 12) + 4 },
+        ]}
+        pointerEvents={chromeVisible ? "box-none" : "none"}
+      >
+        <ViewerButton
+          icon="share-outline"
+          label="Compartir"
+          onPress={() => onShare(photo)}
+          visible={chromeVisible}
+          fade={fade}
+        />
+        <ViewerGlass
+          visible={chromeVisible}
+          fade={fade}
+          style={styles.viewerInfo}
+          contentStyle={styles.viewerInfoContent}
+        >
+          <Text style={styles.viewerInfoText}>
+            Foto n.º {photo.shot_number} · {currentIndex + 1} de {photos.length}
+          </Text>
+        </ViewerGlass>
+        <View style={styles.viewerSpacer} />
+      </View>
     </View>
   );
-});
+}
 
-FlashbackPhotoViewer.displayName = "FlashbackPhotoViewer";
-
-const viewerStyles = StyleSheet.create({
-  itemContainer: {
-    width: SCREEN_WIDTH,
-    height: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    zIndex: 10,
-  },
-  closeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.1)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  topInfo: { flex: 1, marginLeft: 16 },
-  author: { fontFamily: "Archivo-Bold", fontSize: 16, color: "#FFFFFF" },
-  date: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-    color: "rgba(255,255,255,0.5)",
-    marginTop: 1,
-  },
-  imagePressable: {
-    flex: 1,
-    width: "100%",
-    height: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  image: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.7 },
-  bottomBar: { paddingHorizontal: 24, zIndex: 10 },
-  metadataRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 12,
-  },
-  metadataItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  metadataText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-    color: "rgba(255,255,255,0.5)",
-  },
-});
+const GridSeparator = () => <View style={styles.gridSeparator} />;
 
 export default function FlashbackPartyScreen() {
   const { id, partyId } = useLocalSearchParams<{
@@ -389,7 +638,14 @@ export default function FlashbackPartyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const { width } = useWindowDimensions();
   const { showSnackbar } = useSnackbar();
+  const { user } = useAuth();
+  const { group, isAdmin } = useGroup(id);
+  const backgroundRef = React.useRef(null);
+
+  const canCreateParty =
+    isAdmin || (group?.settings?.allow_member_create_flashback_party ?? true);
 
   const [party, setParty] = useState<FlashbackPartyWithDetails | null>(null);
   const [photos, setPhotos] = useState<FlashbackPhotoWithUser[]>([]);
@@ -399,10 +655,27 @@ export default function FlashbackPartyScreen() {
     FlashbackPartyWithDetails[]
   >([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [showCreateSheet, setShowCreateSheet] = useState(false);
   const [showSwitchSheet, setShowSwitchSheet] = useState(false);
-  const [viewerVisible, setViewerVisible] = useState(false);
-  const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
+  const [viewer, setViewer] = useState<{
+    index: number;
+    origin: Rect | null;
+  } | null>(null);
+  // La foto abierta en el visor deja su hueco vacío en la cuadrícula
+  const [hiddenId, setHiddenId] = useState<string | null>(null);
+  const cellRefs = useRef(new Map<string, View>());
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const navigation = useNavigation();
+
+  // Con el visor abierto, deslizar hacia la derecha pasa a la foto anterior: el gesto
+  // de volver atrás de iOS, que en iOS 26 vale desde cualquier punto, lo tomaba por salir
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !viewer });
+  }, [navigation, viewer]);
+
+  const cellSize = (width - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
 
   const loadPartyData = useCallback(async (pId: string) => {
     try {
@@ -419,20 +692,15 @@ export default function FlashbackPartyScreen() {
     if (!id) return;
     try {
       setIsLoading(true);
-      const [archived, active, initialPartyId] = await (async () => {
-        const [arch, act] = await Promise.all([
-          flashbackService.getPartyArchive(id),
-          flashbackService.getActiveParty(id),
-        ]);
-        const target =
-          partyId || (arch.length > 0 ? arch[0].id : null) || act?.id || null;
-        return [arch, act, target] as const;
-      })();
+      const [archived, active] = await Promise.all([
+        flashbackService.getPartyArchive(id),
+        flashbackService.getActiveParty(id),
+      ]);
       setArchivedParties(archived);
       setActiveParty(active);
-      if (initialPartyId) {
-        await loadPartyData(initialPartyId);
-      }
+      const target =
+        partyId || (archived.length > 0 ? archived[0].id : null) || active?.id;
+      if (target) await loadPartyData(target);
     } catch {
     } finally {
       setIsLoading(false);
@@ -445,6 +713,7 @@ export default function FlashbackPartyScreen() {
     }, [loadData]),
   );
 
+  // Todas las fiestas, sin repetir: la que se ve, la que está en marcha y las reveladas
   const allParties = (() => {
     const seen = new Set<string>();
     const list: FlashbackPartyWithDetails[] = [];
@@ -460,17 +729,14 @@ export default function FlashbackPartyScreen() {
     return list;
   })();
 
-  const handleSwitchParty = async (pId: string) => {
+  const handleSwitchParty = async (selected: FlashbackPartyWithDetails) => {
     setShowSwitchSheet(false);
-    const selected =
-      allParties.find((p) => p.id === pId) ??
-      (await flashbackService.getPartyById(pId));
-    if (!selected) return;
+    if (selected.id === party?.id) return;
 
     if (selected.status === "active") {
       router.replace({
         pathname: "/groups/group/flashbackCamera",
-        params: { id, partyId: pId },
+        params: { id, partyId: selected.id },
       } as any);
       return;
     }
@@ -483,23 +749,10 @@ export default function FlashbackPartyScreen() {
     }
 
     setIsLoading(true);
-    await loadPartyData(pId);
+    setPhotos([]);
+    await loadPartyData(selected.id);
     setIsLoading(false);
   };
-
-  const formatPartyDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("es-ES", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
-
-  const uniquePhotographers = new Set(photos.map((p) => p.taken_by)).size;
-
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDeleteParty = async () => {
     if (!party || isDeleting) return;
@@ -509,480 +762,371 @@ export default function FlashbackPartyScreen() {
       showSnackbar("Flashback eliminado", "success");
       router.back();
     } catch {
-      showSnackbar("Error al eliminar el flashback", "error");
+      showSnackbar("No se pudo eliminar el flashback", "error");
     } finally {
       setIsDeleting(false);
       setShowDeleteConfirm(false);
     }
   };
 
+  const registerCell = useCallback((photoId: string, node: View | null) => {
+    if (node) cellRefs.current.set(photoId, node);
+    else cellRefs.current.delete(photoId);
+  }, []);
+
+  // Posición en pantalla de una celda; null si no está montada o no se ve
+  const getCellRect = useCallback(
+    (photoId: string) =>
+      new Promise<Rect | null>((resolve) => {
+        const node = cellRefs.current.get(photoId);
+        if (!node) {
+          resolve(null);
+          return;
+        }
+        node.measureInWindow((x, y, w, h) => {
+          const onScreen = w > 0 && y + h > 0 && y < SCREEN_HEIGHT;
+          resolve(onScreen ? { x, y, width: w, height: h } : null);
+        });
+      }),
+    [],
+  );
+
+  const openViewer = useCallback(
+    async (photo: FlashbackPhotoWithUser) => {
+      const index = photos.findIndex((p) => p.id === photo.id);
+      const origin = await getCellRect(photo.id);
+      setHiddenId(photo.id);
+      setViewer({ index: index >= 0 ? index : 0, origin });
+    },
+    [photos, getCellRect],
+  );
+
+  const closeViewer = useCallback(() => {
+    setViewer(null);
+    setHiddenId(null);
+  }, []);
+
+  // Descarga la foto a la caché y abre la hoja de compartir del sistema
+  const handleShare = useCallback(
+    async (photo: FlashbackPhotoWithUser) => {
+      try {
+        showSnackbar("Preparando la foto para compartir...", "info");
+        const ext = photo.photo_url.split(".").pop()?.split("?")[0] || "jpg";
+        const localFile = new File(Paths.cache, `flashback_${photo.id}.${ext}`);
+        if (!localFile.exists) {
+          await File.downloadFileAsync(photo.photo_url, localFile);
+        }
+        await RNShare.open({
+          urls: [localFile.uri],
+          type: "image/*",
+          failOnCancel: false,
+        });
+      } catch {
+        showSnackbar("Hubo un problema al compartir la foto", "error");
+      }
+    },
+    [showSnackbar],
+  );
+
+  const canDelete = !!party && (isAdmin || party.created_by === user?.id);
+  const menuOptions: MenuOption[] = [
+    ...(allParties.length > 1
+      ? [
+          {
+            label: "Otros flashbacks",
+            icon: "albums-outline" as const,
+            action: () => setShowSwitchSheet(true),
+          },
+        ]
+      : []),
+    ...(canCreateParty
+      ? [
+          {
+            label: "Nuevo flashback",
+            icon: "add-circle-outline" as const,
+            action: () => setShowCreateSheet(true),
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            label: "Eliminar flashback",
+            icon: "trash-outline" as const,
+            action: () => setShowDeleteConfirm(true),
+            isDestructive: true,
+          },
+        ]
+      : []),
+  ];
+
+  const photographers = new Set(photos.map((p) => p.taken_by)).size;
+
+  const renderCell = useCallback(
+    ({ item }: { item: FlashbackPhotoWithUser }) => (
+      <PhotoCell
+        photo={item}
+        size={cellSize}
+        isHidden={item.id === hiddenId}
+        onPress={openViewer}
+        registerCell={registerCell}
+      />
+    ),
+    [cellSize, hiddenId, openViewer, registerCell],
+  );
+
+  const listHeader = (
+    <View style={{ paddingTop: insets.top + TOP_BAR_HEIGHT }}>
+      <StepTitle main="Flashback" accent="revelado" />
+      {party && (
+        <Animated.View
+          entering={FadeInDown.duration(400)}
+          style={[styles.padded, styles.summary]}
+        >
+          <FlashbackSummary
+            icon="film-outline"
+            label={`Revelado el ${formatPartyDate(party.reveals_at)}`}
+            value={party.name}
+            detail={`${plural(photos.length, "foto", "fotos")} · ${plural(
+              photographers,
+              "fotógrafo",
+              "fotógrafos",
+            )}`}
+            emphasized
+            isName
+          />
+        </Animated.View>
+      )}
+    </View>
+  );
+
+  const listEmpty = isLoading ? (
+    <Animated.View entering={FadeIn.duration(300)} style={styles.skeletonGrid}>
+      {Array.from({ length: GRID_COLUMNS * 4 }).map((_, i) => (
+        <View
+          key={i}
+          style={{
+            width: cellSize,
+            height: cellSize,
+            backgroundColor: theme.dark
+              ? "rgba(255,255,255,0.08)"
+              : "rgba(0,0,0,0.05)",
+          }}
+        />
+      ))}
+    </Animated.View>
+  ) : (
+    <View style={styles.padded}>
+      <FlashbackEmpty
+        icon="images-outline"
+        title="Sin fotos"
+        message="Nadie sacó fotos en este flashback."
+      />
+    </View>
+  );
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <View
+      <BlurTargetView
+        ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader
-          title={party?.name || "Flashback"}
-          showBackButton
-          rightAction={
-            party ? (
-              <TouchableOpacity
-                onPress={() => setShowDeleteConfirm(true)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={20}
-                  color={theme.colors.error}
-                />
-              </TouchableOpacity>
+        <FlatList
+          data={isLoading && photos.length === 0 ? [] : photos}
+          keyExtractor={(item) => item.id}
+          renderItem={renderCell}
+          numColumns={GRID_COLUMNS}
+          columnWrapperStyle={styles.gridRow}
+          ItemSeparatorComponent={GridSeparator}
+          ListHeaderComponent={listHeader}
+          ListHeaderComponentStyle={styles.listHeader}
+          ListEmptyComponent={listEmpty}
+          extraData={renderCell}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={GRID_COLUMNS * 6}
+          windowSize={7}
+        />
+
+        <FloatingTopBar
+          onBack={() => router.back()}
+          right={
+            menuOptions.length > 0 ? (
+              <CircleButton
+                icon="ellipsis-horizontal"
+                label="Opciones del flashback"
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setMenuVisible(true);
+                }}
+              />
             ) : undefined
           }
         />
 
+        {viewer && (
+          <FlashbackPhotoViewer
+            photos={photos}
+            initialIndex={viewer.index}
+            originRect={viewer.origin}
+            getCellRect={getCellRect}
+            onCurrentChange={setHiddenId}
+            onClose={closeViewer}
+            onShare={handleShare}
+          />
+        )}
+      </BlurTargetView>
+
+      <OptionsMenu
+        visible={menuVisible}
+        title={party?.name ?? "Flashback"}
+        options={menuOptions}
+        onDismiss={() => setMenuVisible(false)}
+        blurTarget={backgroundRef}
+      />
+
+      <BottomSheetModal
+        visible={showSwitchSheet}
+        onDismiss={() => setShowSwitchSheet(false)}
+        blurTarget={backgroundRef}
+        contentStyle={styles.sheetContent}
+      >
+        <Text
+          accessibilityRole="header"
+          style={[styles.sheetTitle, { color: theme.colors.onSurface }]}
+        >
+          Flashbacks
+        </Text>
         <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: insets.bottom + 40 },
+          style={[
+            styles.sheetGroup,
+            {
+              backgroundColor: theme.dark
+                ? "rgba(255,255,255,0.08)"
+                : "rgba(0,0,0,0.05)",
+            },
           ]}
           showsVerticalScrollIndicator={false}
         >
-          {allParties.length > 0 && (
-            <Pressable
-              onPress={() => setShowSwitchSheet(true)}
-              style={({ pressed }) => [
-                {
-                  opacity: pressed ? 0.9 : 1,
-                  transform: [{ scale: pressed ? 0.98 : 1 }],
-                  marginBottom: 12,
-                },
-              ]}
-            >
-              <SquircleView
-                style={[
-                  styles.switchButton,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                    borderWidth: 1,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                <Ionicons
-                  name="swap-horizontal-outline"
-                  size={16}
-                  color={theme.colors.onSurfaceVariant}
-                />
-                <Text
-                  style={[
-                    styles.switchButtonText,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {party?.name ?? "Cambiar flashback"}
-                </Text>
-                <Ionicons
-                  name="chevron-down"
-                  size={14}
-                  color={theme.colors.onSurfaceVariant}
-                />
-              </SquircleView>
-            </Pressable>
-          )}
-
-          {party && photos.length > 0 && (
-            <Animated.View
-              entering={FadeIn.duration(400)}
-              style={styles.statsRow}
-            >
-              <View style={styles.statItem}>
-                <Ionicons
-                  name="camera-outline"
-                  size={16}
-                  color={theme.colors.primary}
-                />
-                <Text
-                  style={[styles.statText, { color: theme.colors.onSurface }]}
-                >
-                  {photos.length} foto{photos.length !== 1 ? "s" : ""}
-                </Text>
-              </View>
-              <View style={styles.statDot} />
-              <View style={styles.statItem}>
-                <Ionicons
-                  name="people-outline"
-                  size={16}
-                  color={theme.colors.primary}
-                />
-                <Text
-                  style={[styles.statText, { color: theme.colors.onSurface }]}
-                >
-                  {uniquePhotographers} fotógrafo
-                  {uniquePhotographers !== 1 ? "s" : ""}
-                </Text>
-              </View>
-            </Animated.View>
-          )}
-
-          {photos.length > 0 ? (
-            <View style={styles.photoGrid}>
-              {photos.map((photo, index) => (
-                <Animated.View
-                  key={photo.id}
-                  entering={FadeInUp.duration(400).delay(
-                    Math.min(index * 80, 1500),
-                  )}
-                  style={styles.photoWrapper}
-                >
-                  <Pressable
-                    onPress={() => {
-                      setViewerInitialIndex(index);
-                      setViewerVisible(true);
-                    }}
-                    style={({ pressed }) => [
-                      { flex: 1, opacity: pressed ? 0.85 : 1 },
-                    ]}
-                  >
-                    <SquircleView
-                      style={[
-                        styles.photoCard,
-                        {
-                          backgroundColor: theme.colors.surfaceVariant,
-                        },
-                      ]}
-                      cornerSmoothing={0.8}
-                    >
-                      <Image
-                        source={{ uri: photo.photo_url }}
-                        style={styles.photoImage}
-                        contentFit="cover"
-                        transition={300}
-                      />
-                      <View style={styles.photoOverlay}>
-                        <Text style={styles.photoUser} numberOfLines={1}>
-                          {photo.user?.display_name || "Anónimo"}
-                        </Text>
-                      </View>
-                    </SquircleView>
-                  </Pressable>
-                </Animated.View>
-              ))}
-            </View>
-          ) : !isLoading ? (
-            <Animated.View
-              entering={FadeIn.duration(400)}
-              style={styles.emptyContainer}
-            >
-              <Ionicons
-                name="images-outline"
-                size={48}
-                color={theme.colors.onSurfaceVariant}
+          {allParties.map((item, index) => (
+            <React.Fragment key={item.id}>
+              {index > 0 && <FlashbackRowSeparator />}
+              <FlashbackPartyRow
+                party={item}
+                onPress={handleSwitchParty}
+                selected={item.id === party?.id}
               />
-              <Text
-                style={[
-                  styles.emptyText,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                Aún no hay fotos
-              </Text>
-            </Animated.View>
-          ) : (
-            <View style={styles.loadingGrid}>
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <Animated.View
-                  key={i}
-                  entering={FadeIn.duration(300).delay(i * 60)}
-                  style={styles.photoWrapper}
-                >
-                  <SquircleView
-                    style={[
-                      styles.photoCard,
-                      { backgroundColor: theme.colors.surfaceVariant },
-                    ]}
-                    cornerSmoothing={0.8}
-                  />
-                </Animated.View>
-              ))}
-            </View>
-          )}
+            </React.Fragment>
+          ))}
         </ScrollView>
+      </BottomSheetModal>
 
-        <Animated.View
-          entering={FadeIn.duration(400).delay(300)}
-          style={[
-            styles.fabContainer,
-            { bottom: Math.max(insets.bottom + 24, 40) },
-          ]}
-        >
-          <Pressable
-            onPress={() => setShowCreateModal(true)}
-            style={({ pressed }) => [
-              {
-                opacity: pressed ? 0.9 : 1,
-                transform: [{ scale: pressed ? 0.92 : 1 }],
-              },
-            ]}
-          >
-            <SquircleView
-              style={[
-                styles.fab,
-                {
-                  backgroundColor: theme.colors.primary,
-                  shadowColor: theme.colors.primary,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons name="add" size={28} color={theme.colors.onPrimary} />
-            </SquircleView>
-          </Pressable>
-        </Animated.View>
+      <CreatePartySheet
+        visible={showCreateSheet}
+        onDismiss={() => setShowCreateSheet(false)}
+        groupId={id!}
+        onCreated={() => {
+          router.replace({
+            pathname: "/groups/group/flashback",
+            params: { id },
+          } as any);
+        }}
+        blurTarget={backgroundRef}
+      />
 
-        <CreatePartyModal
-          visible={showCreateModal}
-          onDismiss={() => setShowCreateModal(false)}
-          groupId={id!}
-          onCreated={() => {
-            router.replace({
-              pathname: "/groups/group/flashback",
-              params: { id },
-            } as any);
-          }}
-        />
-
-        <FlashbackPhotoViewer
-          visible={viewerVisible}
-          photos={photos}
-          initialIndex={viewerInitialIndex}
-          onClose={() => setViewerVisible(false)}
-        />
-
-        <BottomSheetModal
-          visible={showSwitchSheet}
-          onDismiss={() => setShowSwitchSheet(false)}
-        >
-          <View style={styles.sheetContent}>
-            <Text
-              style={[styles.sheetTitle, { color: theme.colors.onSurface }]}
-            >
-              Flashbacks
-            </Text>
-            <ScrollView
-              style={styles.sheetScroll}
-              showsVerticalScrollIndicator={false}
-            >
-              {allParties.map((ap) => {
-                const isCurrent = party?.id === ap.id;
-                return (
-                  <Pressable
-                    key={ap.id}
-                    onPress={() => !isCurrent && handleSwitchParty(ap.id)}
-                    style={({ pressed }) => [
-                      styles.sheetRow,
-                      {
-                        backgroundColor: isCurrent
-                          ? theme.colors.primaryContainer
-                          : pressed
-                            ? theme.colors.surfaceVariant
-                            : "transparent",
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.sheetRowName,
-                        {
-                          color: isCurrent
-                            ? theme.colors.onSurface
-                            : theme.colors.onSurfaceVariant,
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {ap.name}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sheetRowMeta,
-                        { color: theme.colors.onSurfaceVariant },
-                      ]}
-                    >
-                      {formatPartyDate(ap.starts_at)}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sheetRowMeta,
-                        { color: theme.colors.onSurfaceVariant },
-                      ]}
-                    >
-                      {ap.photos_count} foto{ap.photos_count !== 1 ? "s" : ""}
-                    </Text>
-                    {isCurrent ? (
-                      <Ionicons
-                        name="checkmark"
-                        size={16}
-                        color={theme.colors.primary}
-                      />
-                    ) : (
-                      <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={theme.colors.onSurfaceVariant}
-                      />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </BottomSheetModal>
-
-        <ConfirmDialog
-          visible={showDeleteConfirm}
-          title="Eliminar flashback"
-          message={`¿Eliminar "${party?.name}"? Se borrarán todas las fotos. Esta acción no se puede deshacer.`}
-          type="error"
-          confirmText={isDeleting ? "Eliminando..." : "Eliminar"}
-          cancelText="Cancelar"
-          onConfirm={handleDeleteParty}
-          onCancel={() => setShowDeleteConfirm(false)}
-        />
-      </View>
+      <ConfirmDialog
+        visible={showDeleteConfirm}
+        title="Eliminar flashback"
+        message={`¿Eliminar «${party?.name}»? Se borrarán todas sus fotos y no se puede deshacer.`}
+        type="error"
+        confirmText={isDeleting ? "Eliminando..." : "Eliminar"}
+        cancelText="Cancelar"
+        onConfirm={handleDeleteParty}
+        onCancel={() => setShowDeleteConfirm(false)}
+        blurTargetRef={backgroundRef}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { paddingHorizontal: 24, paddingTop: 8 },
-
-  switchButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-  },
-  switchButtonText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-  },
+  padded: { paddingHorizontal: 24 },
+  summary: { marginTop: 12 },
+  listHeader: { marginBottom: 24 },
+  gridRow: { gap: GRID_GAP },
+  gridSeparator: { height: GRID_GAP },
+  skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP },
+  cellPressed: { opacity: 0.8 },
+  cellHidden: { opacity: 0 },
 
   sheetContent: {
-    paddingHorizontal: 24,
-    paddingBottom: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 34,
   },
   sheetTitle: {
     fontFamily: "Archivo-Bold",
-    fontSize: 18,
-    marginBottom: 12,
+    fontSize: 20,
+    lineHeight: 25,
+    paddingHorizontal: 6,
+    paddingTop: 4,
+    marginBottom: 14,
   },
-  sheetScroll: {
-    maxHeight: 400,
+  sheetGroup: {
+    borderRadius: 22,
+    maxHeight: 420,
   },
-  sheetRow: {
+
+  viewer: { zIndex: 1000, elevation: 100 },
+  viewerBackdrop: { backgroundColor: "#000000" },
+  viewerList: { flex: 1 },
+  viewerImage: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT },
+  viewerTop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    paddingHorizontal: 16,
   },
-  sheetRowName: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 15,
-    flex: 1,
-  },
-  sheetRowMeta: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-  },
-
-  statsRow: {
-    flexDirection: "row",
+  viewerTitle: { flex: 1, height: 48, borderRadius: 24 },
+  viewerTitleContent: {
+    flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    marginBottom: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 16,
   },
-  statItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  statText: { fontFamily: "Archivo-SemiBold", fontSize: 13 },
-  statDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "rgba(128,128,128,0.4)",
+  viewerTitleMain: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 15,
+    color: "#FFFFFF",
   },
-
-  photoGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: GRID_GAP,
+  viewerTitleSub: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 12,
+    color: "rgba(255,255,255,0.65)",
+    marginTop: 1,
   },
-  loadingGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: GRID_GAP,
-  },
-  photoWrapper: {
-    width: PHOTO_SIZE,
-    height: PHOTO_SIZE * 1.25,
-  },
-  photoCard: {
-    flex: 1,
-    borderRadius: 14,
-    overflow: "hidden",
-  },
-  photoImage: {
-    flex: 1,
-  },
-  photoOverlay: {
+  viewerSpacer: { width: VIEWER_BUTTON_SIZE },
+  viewerBottom: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  photoUser: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 10,
-    color: "#FFFFFF",
-  },
-
-  emptyContainer: {
+    paddingHorizontal: 16,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    paddingTop: 80,
-    gap: 12,
+    gap: 10,
   },
-  emptyText: {
+  viewerInfo: { flex: 1, height: 44, borderRadius: 22 },
+  viewerInfoContent: { paddingHorizontal: 18 },
+  viewerInfoText: {
     fontFamily: "Archivo-Medium",
-    fontSize: 15,
-    textAlign: "center",
-  },
-
-  fabContainer: {
-    position: "absolute",
-    right: 24,
-    zIndex: 100,
-  },
-  fab: {
-    width: 58,
-    height: 58,
-    borderRadius: 19,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
+    fontSize: 13,
+    color: "rgba(255,255,255,0.8)",
+    fontVariant: ["tabular-nums"],
   },
 });

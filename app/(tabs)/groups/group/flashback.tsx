@@ -1,73 +1,70 @@
 /**
  * Widget Flashback
- * Configuración y lanzamiento de fiestas flashback con capturas espontáneas del grupo.
+ * Fiesta programada o pendiente de revelar, con su cuenta atrás y horario, y los flashbacks
+ * ya revelados del grupo en bloques agrupados.
  */
-import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
-import { useFocusEffect } from "expo-router/react-navigation";
+import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
-import SquircleView from "react-native-fast-squircle";
-import { Text, useTheme } from "react-native-paper";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-} from "react-native-reanimated";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { useTheme } from "react-native-paper";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BottomSheetModal } from "@/components/ui/BottomSheetModal";
-import { CustomHeader } from "@/components/ui/CustomHeader";
-import { useSnackbar } from "@/components/ui/SnackbarContext";
+import { CreatePartySheet } from "@/components/flashback/CreatePartySheet";
+import {
+  FlashbackEmpty,
+  FlashbackFeatureRow,
+  FlashbackInfoRow,
+  FlashbackPartyRow,
+  FlashbackRowSeparator,
+  FlashbackSection,
+  FlashbackSkeleton,
+  FlashbackSummary,
+  formatCountdown,
+  formatPartyDateTime,
+  INFO_SEPARATOR_INSET,
+  plural,
+  useCountdown,
+} from "@/components/flashback/FlashbackRows";
+import { CircleButton } from "@/components/ui/CircleButton";
+import { CTAButton } from "@/components/ui/CTAButton";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
+import { StepTitle } from "@/components/ui/StepTitle";
 import { useGroup } from "@/hooks";
 import { flashbackService } from "@/services/flashback.service";
 import { FlashbackPartyWithDetails } from "@/types/database";
 
-function useCountdown(targetDate: string | null) {
-  const [timeLeft, setTimeLeft] = useState({ d: 0, h: 0, m: 0, s: 0 });
-
-  useEffect(() => {
-    if (!targetDate) return;
-    const tick = () => {
-      const diff = Math.max(0, new Date(targetDate).getTime() - Date.now());
-      setTimeLeft({
-        d: Math.floor(diff / 86400000),
-        h: Math.floor((diff % 86400000) / 3600000),
-        m: Math.floor((diff % 3600000) / 60000),
-        s: Math.floor((diff % 60000) / 1000),
-      });
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [targetDate]);
-
-  return timeLeft;
-}
-
-function formatCountdown(t: { d: number; h: number; m: number; s: number }) {
-  if (t.d > 0) return `${t.d}d ${t.h}h ${t.m}m`;
-  if (t.h > 0) return `${t.h}h ${t.m}m ${t.s}s`;
-  return `${t.m}m ${t.s}s`;
-}
+const FEATURES: {
+  icon: "camera-outline" | "film-outline" | "eye-outline";
+  title: string;
+  description: string;
+}[] = [
+  {
+    icon: "camera-outline",
+    title: "Fotos a ciegas",
+    description: "Nadie ve las fotos hasta que se revelan.",
+  },
+  {
+    icon: "film-outline",
+    title: "Carrete limitado",
+    description: "24 o 36 fotos para todos, como en una cámara de verdad.",
+  },
+  {
+    icon: "eye-outline",
+    title: "Revelado sorpresa",
+    description: "Revivid la noche al día siguiente, todas a la vez.",
+  },
+];
 
 export default function FlashbackScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
-  const { showSnackbar } = useSnackbar();
+  const backgroundRef = React.useRef(null);
   const { group, isAdmin } = useGroup(id);
 
   const canCreateParty =
@@ -78,8 +75,7 @@ export default function FlashbackScreen() {
     FlashbackPartyWithDetails[]
   >([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showArchiveSheet, setShowArchiveSheet] = useState(false);
+  const [showCreateSheet, setShowCreateSheet] = useState(false);
 
   const loadParty = useCallback(async () => {
     if (!id) return;
@@ -103,6 +99,7 @@ export default function FlashbackScreen() {
     }, [loadParty]),
   );
 
+  // La fiesta en marcha abre la cámara, y la recién revelada, sus fotos
   useEffect(() => {
     if (!party || isLoading) return;
 
@@ -120,1492 +117,220 @@ export default function FlashbackScreen() {
   }, [party, isLoading, router, id]);
 
   const status = party?.status ?? null;
-  const startsCountdown = useCountdown(
-    status === "scheduled" ? party!.starts_at : null,
-  );
-  const revealsCountdown = useCountdown(
-    status === "film_used" ? party!.reveals_at : null,
+  const pending =
+    status === "scheduled" || status === "film_used" ? party : null;
+  const countdown = useCountdown(
+    status === "scheduled"
+      ? party!.starts_at
+      : status === "film_used"
+        ? party!.reveals_at
+        : null,
   );
 
-  const handleOpenParty = (partyId: string) => {
-    router.push({
-      pathname: "/groups/group/flashbackParty",
-      params: { id, partyId },
-    } as any);
+  const revealed = archivedParties.filter((p) => p.id !== party?.id);
+  const revealedPhotos = revealed.reduce((sum, p) => sum + p.photos_count, 0);
+  // Solo una fiesta a la vez: mientras haya una programada no se crea otra
+  const canCreateNow = canCreateParty && status !== "scheduled";
+
+  const handleOpenParty = useCallback(
+    (target: FlashbackPartyWithDetails) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      router.push({
+        pathname: "/groups/group/flashbackParty",
+        params: { id, partyId: target.id },
+      } as any);
+    },
+    [router, id],
+  );
+
+  const openCreate = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setShowCreateSheet(true);
   };
 
-  const formatPartyDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("es-ES", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
+  const renderPending = (current: FlashbackPartyWithDetails) => {
+    const scheduled = current.status === "scheduled";
 
-  const allParties = (() => {
-    const list: FlashbackPartyWithDetails[] = [];
-    if (party) list.push(party);
-    for (const ap of archivedParties) {
-      if (!party || ap.id !== party.id) list.push(ap);
-    }
-    return list;
-  })();
-
-  const selectorButton = allParties.length > 0 && (
-    <Pressable
-      onPress={() => setShowArchiveSheet(true)}
-      style={({ pressed }) => [
-        {
-          opacity: pressed ? 0.9 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
-          marginBottom: 12,
-        },
-      ]}
-    >
-      <SquircleView
-        style={[
-          styles.selectorButton,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.outlineVariant,
-            borderWidth: 1,
-          },
-        ]}
-        cornerSmoothing={1}
-      >
-        <Ionicons
-          name="swap-horizontal-outline"
-          size={16}
-          color={theme.colors.onSurfaceVariant}
-        />
-        <Text
-          style={[
-            styles.selectorButtonText,
-            { color: theme.colors.onSurfaceVariant },
-          ]}
-        >
-          {party?.name ?? "Cambiar flashback"}
-        </Text>
-        <Ionicons
-          name="chevron-down"
-          size={14}
-          color={theme.colors.onSurfaceVariant}
-        />
-      </SquircleView>
-    </Pressable>
-  );
-
-  const archiveModal = (
-    <BottomSheetModal
-      visible={showArchiveSheet}
-      onDismiss={() => setShowArchiveSheet(false)}
-    >
-      <View style={styles.archiveSheetContent}>
-        <Text
-          style={[styles.archiveSheetTitle, { color: theme.colors.onSurface }]}
-        >
-          Flashbacks
-        </Text>
-        <ScrollView
-          style={styles.archiveSheetScroll}
-          showsVerticalScrollIndicator={false}
-        >
-          {allParties.map((ap) => {
-            const isCurrent = party?.id === ap.id;
-            return (
-              <Pressable
-                key={ap.id}
-                onPress={() => {
-                  if (!isCurrent) {
-                    setShowArchiveSheet(false);
-                    handleOpenParty(ap.id);
-                  }
-                }}
-                style={({ pressed }) => [
-                  styles.archiveSheetRow,
-                  {
-                    backgroundColor: isCurrent
-                      ? theme.colors.primaryContainer
-                      : pressed
-                        ? theme.colors.surfaceVariant
-                        : "transparent",
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.archiveSheetName,
-                    {
-                      color: isCurrent
-                        ? theme.colors.onPrimaryContainer
-                        : theme.colors.onSurface,
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {ap.name}
-                </Text>
-                <Text
-                  style={[
-                    styles.archiveSheetMeta,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {formatPartyDate(ap.starts_at)}
-                </Text>
-                <Text
-                  style={[
-                    styles.archiveSheetPhotos,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {ap.photos_count} foto{ap.photos_count !== 1 ? "s" : ""}
-                </Text>
-                {isCurrent ? (
-                  <Ionicons
-                    name="checkmark"
-                    size={16}
-                    color={theme.colors.primary}
-                  />
-                ) : (
-                  <Ionicons
-                    name="chevron-forward"
-                    size={16}
-                    color={theme.colors.onSurfaceVariant}
-                  />
-                )}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-    </BottomSheetModal>
-  );
-
-  if (isLoading) {
     return (
       <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View
-          style={[
-            styles.container,
-            { backgroundColor: theme.colors.background },
-          ]}
-        >
-          <CustomHeader title="Flashback" showBackButton />
-          <ScrollView
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: insets.bottom + 40 },
-            ]}
-            showsVerticalScrollIndicator={false}
-          >
-            <Animated.View
-              entering={FadeIn.duration(250)}
-              style={styles.titleBlock}
-            >
-              <View
-                style={[
-                  styles.skeletonTitle,
-                  { backgroundColor: theme.colors.surfaceVariant },
-                ]}
-              />
-              <View
-                style={[
-                  styles.skeletonSubtitle,
-                  { backgroundColor: theme.colors.surfaceVariant },
-                ]}
-              />
-            </Animated.View>
-
-            <Animated.View
-              entering={FadeIn.duration(250).delay(50)}
-              style={[
-                styles.divider,
-                { backgroundColor: theme.colors.outlineVariant },
-              ]}
-            />
-
-            <Animated.View entering={FadeInDown.duration(250).delay(80)}>
-              <SquircleView
-                style={[
-                  styles.skeletonSelector,
-                  { backgroundColor: theme.colors.surfaceVariant },
-                ]}
-                cornerSmoothing={1}
-              />
-            </Animated.View>
-
-            <Animated.View
-              entering={FadeInDown.duration(250).delay(120)}
-              style={styles.emptyContainer}
-            >
-              <SquircleView
-                style={[
-                  styles.skeletonCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                    borderWidth: 1,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                <SquircleView
-                  style={[
-                    styles.skeletonIcon,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                  cornerSmoothing={1}
-                />
-                <View
-                  style={[
-                    styles.skeletonLineLg,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.skeletonLineMd,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.skeletonLineSm,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                />
-              </SquircleView>
-            </Animated.View>
-          </ScrollView>
-        </View>
-      </>
-    );
-  }
-
-  if (status === "scheduled") {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View
-          style={[
-            styles.container,
-            { backgroundColor: theme.colors.background },
-          ]}
-        >
-          <CustomHeader title="" showBackButton />
-          <ScrollView
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: insets.bottom + 40 },
-            ]}
-            showsVerticalScrollIndicator={false}
-          >
-            <Animated.View
-              entering={FadeInUp.duration(500)}
-              style={styles.titleBlock}
-            >
-              <Text
-                style={[styles.screenTitle, { color: theme.colors.primary }]}
-              >
-                Flashback
-              </Text>
-              <Text
-                style={[
-                  styles.screenSubtitle,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                {party!.name}
-              </Text>
-            </Animated.View>
-
-            <Animated.View
-              entering={FadeIn.duration(400).delay(50)}
-              style={[
-                styles.divider,
-                { backgroundColor: theme.colors.outlineVariant },
-              ]}
-            />
-
-            {selectorButton}
-
-            <Animated.View
-              entering={FadeInDown.duration(400).delay(100)}
-              style={styles.emptyContainer}
-            >
-              <SquircleView
-                style={[
-                  styles.emptyCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                    borderWidth: 1,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                <SquircleView
-                  style={[
-                    styles.emptyIconContainer,
-                    {
-                      backgroundColor: theme.dark
-                        ? "rgba(42,138,112,0.15)"
-                        : "rgba(42,138,112,0.08)",
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="time-outline"
-                    size={36}
-                    color={theme.colors.primary}
-                  />
-                </SquircleView>
-
-                <Text
-                  style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-                >
-                  El flashback empieza en
-                </Text>
-
-                <SquircleView
-                  style={[
-                    styles.countdownCard,
-                    {
-                      backgroundColor: theme.dark
-                        ? "rgba(42,138,112,0.1)"
-                        : "rgba(42,138,112,0.05)",
-                      borderColor: theme.colors.outlineVariant,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Text
-                    style={[
-                      styles.countdownText,
-                      { color: theme.colors.primary },
-                    ]}
-                  >
-                    {formatCountdown(startsCountdown)}
-                  </Text>
-                </SquircleView>
-
-                <Text
-                  style={[
-                    styles.emptySubtitle,
-                    { color: theme.colors.onSurfaceVariant, marginTop: 12 },
-                  ]}
-                >
-                  {party!.photo_limit} fotos · Fin:{" "}
-                  {new Date(party!.ends_at).toLocaleTimeString("es-ES", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}{" "}
-                  · Revelación:{" "}
-                  {new Date(party!.reveals_at).toLocaleTimeString("es-ES", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </Text>
-              </SquircleView>
-            </Animated.View>
-          </ScrollView>
-          {archiveModal}
-        </View>
-      </>
-    );
-  }
-
-  if (status === "film_used") {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View
-          style={[
-            styles.container,
-            { backgroundColor: theme.colors.background },
-          ]}
-        >
-          <CustomHeader title="" showBackButton />
-          <ScrollView
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: insets.bottom + 40 },
-            ]}
-            showsVerticalScrollIndicator={false}
-          >
-            <Animated.View
-              entering={FadeInUp.duration(500)}
-              style={styles.titleBlock}
-            >
-              <Text
-                style={[styles.screenTitle, { color: theme.colors.primary }]}
-              >
-                Flashback
-              </Text>
-              <Text
-                style={[
-                  styles.screenSubtitle,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                Flashback terminado
-              </Text>
-            </Animated.View>
-
-            <Animated.View
-              entering={FadeIn.duration(400).delay(50)}
-              style={[
-                styles.divider,
-                { backgroundColor: theme.colors.outlineVariant },
-              ]}
-            />
-
-            {selectorButton}
-
-            <Animated.View
-              entering={FadeInDown.duration(400).delay(100)}
-              style={styles.emptyContainer}
-            >
-              <SquircleView
-                style={[
-                  styles.emptyCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                    borderWidth: 1,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                <SquircleView
-                  style={[
-                    styles.emptyIconContainer,
-                    {
-                      backgroundColor: theme.dark
-                        ? "rgba(42,138,112,0.15)"
-                        : "rgba(42,138,112,0.08)",
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="film-outline"
-                    size={36}
-                    color={theme.colors.primary}
-                  />
-                </SquircleView>
-
-                <Text
-                  style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-                >
-                  Las fotos se revelan en
-                </Text>
-
-                <SquircleView
-                  style={[
-                    styles.countdownCard,
-                    {
-                      backgroundColor: theme.dark
-                        ? "rgba(42,138,112,0.1)"
-                        : "rgba(42,138,112,0.05)",
-                      borderColor: theme.colors.outlineVariant,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Text
-                    style={[
-                      styles.countdownText,
-                      { color: theme.colors.primary },
-                    ]}
-                  >
-                    {formatCountdown(revealsCountdown)}
-                  </Text>
-                </SquircleView>
-
-                {canCreateParty && (
-                  <Pressable
-                    onPress={() => setShowCreateModal(true)}
-                    style={({ pressed }) => [
-                      styles.emptyButton,
-                      {
-                        opacity: pressed ? 0.9 : 1,
-                        transform: [{ scale: pressed ? 0.97 : 1 }],
-                        marginTop: 20,
-                      },
-                    ]}
-                  >
-                    <SquircleView
-                      style={[
-                        styles.emptyButtonInner,
-                        {
-                          backgroundColor: "transparent",
-                          borderColor: theme.colors.outlineVariant,
-                          borderWidth: 1,
-                        },
-                      ]}
-                      cornerSmoothing={1}
-                    >
-                      <Ionicons
-                        name="add"
-                        size={20}
-                        color={theme.colors.onSurface}
-                      />
-                      <Text
-                        style={[
-                          styles.emptyButtonText,
-                          { color: theme.colors.onSurface },
-                        ]}
-                      >
-                        Crear otro flashback
-                      </Text>
-                    </SquircleView>
-                  </Pressable>
-                )}
-              </SquircleView>
-            </Animated.View>
-          </ScrollView>
-
-          <CreatePartyModal
-            visible={showCreateModal}
-            onDismiss={() => setShowCreateModal(false)}
-            groupId={id!}
-            onCreated={loadParty}
+        <Animated.View entering={FadeInDown.duration(400)}>
+          <FlashbackSummary
+            icon={scheduled ? "time-outline" : "film-outline"}
+            label={scheduled ? "Empieza en" : "Se revela en"}
+            value={formatCountdown(countdown)}
+            detail={
+              scheduled
+                ? current.name
+                : `${current.name} · ${plural(current.photos_count, "foto", "fotos")}`
+            }
+            emphasized
           />
-          {archiveModal}
-        </View>
+        </Animated.View>
+
+        <FlashbackSection
+          title="Horario"
+          delay={60}
+          footer={
+            scheduled
+              ? "Cuando empiece, la cámara se abre al entrar en Flashback."
+              : "El carrete está cerrado. Nadie ve las fotos hasta la hora del revelado."
+          }
+        >
+          <FlashbackInfoRow
+            icon="play-outline"
+            label="Empieza"
+            value={formatPartyDateTime(current.starts_at)}
+          />
+          <FlashbackRowSeparator inset={INFO_SEPARATOR_INSET} />
+          <FlashbackInfoRow
+            icon="stop-outline"
+            label="Termina"
+            value={formatPartyDateTime(current.ends_at)}
+          />
+          <FlashbackRowSeparator inset={INFO_SEPARATOR_INSET} />
+          <FlashbackInfoRow
+            icon="eye-outline"
+            label="Se revela"
+            value={formatPartyDateTime(current.reveals_at)}
+          />
+          <FlashbackRowSeparator inset={INFO_SEPARATOR_INSET} />
+          <FlashbackInfoRow
+            icon="film-outline"
+            label="Carrete"
+            value={plural(current.photo_limit, "foto", "fotos")}
+          />
+        </FlashbackSection>
       </>
     );
-  }
+  };
 
-  const features: {
-    icon: keyof typeof Ionicons.glyphMap;
-    title: string;
-    desc: string;
-  }[] = [
-    {
-      icon: "camera-outline",
-      title: "Sacad fotos a ciegas",
-      desc: "Nadie ve las fotos hasta que se revelen",
-    },
-    {
-      icon: "film-outline",
-      title: "Carrete limitado",
-      desc: "24 o 36 fotos, como las cámaras de verdad",
-    },
-    {
-      icon: "eye-outline",
-      title: "Revelado sorpresa",
-      desc: "Revive la noche al día siguiente",
-    },
-  ];
+  const renderIntro = () => (
+    <>
+      <FlashbackEmpty
+        icon="camera-outline"
+        title="Sin flashbacks"
+        message="Una cámara desechable compartida para vuestra próxima fiesta."
+      >
+        {canCreateNow && (
+          <CTAButton
+            title="Crear flashback"
+            iconName="add"
+            onPress={openCreate}
+          />
+        )}
+      </FlashbackEmpty>
+
+      <FlashbackSection title="Cómo funciona" delay={120}>
+        {FEATURES.map((feature, index) => (
+          <React.Fragment key={feature.icon}>
+            {index > 0 && <FlashbackRowSeparator />}
+            <FlashbackFeatureRow {...feature} />
+          </React.Fragment>
+        ))}
+      </FlashbackSection>
+    </>
+  );
+
+  const renderContent = () => {
+    // Mientras carga o mientras se abre la cámara o el revelado
+    if (
+      (isLoading && !party && archivedParties.length === 0) ||
+      status === "active" ||
+      status === "revealing"
+    ) {
+      return <FlashbackSkeleton />;
+    }
+
+    return (
+      <>
+        {pending ? (
+          renderPending(pending)
+        ) : revealed.length > 0 ? (
+          <Animated.View entering={FadeInDown.duration(400)}>
+            <FlashbackSummary
+              icon="images-outline"
+              label="Flashbacks"
+              value={String(revealed.length)}
+              detail={`${plural(revealedPhotos, "foto revelada", "fotos reveladas")}`}
+            />
+          </Animated.View>
+        ) : (
+          renderIntro()
+        )}
+
+        {revealed.length > 0 && (
+          <FlashbackSection
+            title="Revelados"
+            aside={String(revealed.length)}
+            delay={120}
+          >
+            {revealed.map((item, index) => (
+              <React.Fragment key={item.id}>
+                {index > 0 && <FlashbackRowSeparator />}
+                <FlashbackPartyRow party={item} onPress={handleOpenParty} />
+              </React.Fragment>
+            ))}
+          </FlashbackSection>
+        )}
+      </>
+    );
+  };
 
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <View
+      <BlurTargetView
+        ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader title="" showBackButton />
-
         <ScrollView
           contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: insets.bottom + 40 },
+            styles.content,
+            {
+              paddingTop: insets.top + TOP_BAR_HEIGHT,
+              paddingBottom: 32 + insets.bottom,
+            },
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <Animated.View
-            entering={FadeInUp.duration(500)}
-            style={styles.titleBlock}
-          >
-            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>
-              Flashback
-            </Text>
-            <Text
-              style={[
-                styles.screenSubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Cámara desechable compartida
-            </Text>
-          </Animated.View>
+          <View style={styles.titleWrapper}>
+            <StepTitle main="Flashback del" accent="grupo" />
+          </View>
 
-          <Animated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
-
-          {selectorButton}
-
-          <Animated.View
-            entering={FadeInDown.duration(400).delay(100)}
-            style={styles.emptyContainer}
-          >
-            <SquircleView
-              style={[
-                styles.emptyCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <SquircleView
-                style={[
-                  styles.emptyIconContainer,
-                  {
-                    backgroundColor: theme.dark
-                      ? "rgba(42,138,112,0.15)"
-                      : "rgba(42,138,112,0.08)",
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                <Ionicons
-                  name="camera-outline"
-                  size={36}
-                  color={theme.colors.primary}
-                />
-              </SquircleView>
-
-              <Text
-                style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-              >
-                Crea un Flashback
-              </Text>
-
-              <View style={styles.featuresContainer}>
-                {features.map((f, i) => (
-                  <Animated.View
-                    key={f.icon}
-                    entering={FadeInDown.duration(300).delay(200 + i * 80)}
-                    style={styles.featureRow}
-                  >
-                    <SquircleView
-                      style={[
-                        styles.featureIconBox,
-                        {
-                          backgroundColor: theme.dark
-                            ? "rgba(42,138,112,0.12)"
-                            : "rgba(42,138,112,0.06)",
-                        },
-                      ]}
-                      cornerSmoothing={1}
-                    >
-                      <Ionicons
-                        name={f.icon}
-                        size={18}
-                        color={theme.colors.primary}
-                      />
-                    </SquircleView>
-                    <View style={styles.featureText}>
-                      <Text
-                        style={[
-                          styles.featureTitle,
-                          { color: theme.colors.onSurface },
-                        ]}
-                      >
-                        {f.title}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.featureDesc,
-                          { color: theme.colors.onSurfaceVariant },
-                        ]}
-                      >
-                        {f.desc}
-                      </Text>
-                    </View>
-                  </Animated.View>
-                ))}
-              </View>
-
-              {canCreateParty && (
-                <Pressable
-                  onPress={() => setShowCreateModal(true)}
-                  style={({ pressed }) => [
-                    styles.emptyButton,
-                    {
-                      opacity: pressed ? 0.9 : 1,
-                      transform: [{ scale: pressed ? 0.97 : 1 }],
-                    },
-                  ]}
-                >
-                  <SquircleView
-                    style={[
-                      styles.emptyButtonInner,
-                      { backgroundColor: theme.colors.primary },
-                    ]}
-                    cornerSmoothing={1}
-                  >
-                    <Ionicons
-                      name="add"
-                      size={20}
-                      color={theme.colors.onPrimary}
-                    />
-                    <Text
-                      style={[
-                        styles.emptyButtonText,
-                        { color: theme.colors.onPrimary },
-                      ]}
-                    >
-                      Empezar Flashback
-                    </Text>
-                  </SquircleView>
-                </Pressable>
-              )}
-            </SquircleView>
-          </Animated.View>
+          {renderContent()}
         </ScrollView>
 
-        <CreatePartyModal
-          visible={showCreateModal}
-          onDismiss={() => setShowCreateModal(false)}
-          groupId={id!}
-          onCreated={loadParty}
+        <FloatingTopBar
+          onBack={() => router.back()}
+          right={
+            canCreateNow && (pending || revealed.length > 0) ? (
+              <CircleButton
+                icon="add"
+                label="Crear flashback"
+                onPress={openCreate}
+              />
+            ) : undefined
+          }
         />
-        {archiveModal}
-      </View>
+      </BlurTargetView>
+
+      <CreatePartySheet
+        visible={showCreateSheet}
+        onDismiss={() => setShowCreateSheet(false)}
+        groupId={id!}
+        onCreated={loadParty}
+        blurTarget={backgroundRef}
+      />
     </>
-  );
-}
-
-export interface CreatePartyModalProps {
-  visible: boolean;
-  onDismiss: () => void;
-  groupId: string;
-  onCreated: () => void;
-}
-
-export function CreatePartyModal({
-  visible,
-  onDismiss,
-  groupId,
-  onCreated,
-}: CreatePartyModalProps) {
-  const theme = useTheme();
-  const { showSnackbar } = useSnackbar();
-
-  const [name, setName] = useState("");
-  const [startsAt, setStartsAt] = useState(new Date());
-  const [endsAt, setEndsAt] = useState(() => {
-    const d = new Date();
-    d.setHours(d.getHours() + 4);
-    return d;
-  });
-  const [revealsAt, setRevealsAt] = useState(() => {
-    const d = new Date();
-    d.setHours(d.getHours() + 12);
-    return d;
-  });
-  const [photoLimit, setPhotoLimit] = useState<24 | 36>(36);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const isIOS = Platform.OS === "ios";
-
-  const openAndroidDatetime = (
-    value: Date,
-    onChange: (d: Date) => void,
-    minimumDate?: Date,
-  ) => {
-    DateTimePickerAndroid.open({
-      value,
-      mode: "date",
-      minimumDate,
-      onChange: (event, selectedDate) => {
-        if (event.type === "dismissed" || !selectedDate) return;
-        const datePart = selectedDate;
-        DateTimePickerAndroid.open({
-          value: new Date(
-            datePart.getFullYear(),
-            datePart.getMonth(),
-            datePart.getDate(),
-            value.getHours(),
-            value.getMinutes(),
-          ),
-          mode: "time",
-          is24Hour: true,
-          onChange: (evt, timeDate) => {
-            if (evt.type === "dismissed" || !timeDate) return;
-            const final = new Date(
-              datePart.getFullYear(),
-              datePart.getMonth(),
-              datePart.getDate(),
-              timeDate.getHours(),
-              timeDate.getMinutes(),
-            );
-            onChange(final);
-          },
-        });
-      },
-    });
-  };
-
-  const handleCreate = async () => {
-    if (!name.trim()) {
-      showSnackbar("Pon un nombre al flashback", "info");
-      return;
-    }
-    if (endsAt <= startsAt) {
-      showSnackbar("La hora de fin debe ser después del inicio", "info");
-      return;
-    }
-    if (revealsAt <= endsAt) {
-      showSnackbar("La revelación debe ser después del fin", "info");
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await flashbackService.createParty({
-        group_id: groupId,
-        name: name.trim(),
-        starts_at: startsAt.toISOString(),
-        ends_at: endsAt.toISOString(),
-        reveals_at: revealsAt.toISOString(),
-        photo_limit: photoLimit,
-      });
-      showSnackbar("Flashback creado!", "success");
-      onDismiss();
-      onCreated();
-      setName("");
-    } catch {
-      showSnackbar("Error al crear el flashback", "error");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const formatDateTime = (d: Date) => {
-    return d.toLocaleDateString("es-ES", {
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
-  return (
-    <BottomSheetModal visible={visible} onDismiss={onDismiss}>
-      <View style={styles.modalContent}>
-        <View style={styles.fieldGroup}>
-          <Text
-            style={[
-              styles.fieldLabel,
-              { color: theme.colors.onSurfaceVariant },
-            ]}
-          >
-            Nombre
-          </Text>
-          <SquircleView
-            style={[
-              styles.inputContainer,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outlineVariant,
-                borderWidth: 1,
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="Noche de verano..."
-              placeholderTextColor={theme.colors.outline}
-              style={[styles.textInput, { color: theme.colors.onSurface }]}
-              maxLength={60}
-            />
-          </SquircleView>
-        </View>
-
-        <View style={styles.fieldGroup}>
-          <Text
-            style={[
-              styles.fieldLabel,
-              { color: theme.colors.onSurfaceVariant },
-            ]}
-          >
-            Horario
-          </Text>
-
-          <View style={styles.dateRow}>
-            <SquircleView
-              style={[
-                styles.dateCard,
-                styles.dateCardHalf,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="play-outline"
-                size={18}
-                color={theme.colors.primary}
-              />
-              <View style={styles.dateInfo}>
-                <Text
-                  style={[
-                    styles.dateLabel,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  Inicio
-                </Text>
-                {isIOS ? (
-                  <DateTimePicker
-                    value={startsAt}
-                    mode="datetime"
-                    display="compact"
-                    onChange={(_, d) => {
-                      if (d) setStartsAt(d);
-                    }}
-                    minimumDate={new Date()}
-                    locale="es-ES"
-                  />
-                ) : (
-                  <Pressable
-                    onPress={() =>
-                      openAndroidDatetime(startsAt, setStartsAt, new Date())
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.dateValue,
-                        { color: theme.colors.onSurface },
-                      ]}
-                    >
-                      {formatDateTime(startsAt)}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            </SquircleView>
-
-            <SquircleView
-              style={[
-                styles.dateCard,
-                styles.dateCardHalf,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="stop-outline"
-                size={18}
-                color={theme.colors.primary}
-              />
-              <View style={styles.dateInfo}>
-                <Text
-                  style={[
-                    styles.dateLabel,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  Fin
-                </Text>
-                {isIOS ? (
-                  <DateTimePicker
-                    value={endsAt}
-                    mode="datetime"
-                    display="compact"
-                    onChange={(_, d) => {
-                      if (d) setEndsAt(d);
-                    }}
-                    minimumDate={startsAt}
-                    locale="es-ES"
-                  />
-                ) : (
-                  <Pressable
-                    onPress={() =>
-                      openAndroidDatetime(endsAt, setEndsAt, startsAt)
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.dateValue,
-                        { color: theme.colors.onSurface },
-                      ]}
-                    >
-                      {formatDateTime(endsAt)}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            </SquircleView>
-          </View>
-
-          <SquircleView
-            style={[
-              styles.dateCard,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outlineVariant,
-                borderWidth: 1,
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <Ionicons
-              name="eye-outline"
-              size={18}
-              color={theme.colors.primary}
-            />
-            <View style={styles.dateInfo}>
-              <Text
-                style={[
-                  styles.dateLabel,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                Revelación
-              </Text>
-              {isIOS ? (
-                <DateTimePicker
-                  value={revealsAt}
-                  mode="datetime"
-                  display="compact"
-                  onChange={(_, d) => {
-                    if (d) setRevealsAt(d);
-                  }}
-                  minimumDate={endsAt}
-                  locale="es-ES"
-                />
-              ) : (
-                <Pressable
-                  onPress={() =>
-                    openAndroidDatetime(revealsAt, setRevealsAt, endsAt)
-                  }
-                >
-                  <Text
-                    style={[
-                      styles.dateValue,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    {formatDateTime(revealsAt)}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          </SquircleView>
-        </View>
-
-        <View style={styles.fieldGroup}>
-          <Text
-            style={[
-              styles.fieldLabel,
-              { color: theme.colors.onSurfaceVariant },
-            ]}
-          >
-            Fotos del carrete
-          </Text>
-          <View style={styles.limitToggleRow}>
-            {([24, 36] as const).map((limit) => (
-              <Pressable
-                key={limit}
-                onPress={() => {
-                  setPhotoLimit(limit);
-                  Haptics.selectionAsync();
-                }}
-              >
-                <SquircleView
-                  style={[
-                    styles.limitOption,
-                    {
-                      backgroundColor:
-                        photoLimit === limit
-                          ? theme.colors.primary
-                          : theme.colors.surfaceVariant,
-                      borderColor:
-                        photoLimit === limit
-                          ? theme.colors.primary
-                          : theme.colors.outlineVariant,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Text
-                    style={[
-                      styles.limitOptionText,
-                      {
-                        color:
-                          photoLimit === limit
-                            ? theme.colors.onPrimary
-                            : theme.colors.onSurface,
-                      },
-                    ]}
-                  >
-                    {limit} fotos
-                  </Text>
-                </SquircleView>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <Pressable
-          onPress={handleCreate}
-          disabled={isSubmitting}
-          style={({ pressed }) => [
-            { opacity: pressed || isSubmitting ? 0.7 : 1 },
-          ]}
-        >
-          <SquircleView
-            style={[
-              styles.createButton,
-              { backgroundColor: theme.colors.primary },
-            ]}
-            cornerSmoothing={1}
-          >
-            <Ionicons name="camera" size={18} color={theme.colors.onPrimary} />
-            <Text
-              style={[
-                styles.createButtonText,
-                { color: theme.colors.onPrimary },
-              ]}
-            >
-              {isSubmitting ? "Creando..." : "Empezar Flashback"}
-            </Text>
-          </SquircleView>
-        </Pressable>
-      </View>
-    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { paddingHorizontal: 24, paddingTop: 0 },
-  centerContent: { alignItems: "center", marginTop: 60, gap: 12 },
-
-  titleBlock: { marginTop: 4, marginBottom: 4 },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
-  },
-  screenSubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    letterSpacing: 0.3,
-    marginTop: 2,
-  },
-  divider: { height: 1, marginTop: 16, marginBottom: 20 },
-
-  emptyContainer: { marginTop: 0 },
-  emptyCard: {
-    borderRadius: 24,
-    padding: 32,
-    alignItems: "center",
-  },
-  emptyIconContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 20,
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    letterSpacing: 0.1,
-    paddingHorizontal: 8,
-    marginBottom: 20,
-  },
-
-  featuresContainer: {
-    width: "100%",
-    gap: 12,
-    marginBottom: 24,
-  },
-  featureRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  featureIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  featureText: {
-    flex: 1,
-  },
-  featureTitle: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 14,
-    marginBottom: 1,
-  },
-  featureDesc: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-    letterSpacing: 0.1,
-  },
-
-  emptyButton: { width: "100%" },
-  emptyButtonInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 16,
-  },
-  emptyButtonText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 16,
-    letterSpacing: 0.3,
-  },
-
-  iconBadgeLarge: {
-    width: 96,
-    height: 96,
-    borderRadius: 28,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  skeletonIcon: {
-    width: 96,
-    height: 96,
-    borderRadius: 28,
-  },
-  skeletonTitle: {
-    width: 160,
-    height: 40,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  skeletonSubtitle: {
-    width: 210,
-    height: 16,
-    borderRadius: 8,
-  },
-  skeletonSelector: {
-    height: 42,
-    borderRadius: 12,
+  content: { paddingHorizontal: 24 },
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
     marginBottom: 12,
-  },
-  skeletonCard: {
-    borderRadius: 24,
-    padding: 32,
-    alignItems: "center",
-  },
-  skeletonLineLg: {
-    width: "72%",
-    height: 20,
-    borderRadius: 10,
-    marginTop: 20,
-    marginBottom: 10,
-  },
-  skeletonLineMd: {
-    width: "90%",
-    height: 14,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  skeletonLineSm: {
-    width: "56%",
-    height: 14,
-    borderRadius: 8,
-  },
-
-  title: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 22,
-    textAlign: "center",
-  },
-  subtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 15,
-    textAlign: "center",
-    lineHeight: 22,
-    paddingHorizontal: 16,
-  },
-  hint: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    textAlign: "center",
-    marginTop: 4,
-  },
-
-  countdownCard: {
-    paddingVertical: 20,
-    paddingHorizontal: 36,
-    borderRadius: 20,
-    marginTop: 8,
-  },
-  countdownText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 32,
-    letterSpacing: 2,
-    textAlign: "center",
-  },
-
-  ctaButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 16,
-    paddingHorizontal: 32,
-    borderRadius: 18,
-    marginTop: 8,
-  },
-  ctaText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 16,
-    letterSpacing: 0.3,
-  },
-
-  selectorButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-  },
-  selectorButtonText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-  },
-
-  archiveSheetContent: {
-    paddingHorizontal: 24,
-    paddingBottom: 16,
-  },
-  archiveSheetTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 18,
-    marginBottom: 12,
-  },
-  archiveSheetScroll: {
-    maxHeight: 400,
-  },
-  archiveSheetRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  archiveSheetName: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 15,
-    flex: 1,
-  },
-  archiveSheetMeta: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-  },
-  archiveSheetPhotos: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-  },
-
-  modalContent: { paddingHorizontal: 24, paddingBottom: 20, gap: 16 },
-  modalTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 22,
-    textAlign: "center",
-    marginBottom: 4,
-  },
-  fieldGroup: { gap: 8 },
-  fieldLabel: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.3,
-  },
-  inputContainer: {
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 2,
-  },
-  textInput: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 15,
-    paddingVertical: 12,
-  },
-  dateRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  dateCard: {
-    borderRadius: 16,
-    padding: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  dateCardHalf: { flex: 1 },
-  dateInfo: { flex: 1 },
-  dateLabel: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 11,
-    letterSpacing: 0.3,
-    marginBottom: 2,
-  },
-  dateValue: { fontFamily: "Archivo-SemiBold", fontSize: 14 },
-
-  limitToggleRow: { flexDirection: "row", gap: 10 },
-  limitOption: {
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-  },
-  limitOptionText: { fontFamily: "Archivo-SemiBold", fontSize: 14 },
-
-  createButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 16,
-    borderRadius: 16,
-    marginTop: 4,
-  },
-  createButtonText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 16,
-    letterSpacing: 0.3,
   },
 });

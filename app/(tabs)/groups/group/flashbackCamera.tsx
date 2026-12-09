@@ -1,15 +1,17 @@
 /**
  * Cámara Flashback
- * Captura fotos durante una fiesta flashback con la cámara del dispositivo.
+ * Captura fotos durante una fiesta flashback, con los controles en cristal oscuro como la
+ * Cámara de iOS y las últimas fotos del grupo, borrosas hasta el revelado.
  */
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router/react-navigation";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
+import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text, useTheme } from "react-native-paper";
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "react-native-paper";
 import Animated, {
   FadeIn,
   useAnimatedStyle,
@@ -19,11 +21,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CTAButton } from "@/components/ui/CTAButton";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
+import { StatusView } from "@/components/ui/StatusView";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
+import { ViewerButton, ViewerGlass } from "@/components/ui/ViewerGlass";
+import { useWidgetTone } from "@/components/widgets/visuals";
 import { supabase } from "@/lib/supabase";
 import { flashbackService } from "@/services/flashback.service";
-import { Image } from "expo-image";
+
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
@@ -41,7 +47,7 @@ export default function FlashbackCameraScreen() {
   }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const theme = useTheme();
+  const purple = useWidgetTone("purple");
 
   const { showSnackbar } = useSnackbar();
 
@@ -115,7 +121,7 @@ export default function FlashbackCameraScreen() {
         } as any);
       }
     } catch {}
-  }, [partyId, id]);
+  }, [partyId, id, router]);
 
   useFocusEffect(
     useCallback(() => {
@@ -262,36 +268,31 @@ export default function FlashbackCameraScreen() {
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
-        <View style={[styles.container, { backgroundColor: "#0A0A0A" }]}>
-          <View
-            style={[
-              styles.permissionContainer,
-              { paddingTop: insets.top + 60 },
-            ]}
-          >
-            <Ionicons name="camera-outline" size={64} color="#FFFFFF" />
-            <Text style={styles.permissionTitle}>Acceso a la cámara</Text>
-            <Text style={styles.permissionText}>
-              Necesitamos acceso a tu cámara para disparar fotos
-            </Text>
-            <Pressable
+        <StatusView
+          icon="camera-outline"
+          color={purple.accent}
+          title="Acceso a la cámara"
+          message={
+            permission && !permission.canAskAgain
+              ? "Activa la cámara para Closed en Ajustes y vuelve para sacar fotos del flashback."
+              : "Hace falta la cámara para sacar fotos del flashback."
+          }
+          onClose={() => router.back()}
+        >
+          {permission && !permission.canAskAgain ? (
+            <CTAButton
+              title="Abrir Ajustes"
+              iconName="settings-outline"
+              onPress={() => Linking.openSettings()}
+            />
+          ) : (
+            <CTAButton
+              title="Permitir cámara"
+              iconName="camera"
               onPress={requestPermission}
-              style={({ pressed }) => [{ opacity: pressed ? 0.8 : 1 }]}
-            >
-              <View
-                style={[
-                  styles.permissionButton,
-                  { backgroundColor: theme.colors.primary },
-                ]}
-              >
-                <Text style={styles.permissionButtonText}>Permitir cámara</Text>
-              </View>
-            </Pressable>
-            <Pressable onPress={() => router.back()}>
-              <Text style={styles.permissionBack}>Volver</Text>
-            </Pressable>
-          </View>
-        </View>
+            />
+          )}
+        </StatusView>
       </>
     );
   }
@@ -301,7 +302,7 @@ export default function FlashbackCameraScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={[styles.container, { backgroundColor: "#0A0A0A" }]}>
+      <View style={styles.container}>
         <CameraView
           ref={cameraRef}
           style={styles.camera}
@@ -312,45 +313,54 @@ export default function FlashbackCameraScreen() {
           }}
         >
           <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: "#FFFFFF" },
-              flashStyle,
-            ]}
+            style={[StyleSheet.absoluteFill, styles.flash, flashStyle]}
             pointerEvents="none"
           />
         </CameraView>
 
-        <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-          <Pressable onPress={() => router.back()} hitSlop={12}>
-            <Ionicons name="chevron-back" size={28} color="#FFFFFF" />
-          </Pressable>
+        {/* Arriba: volver, fotos del carrete y flash, en cristal oscuro como la Cámara */}
+        <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
+          <ViewerButton
+            icon="chevron-back"
+            label="Volver"
+            onPress={() => router.back()}
+          />
 
           <Animated.View style={counterStyle}>
-            <View style={styles.counterContainer}>
-              <Text style={styles.counterText}>
-                {shotsTaken}/{photoLimit}
-              </Text>
-            </View>
+            <ViewerGlass
+              style={styles.counter}
+              contentStyle={styles.counterContent}
+            >
+              <View
+                accessible
+                accessibilityLabel={`${shotsTaken} de ${photoLimit} fotos. Quedan ${remaining}.`}
+                style={styles.counterContent}
+              >
+                <Text style={styles.counterValue}>
+                  {shotsTaken}
+                  <Text style={styles.counterTotal}> / {photoLimit}</Text>
+                </Text>
+              </View>
+            </ViewerGlass>
           </Animated.View>
 
-          <Pressable
+          <ViewerButton
+            icon={flashEnabled ? "flash" : "flash-off"}
+            label={flashEnabled ? "Desactivar flash" : "Activar flash"}
+            color={flashEnabled ? "#FFD60A" : "#FFFFFF"}
             onPress={() => {
               setFlashEnabled((prev) => !prev);
               Haptics.selectionAsync();
             }}
-            hitSlop={12}
-          >
-            <Ionicons
-              name={flashEnabled ? "flash" : "flash-off"}
-              size={24}
-              color={flashEnabled ? "#FFD700" : "#FFFFFF60"}
-            />
-          </Pressable>
+          />
         </View>
 
         <View
-          style={[styles.bottomSection, { paddingBottom: insets.bottom + 16 }]}
+          style={[
+            styles.bottomSection,
+            { paddingBottom: Math.max(insets.bottom, 12) + 12 },
+          ]}
+          pointerEvents="box-none"
         >
           {activityFeed.length > 0 && (
             <ScrollView
@@ -358,49 +368,48 @@ export default function FlashbackCameraScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.feedContainer}
               style={styles.feedScroll}
+              accessibilityLabel="Últimas fotos del grupo"
             >
               {activityFeed.slice(0, 10).map((item, index) => (
                 <Animated.View
                   key={`${item.taken_at}-${index}`}
                   entering={FadeIn.duration(300).delay(index * 50)}
+                  style={styles.feedCard}
+                  accessible
+                  accessibilityLabel={`${item.user_name}, ${timeAgo(item.taken_at)}`}
                 >
-                  <View style={styles.feedCard}>
-                    {item.photo_url ? (
-                      <>
-                        <Image
-                          source={{ uri: item.photo_url }}
-                          style={StyleSheet.absoluteFill}
-                          contentFit="cover"
-                          blurRadius={8}
-                          transition={200}
-                        />
-                        <View style={{ flex: 1 }} />
-                      </>
-                    ) : (
-                      <View style={styles.feedBlurPlaceholder}>
-                        <Ionicons
-                          name="image"
-                          size={20}
-                          color="rgba(255,255,255,0.15)"
-                        />
-                      </View>
-                    )}
-                    <View style={styles.feedCardInfo}>
-                      <UserAvatar
-                        uri={item.avatar_url}
-                        name={item.user_name}
-                        seed={getAvatarSeed(item.user_id, id)}
-                        size={22}
-                        borderRadius={7}
+                  {item.photo_url ? (
+                    <Image
+                      source={{ uri: item.photo_url }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      blurRadius={8}
+                      transition={200}
+                    />
+                  ) : (
+                    <View style={styles.feedPlaceholder}>
+                      <Ionicons
+                        name="image"
+                        size={20}
+                        color="rgba(255,255,255,0.2)"
                       />
-                      <View style={styles.feedCardTextBlock}>
-                        <Text style={styles.feedCardName} numberOfLines={1}>
-                          {item.user_name}
-                        </Text>
-                        <Text style={styles.feedCardTime} numberOfLines={1}>
-                          {timeAgo(item.taken_at)}
-                        </Text>
-                      </View>
+                    </View>
+                  )}
+                  <View style={styles.feedInfo}>
+                    <UserAvatar
+                      uri={item.avatar_url}
+                      name={item.user_name}
+                      seed={getAvatarSeed(item.user_id, id)}
+                      size={22}
+                      borderRadius={11}
+                    />
+                    <View style={styles.feedText}>
+                      <Text style={styles.feedName} numberOfLines={1}>
+                        {item.user_name}
+                      </Text>
+                      <Text style={styles.feedTime} numberOfLines={1}>
+                        {timeAgo(item.taken_at)}
+                      </Text>
                     </View>
                   </View>
                 </Animated.View>
@@ -409,45 +418,39 @@ export default function FlashbackCameraScreen() {
           )}
 
           <View style={styles.shutterRow}>
-            <View style={{ width: 44 }} />
+            <View style={styles.shutterSide} />
 
             <Pressable
               onPress={handleTakePhoto}
               disabled={isTaking || remaining <= 0}
+              accessibilityRole="button"
+              accessibilityLabel="Hacer foto"
+              accessibilityState={{ disabled: isTaking || remaining <= 0 }}
               style={({ pressed }) => [
                 styles.shutterButton,
                 {
-                  opacity:
-                    isTaking || remaining <= 0 ? 0.4 : pressed ? 0.85 : 1,
+                  opacity: isTaking || remaining <= 0 ? 0.4 : 1,
                   transform: [{ scale: pressed && !isTaking ? 0.92 : 1 }],
                 },
               ]}
             >
-              <View
-                style={[
-                  styles.shutterInner,
-                  { backgroundColor: theme.colors.primary },
-                ]}
-              />
+              <View style={styles.shutterInner} />
             </Pressable>
 
-            <Pressable
-              onPress={() => {
-                setFacing((prev) => (prev === "back" ? "front" : "back"));
-                Haptics.selectionAsync();
-              }}
-              style={({ pressed }) => [
-                styles.flipButton,
-                { opacity: pressed ? 0.7 : 1 },
-              ]}
-              hitSlop={12}
-            >
-              <Ionicons
-                name="camera-reverse-outline"
-                size={26}
-                color="#FFFFFF"
+            <View style={styles.shutterSide}>
+              <ViewerButton
+                icon="camera-reverse-outline"
+                label={
+                  facing === "back"
+                    ? "Usar la cámara delantera"
+                    : "Usar la cámara trasera"
+                }
+                onPress={() => {
+                  setFacing((prev) => (prev === "back" ? "front" : "back"));
+                  Haptics.selectionAsync();
+                }}
               />
-            </Pressable>
+            </View>
           </View>
         </View>
       </View>
@@ -456,8 +459,9 @@ export default function FlashbackCameraScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: "#000000" },
   camera: { flex: 1 },
+  flash: { backgroundColor: "#FFFFFF" },
 
   topBar: {
     position: "absolute",
@@ -467,24 +471,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    backgroundColor: "rgba(0,0,0,0.3)",
-  },
-
-  counterContainer: {
-    backgroundColor: "rgba(0,0,0,0.6)",
     paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.15)",
   },
-  counterText: {
+  counter: { height: 44, borderRadius: 22 },
+  counterContent: { paddingHorizontal: 18 },
+  counterValue: {
     fontFamily: "Archivo-Bold",
-    fontSize: 18,
+    fontSize: 17,
     color: "#FFFFFF",
-    letterSpacing: 3,
+    fontVariant: ["tabular-nums"],
+  },
+  counterTotal: {
+    fontFamily: "Archivo-Medium",
+    color: "rgba(255,255,255,0.6)",
   },
 
   bottomSection: {
@@ -492,112 +491,68 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    paddingTop: 12,
+    gap: 16,
   },
 
-  feedScroll: { maxHeight: 90, marginBottom: 16 },
-  feedContainer: { paddingHorizontal: 16, gap: 10 },
+  feedScroll: { flexGrow: 0 },
+  feedContainer: { paddingHorizontal: 16, gap: 8 },
   feedCard: {
-    width: 140,
+    width: 136,
     height: 80,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(44,44,46,0.92)",
+    justifyContent: "flex-end",
   },
-  feedBlurPlaceholder: {
-    flex: 1,
+  feedPlaceholder: {
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.04)",
   },
-  feedCardInfo: {
+  feedInfo: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 8,
     paddingVertical: 6,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(0,0,0,0.45)",
   },
-  feedCardTextBlock: { flex: 1 },
-  feedCardName: {
+  feedText: { flex: 1 },
+  feedName: {
     fontFamily: "Archivo-SemiBold",
-    fontSize: 11,
+    fontSize: 12,
     color: "#FFFFFF",
   },
-  feedCardTime: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 9,
-    color: "rgba(255,255,255,0.6)",
+  feedTime: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 11,
+    color: "rgba(255,255,255,0.7)",
   },
 
   shutterRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 40,
-    paddingVertical: 8,
+    paddingHorizontal: 32,
   },
-  flipButton: {
+  shutterSide: {
     width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.15)",
-    justifyContent: "center",
     alignItems: "center",
   },
+  // Disparador como el de la Cámara de iOS: aro blanco y círculo blanco dentro
   shutterButton: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 78,
+    height: 78,
+    borderRadius: 39,
     borderWidth: 4,
     borderColor: "#FFFFFF",
     justifyContent: "center",
     alignItems: "center",
   },
   shutterInner: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-  },
-
-  permissionContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 40,
-    gap: 16,
-  },
-  permissionTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 22,
-    color: "#FFFFFF",
-    marginTop: 8,
-  },
-  permissionText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 15,
-    color: "rgba(255,255,255,0.7)",
-    textAlign: "center",
-    lineHeight: 22,
-  },
-  permissionButton: {
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    borderRadius: 16,
-    marginTop: 8,
-  },
-  permissionButtonText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 16,
-    color: "#FFFFFF",
-  },
-  permissionBack: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    color: "rgba(255,255,255,0.6)",
-    marginTop: 8,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: "#FFFFFF",
   },
 });

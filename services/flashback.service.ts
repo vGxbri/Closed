@@ -4,6 +4,7 @@
  */
 
 import { supabase } from "../lib/supabase";
+import { preparePhoto } from "../lib/mediaProcessing";
 import { uploadMediaToStorage } from "../lib/storage";
 import { groupsService } from "./groups.service";
 import {
@@ -16,6 +17,15 @@ import {
 } from "../types/database";
 
 const BUCKET = "gallery";
+
+/**
+ * Miniatura de una foto de flashback: mismo nombre, en la subcarpeta thumbs de su fiesta.
+ * Las fotos anteriores a las miniaturas no la tienen; quien la pinte debe volver a la foto entera.
+ */
+export const getFlashbackThumbUrl = (photoUrl: string): string => {
+  const slash = photoUrl.lastIndexOf("/");
+  return `${photoUrl.slice(0, slash)}/thumbs/${photoUrl.slice(slash + 1)}`;
+};
 
 class FlashbackService {
   computeStatus(party: FlashbackParty): FlashbackPartyStatus {
@@ -303,13 +313,32 @@ class FlashbackService {
     const shotNumber = currentCount + 1;
     const fileName = `${shotNumber}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.jpg`;
 
+    // Como en el archivo: foto reducida a 2048 px y miniatura para la cuadrícula
+    let prepared: { uri: string; thumbnailUri: string | null };
+    try {
+      prepared = await preparePhoto(photoUri);
+    } catch {
+      prepared = { uri: photoUri, thumbnailUri: null };
+    }
+
     const result = await uploadMediaToStorage({
       bucket: BUCKET,
       folder: `flashback/${partyId}`,
-      uri: photoUri,
+      uri: prepared.uri,
       fileName,
       contentType: "image/jpeg",
     });
+
+    // La miniatura sube en segundo plano para no frenar el siguiente disparo
+    if (prepared.thumbnailUri) {
+      uploadMediaToStorage({
+        bucket: BUCKET,
+        folder: `flashback/${partyId}/thumbs`,
+        uri: prepared.thumbnailUri,
+        fileName,
+        contentType: "image/jpeg",
+      }).catch(() => {});
+    }
 
     const { data: photo, error } = await supabase
       .from("flashback_photos")
@@ -401,10 +430,12 @@ class FlashbackService {
     const photos = await this.getPartyPhotos(partyId);
 
     if (photos.length > 0) {
+      // Cada foto y su miniatura (las antiguas no la tienen y se ignora)
+      const marker = `/storage/v1/object/public/${BUCKET}/`;
       const storagePaths = photos
-        .map((p) => {
-          const marker = `/storage/v1/object/public/${BUCKET}/`;
-          const parts = p.photo_url.split(marker);
+        .flatMap((p) => [p.photo_url, getFlashbackThumbUrl(p.photo_url)])
+        .map((url) => {
+          const parts = url.split(marker);
           return parts.length === 2 ? parts[1] : null;
         })
         .filter(Boolean) as string[];
