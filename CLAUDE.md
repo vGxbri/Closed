@@ -64,6 +64,13 @@ En `components/ui/`: `CircleButton`, `FloatingTopBar`, `StepTitle`, `GroupCover`
 
 Los nombres de miembro son distintos en cada grupo: usar `getMemberDisplayName` de `lib/memberProfile`.
 
+## Carga de datos
+
+- Pintar lo último conocido y refrescar por detrás: `useCachedState` / `readCache` de `lib/queryCache` (caché en memoria, se vacía al cerrar sesión). El esqueleto solo sale si no hay nada guardado; nunca volver a poner `isLoading` a `true` al refrescar.
+- Refresco al volver a una pantalla: `hooks/useRefreshOnFocus` (salta el primer foco, que ya cubre la carga inicial).
+- Tiempo real: crear canales con `realtimeChannel` de `lib/realtime`. Con `supabase.channel` y un nombre fijo, salir y volver rápido reutiliza el canal que se está cerrando y la suscripción se queda muerta.
+- Las pestañas del grupo leen el id con `hooks/useGroupRouteId`: los parámetros globales cambian al abrir encima una pantalla con otro `id` (un premio).
+
 ## Pendiente
 
 - Eliminar cuenta desde la app (requisito 5.1.1 del App Store).
