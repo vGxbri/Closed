@@ -77,10 +77,10 @@ export default function FlashbackScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateSheet, setShowCreateSheet] = useState(false);
 
+  // El esqueleto solo sale en la primera carga: al volver se refresca por detrás
   const loadParty = useCallback(async () => {
     if (!id) return;
     try {
-      setIsLoading(true);
       const [active, archived] = await Promise.all([
         flashbackService.getActiveParty(id),
         flashbackService.getPartyArchive(id),

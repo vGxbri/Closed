@@ -10,6 +10,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import { CustomHeader } from "@/components/ui/CustomHeader";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import {
   buildCalendarMonthLayout,
   CALENDAR_EVENT_MARKER_GAP,
@@ -43,7 +45,8 @@ import {
   getMondayBasedOffset,
 } from "@/lib/calendarMonthLayout";
 import { getEventScheduleCompact } from "@/lib/eventSchedule";
-import { supabase } from "@/lib/supabase";
+import { realtimeChannel } from "@/lib/realtime";
+import { isCached, readCache, writeCache } from "@/lib/queryCache";
 import { eventsService } from "@/services/events.service";
 import {
   CalendarEventWithDetails,
@@ -536,32 +539,36 @@ export default function CalendarScreen() {
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const [currentMonth, setCurrentMonth] = useState(today.getMonth());
   const [selectedDate, setSelectedDate] = useState(today);
-  const [events, setEvents] = useState<CalendarEventWithDetails[]>([]);
+  // El mes en curso se guarda para pintar la agenda al momento al volver a ella
+  const [events, setEvents] = useState<CalendarEventWithDetails[]>(
+    () =>
+      readCache(`calendar:${id}:${today.getFullYear()}-${today.getMonth()}`) ??
+      [],
+  );
   const [dayEvents, setDayEvents] = useState<CalendarEventWithDetails[]>([]);
   const [dayPhotos, setDayPhotos] = useState<GalleryImageWithUser[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(
+    () =>
+      !isCached(`calendar:${id}:${today.getFullYear()}-${today.getMonth()}`),
+  );
   const [isLoadingDayEvents, setIsLoadingDayEvents] = useState(false);
   const [isLoadingDay, setIsLoadingDay] = useState(false);
 
-  const isFirstLoad = useRef(true);
-
+  // El esqueleto del mes solo sale en la primera carga, sin nada guardado
   const fetchMonthEvents = useCallback(async () => {
     if (!id) return;
     try {
-      if (isFirstLoad.current) {
-        setIsLoading(true);
-      }
       const data = await eventsService.getGroupEvents(
         id,
         currentYear,
         currentMonth,
       );
       setEvents(data);
+      writeCache(`calendar:${id}:${currentYear}-${currentMonth}`, data);
     } catch {
       showSnackbar("Error al cargar los eventos", "error");
     } finally {
       setIsLoading(false);
-      isFirstLoad.current = false;
     }
   }, [id, currentYear, currentMonth, showSnackbar]);
 
@@ -569,51 +576,72 @@ export default function CalendarScreen() {
     fetchMonthEvents();
   }, [fetchMonthEvents]);
 
-  const fetchDayEvents = useCallback(async () => {
-    if (!id) return;
-    try {
-      setIsLoadingDayEvents(true);
-      const data = await eventsService.getEventsForDate(id, selectedDate);
-      setDayEvents(data);
-    } catch {
-      showSnackbar("Error al cargar los eventos del día", "error");
-    } finally {
-      setIsLoadingDayEvents(false);
-    }
-  }, [id, selectedDate, showSnackbar]);
+  // Al volver a la pantalla o con cambios en tiempo real se refresca en silencio,
+  // sin esqueleto ni vaciar lo que ya se ve
+  const fetchDayEvents = useCallback(
+    async (silent = false) => {
+      if (!id) return;
+      try {
+        if (!silent) setIsLoadingDayEvents(true);
+        const data = await eventsService.getEventsForDate(id, selectedDate);
+        setDayEvents(data);
+      } catch {
+        showSnackbar("Error al cargar los eventos del día", "error");
+      } finally {
+        setIsLoadingDayEvents(false);
+      }
+    },
+    [id, selectedDate, showSnackbar],
+  );
 
   useEffect(() => {
     fetchDayEvents();
   }, [fetchDayEvents]);
 
-  const fetchDayPhotos = useCallback(async () => {
-    if (!id) return;
-    try {
-      setIsLoadingDay(true);
-      setDayPhotos([]);
-      const photos = await eventsService.getGalleryImagesForDate(
-        id,
-        selectedDate,
-      );
-      setDayPhotos(photos);
-    } catch {
-    } finally {
-      setIsLoadingDay(false);
-    }
-  }, [id, selectedDate]);
+  const fetchDayPhotos = useCallback(
+    async (silent = false) => {
+      if (!id) return;
+      try {
+        if (!silent) {
+          setIsLoadingDay(true);
+          setDayPhotos([]);
+        }
+        const photos = await eventsService.getGalleryImagesForDate(
+          id,
+          selectedDate,
+        );
+        setDayPhotos(photos);
+      } catch {
+      } finally {
+        setIsLoadingDay(false);
+      }
+    },
+    [id, selectedDate],
+  );
 
   useEffect(() => {
     fetchDayPhotos();
   }, [fetchDayPhotos]);
 
+  useRefreshOnFocus(() => {
+    fetchMonthEvents();
+    fetchDayEvents(true);
+    fetchDayPhotos(true);
+  });
+
+  // El canal se mantiene aunque cambien el mes o el día: avisa a la versión
+  // más reciente de las cargas
+  const onEventsChangedRef = useRef(() => {});
+  useLayoutEffect(() => {
+    onEventsChangedRef.current = () => {
+      fetchMonthEvents();
+      fetchDayEvents(true);
+    };
+  });
+
   useFocusEffect(
     useCallback(() => {
-      fetchMonthEvents();
-      fetchDayEvents();
-      fetchDayPhotos();
-
-      const subscription = supabase
-        .channel(`calendar-events-realtime:${id}`)
+      const subscription = realtimeChannel(`calendar-events-realtime:${id}`)
         .on(
           "postgres_changes",
           {
@@ -622,17 +650,14 @@ export default function CalendarScreen() {
             table: "events",
             filter: `group_id=eq.${id}`,
           },
-          () => {
-            fetchMonthEvents();
-            fetchDayEvents();
-          },
+          () => onEventsChangedRef.current(),
         )
         .subscribe();
 
       return () => {
         subscription.unsubscribe();
       };
-    }, [id, fetchMonthEvents, fetchDayEvents, fetchDayPhotos]),
+    }, [id]),
   );
 
   const handleSelectDate = useCallback((date: Date) => {

@@ -80,6 +80,7 @@ import { ZoomFrame } from "@/components/ui/ZoomFrame";
 import { useAuth, useGroup } from "@/hooks";
 import { useVideoThumbnail } from "@/hooks/useVideoThumbnail";
 import { canProcessMedia } from "@/lib/mediaProcessing";
+import { isCached, readCache, writeCache } from "@/lib/queryCache";
 import { GALLERY_PAGE_SIZE, galleryService } from "@/services/gallery.service";
 import { GalleryImageWithUser } from "@/types/database";
 
@@ -275,6 +276,12 @@ const GalleryCell = React.memo<GalleryCellProps>(
 GalleryCell.displayName = "GalleryCell";
 
 // Hueco de la primera carga: la misma rejilla, sin contenido
+type GalleryCache = {
+  images: GalleryImageWithUser[];
+  totalCount: number;
+  storageUsed: number;
+};
+
 const SkeletonGrid = React.memo(({ size }: { size: number }) => {
   const theme = useTheme();
   const fill = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
@@ -1301,8 +1308,13 @@ export default function GalleryScreen() {
     (windowWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
   );
 
-  const [allImages, setImages] = useState<GalleryImageWithUser[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // La primera página y los totales se guardan para abrir la galería al momento
+  const cacheKey = `gallery:${id}`;
+  const cached = readCache<GalleryCache>(cacheKey);
+  const [allImages, setImages] = useState<GalleryImageWithUser[]>(
+    () => cached?.images ?? [],
+  );
+  const [isLoading, setIsLoading] = useState(() => !isCached(cacheKey));
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
   const [uploadProgress, setUploadProgress] = useState<{
@@ -1310,8 +1322,10 @@ export default function GalleryScreen() {
     total: number;
   } | null>(null);
   const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(() =>
+    cached ? cached.images.length >= GALLERY_PAGE_SIZE : true,
+  );
+  const [totalCount, setTotalCount] = useState(() => cached?.totalCount ?? 0);
 
   const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
   const [viewerVisible, setViewerVisible] = useState(false);
@@ -1319,7 +1333,18 @@ export default function GalleryScreen() {
   // Celda del archivo abierto en el visor, oculta mientras tanto
   const [hiddenId, setHiddenId] = useState<string | null>(null);
   const cellRefs = useRef(new Map<string, View>());
-  const [storageUsed, setStorageUsed] = useState(0);
+  const [storageUsed, setStorageUsed] = useState(
+    () => cached?.storageUsed ?? 0,
+  );
+
+  useEffect(() => {
+    if (isLoading) return;
+    writeCache<GalleryCache>(cacheKey, {
+      images: allImages.slice(0, GALLERY_PAGE_SIZE),
+      totalCount,
+      storageUsed,
+    });
+  }, [cacheKey, isLoading, allImages, totalCount, storageUsed]);
 
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);

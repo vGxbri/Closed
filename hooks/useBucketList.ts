@@ -3,61 +3,60 @@
  * Metas del grupo con filtros y suscripción realtime a Supabase.
  */
 
-import { useState, useCallback, useRef, useMemo } from 'react';
+import { useState, useCallback, useMemo } from "react";
 import { useFocusEffect } from "expo-router/react-navigation";
-import { supabase } from '../lib/supabase';
-import { bucketListService } from '../services/bucketList.service';
+import { isCached, useCachedState } from "../lib/queryCache";
+import { realtimeChannel } from "../lib/realtime";
+import { bucketListService } from "../services/bucketList.service";
 import {
   BucketListItem,
   BucketListCategory,
   CreateBucketListItemInput,
-} from '../types/database';
+} from "../types/database";
 
+// Los planes guardados se pintan al momento y se refrescan por detrás: el
+// esqueleto solo sale la primera vez, sin nada que mostrar
 export function useBucketList(groupId: string) {
-  const [items, setItems] = useState<BucketListItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeCategory, setActiveCategory] = useState<BucketListCategory | null>(null);
-  const isFirstLoadRef = useRef(true);
+  const cacheKey = `bucket-list:${groupId}`;
+  const [items, setItems] = useCachedState<BucketListItem[]>(cacheKey, []);
+  const [isLoading, setIsLoading] = useState(() => !isCached(cacheKey));
+  const [activeCategory, setActiveCategory] =
+    useState<BucketListCategory | null>(null);
 
   const fetchItems = useCallback(async () => {
     if (!groupId) return;
     try {
-      if (isFirstLoadRef.current) {
-        setIsLoading(true);
-      }
       const data = await bucketListService.getItems(groupId);
       setItems(data);
-      isFirstLoadRef.current = false;
     } catch {
     } finally {
       setIsLoading(false);
     }
-  }, [groupId]);
+  }, [groupId, setItems]);
 
   useFocusEffect(
     useCallback(() => {
       fetchItems();
 
-      const subscription = supabase
-        .channel(`bucket-list-realtime:${groupId}`)
+      const subscription = realtimeChannel(`bucket-list-realtime:${groupId}`)
         .on(
-          'postgres_changes',
+          "postgres_changes",
           {
-            event: '*',
-            schema: 'public',
-            table: 'bucket_list_items',
+            event: "*",
+            schema: "public",
+            table: "bucket_list_items",
             filter: `group_id=eq.${groupId}`,
           },
           () => {
             fetchItems();
-          }
+          },
         )
         .subscribe();
 
       return () => {
         subscription.unsubscribe();
       };
-    }, [fetchItems, groupId])
+    }, [fetchItems, groupId]),
   );
 
   const filteredItems = useMemo(() => {
@@ -67,22 +66,22 @@ export function useBucketList(groupId: string) {
 
   const pendingItems = useMemo(
     () => filteredItems.filter((item) => !item.is_completed),
-    [filteredItems]
+    [filteredItems],
   );
 
   const completedItems = useMemo(
     () => filteredItems.filter((item) => item.is_completed),
-    [filteredItems]
+    [filteredItems],
   );
 
   const pendingCount = useMemo(
     () => items.filter((item) => !item.is_completed).length,
-    [items]
+    [items],
   );
 
   const completedCount = useMemo(
     () => items.filter((item) => item.is_completed).length,
-    [items]
+    [items],
   );
 
   const addItem = useCallback(
@@ -91,7 +90,7 @@ export function useBucketList(groupId: string) {
       setItems((prev) => [newItem, ...prev]);
       return newItem;
     },
-    []
+    [setItems],
   );
 
   const toggleItem = useCallback(
@@ -106,8 +105,8 @@ export function useBucketList(groupId: string) {
                   ? new Date().toISOString()
                   : null,
               }
-            : item
-        )
+            : item,
+        ),
       );
 
       try {
@@ -119,17 +118,15 @@ export function useBucketList(groupId: string) {
               ? {
                   ...item,
                   is_completed: currentlyCompleted,
-                  completed_at: currentlyCompleted
-                    ? item.completed_at
-                    : null,
+                  completed_at: currentlyCompleted ? item.completed_at : null,
                 }
-              : item
-          )
+              : item,
+          ),
         );
         throw e;
       }
     },
-    []
+    [setItems],
   );
 
   const deleteItem = useCallback(
@@ -146,7 +143,7 @@ export function useBucketList(groupId: string) {
         throw e;
       }
     },
-    [items]
+    [items, setItems],
   );
 
   return {

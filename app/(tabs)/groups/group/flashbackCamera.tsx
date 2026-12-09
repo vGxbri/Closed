@@ -27,7 +27,7 @@ import { StatusView } from "@/components/ui/StatusView";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { ViewerButton, ViewerGlass } from "@/components/ui/ViewerGlass";
 import { useWidgetTone } from "@/components/widgets/visuals";
-import { supabase } from "@/lib/supabase";
+import { realtimeChannel } from "@/lib/realtime";
 import { flashbackService } from "@/services/flashback.service";
 
 function timeAgo(dateStr: string): string {
@@ -132,8 +132,7 @@ export default function FlashbackCameraScreen() {
   useEffect(() => {
     if (!partyId) return;
 
-    const photosSubscription = supabase
-      .channel(`flashback-photos-${partyId}`)
+    const photosSubscription = realtimeChannel(`flashback-photos-${partyId}`)
       .on(
         "postgres_changes",
         {
@@ -148,8 +147,9 @@ export default function FlashbackCameraScreen() {
       )
       .subscribe();
 
-    const partySubscription = supabase
-      .channel(`flashback-party-status-${partyId}`)
+    const partySubscription = realtimeChannel(
+      `flashback-party-status-${partyId}`,
+    )
       .on(
         "postgres_changes",
         {

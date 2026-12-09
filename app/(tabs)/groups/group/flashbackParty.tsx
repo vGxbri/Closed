@@ -688,10 +688,10 @@ export default function FlashbackPartyScreen() {
     } catch {}
   }, []);
 
+  // Solo la primera carga cuenta como carga: al volver se refresca por detrás
   const loadData = useCallback(async () => {
     if (!id) return;
     try {
-      setIsLoading(true);
       const [archived, active] = await Promise.all([
         flashbackService.getPartyArchive(id),
         flashbackService.getActiveParty(id),

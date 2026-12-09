@@ -5,8 +5,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import React, { useCallback, useMemo, useState, useRef } from "react";
+import {
+  Stack,
+  useLocalSearchParams,
+  useRouter,
+  useFocusEffect,
+} from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -28,6 +33,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CustomHeader } from "@/components/ui/CustomHeader";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { useAuth, useGroup } from "@/hooks";
+import { isCached, useCachedState } from "@/lib/queryCache";
 import { notesService } from "@/services/notes.service";
 import { Note, NoteBlock } from "@/types/database";
 
@@ -62,7 +68,7 @@ const getContentPreview = (content: NoteBlock[]): string => {
 };
 
 const getChecklistProgress = (
-  content: NoteBlock[]
+  content: NoteBlock[],
 ): { total: number; checked: number } | null => {
   let total = 0;
   let checked = 0;
@@ -106,16 +112,17 @@ interface NoteCardProps {
 const NoteCard = React.memo<NoteCardProps>(
   ({ note, index, onPress, onLongPress }) => {
     const theme = useTheme();
-    const preview = useMemo(() => getContentPreview(note.content), [note.content]);
+    const preview = useMemo(
+      () => getContentPreview(note.content),
+      [note.content],
+    );
     const progress = useMemo(
       () => getChecklistProgress(note.content),
-      [note.content]
+      [note.content],
     );
 
     return (
-      <Animated.View
-        entering={FadeInDown.duration(350).delay(80 + index * 50)}
-      >
+      <Animated.View entering={FadeInDown.duration(350).delay(80 + index * 50)}>
         <Pressable
           onPress={onPress}
           onLongPress={onLongPress}
@@ -140,17 +147,11 @@ const NoteCard = React.memo<NoteCardProps>(
             ]}
             cornerSmoothing={1}
           >
-
             {note.is_pinned && (
               <View style={styles.pinBadge}>
-                <Ionicons
-                  name="pin"
-                  size={12}
-                  color={theme.colors.primary}
-                />
+                <Ionicons name="pin" size={12} color={theme.colors.primary} />
               </View>
             )}
-
 
             <Text
               style={[styles.noteTitle, { color: theme.colors.onSurface }]}
@@ -158,7 +159,6 @@ const NoteCard = React.memo<NoteCardProps>(
             >
               {note.title || "Sin título"}
             </Text>
-
 
             <Text
               style={[
@@ -170,14 +170,8 @@ const NoteCard = React.memo<NoteCardProps>(
               {preview}
             </Text>
 
-
             <View style={styles.noteFooter}>
-              <Text
-                style={[
-                  styles.noteDate,
-                  { color: theme.colors.outline },
-                ]}
-              >
+              <Text style={[styles.noteDate, { color: theme.colors.outline }]}>
                 {formatRelativeDate(note.updated_at)}
               </Text>
 
@@ -214,7 +208,7 @@ const NoteCard = React.memo<NoteCardProps>(
         </Pressable>
       </Animated.View>
     );
-  }
+  },
 );
 NoteCard.displayName = "NoteCard";
 
@@ -231,10 +225,10 @@ export default function BlocScreen() {
     isAdmin || (group?.settings?.allow_member_create_notes ?? true);
 
   const backgroundRef = React.useRef(null);
-  const isFirstLoadRef = useRef(true);
-
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Las notas guardadas se pintan al momento y se refrescan por detrás: el
+  // esqueleto solo sale la primera vez, sin nada que mostrar
+  const [notes, setNotes] = useCachedState<Note[]>(`notes:${id}`, []);
+  const [isLoading, setIsLoading] = useState(() => !isCached(`notes:${id}`));
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Note | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -243,23 +237,19 @@ export default function BlocScreen() {
   const fetchNotes = useCallback(async () => {
     if (!id) return;
     try {
-      if (isFirstLoadRef.current) {
-        setIsLoading(true);
-      }
       const data = await notesService.getNotes(id);
       setNotes(data);
-      isFirstLoadRef.current = false;
     } catch {
       showSnackbar("Error al cargar las notas", "error");
     } finally {
       setIsLoading(false);
     }
-  }, [id, showSnackbar]);
+  }, [id, setNotes, showSnackbar]);
 
   useFocusEffect(
     useCallback(() => {
       fetchNotes();
-    }, [fetchNotes])
+    }, [fetchNotes]),
   );
 
   const handleCreateNote = useCallback(async () => {
@@ -267,7 +257,7 @@ export default function BlocScreen() {
     if (!canCreateNotes) {
       showSnackbar(
         "Solo los administradores pueden crear notas en este grupo",
-        "info"
+        "info",
       );
       return;
     }
@@ -290,17 +280,14 @@ export default function BlocScreen() {
         params: { id, noteId: note.id },
       } as any);
     },
-    [router, id]
+    [router, id],
   );
 
-  const handleLongPress = useCallback(
-    (note: Note) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      setLongPressedNote(note);
-      setModalVisible(true);
-    },
-    []
-  );
+  const handleLongPress = useCallback((note: Note) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setLongPressedNote(note);
+    setModalVisible(true);
+  }, []);
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!deleteTarget) return;
@@ -312,7 +299,7 @@ export default function BlocScreen() {
       showSnackbar("Error al eliminar la nota", "error");
     }
     setDeleteTarget(null);
-  }, [deleteTarget, showSnackbar]);
+  }, [deleteTarget, setNotes, showSnackbar]);
 
   const filteredNotes = useMemo(() => {
     if (!searchQuery.trim()) return notes;
@@ -320,7 +307,7 @@ export default function BlocScreen() {
     return notes.filter(
       (n) =>
         n.title.toLowerCase().includes(q) ||
-        getContentPreview(n.content).toLowerCase().includes(q)
+        getContentPreview(n.content).toLowerCase().includes(q),
     );
   }, [notes, searchQuery]);
 
@@ -342,14 +329,11 @@ export default function BlocScreen() {
           ]}
           showsVerticalScrollIndicator={false}
         >
-
           <Animated.View
             entering={FadeInUp.duration(500)}
             style={styles.titleBlock}
           >
-            <Text
-              style={[styles.screenTitle, { color: theme.colors.primary }]}
-            >
+            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>
               Bloc
             </Text>
             <Text
@@ -364,7 +348,6 @@ export default function BlocScreen() {
             </Text>
           </Animated.View>
 
-
           <Animated.View
             entering={FadeIn.duration(400).delay(50)}
             style={[
@@ -372,7 +355,6 @@ export default function BlocScreen() {
               { backgroundColor: theme.colors.outlineVariant },
             ]}
           />
-
 
           {!isLoading && notes.length > 0 && (
             <Animated.View
@@ -396,7 +378,10 @@ export default function BlocScreen() {
                   color={theme.colors.outline}
                 />
                 <TextInput
-                  style={[styles.searchInput, { color: theme.colors.onSurface }]}
+                  style={[
+                    styles.searchInput,
+                    { color: theme.colors.onSurface },
+                  ]}
                   placeholder="Buscar notas..."
                   placeholderTextColor={theme.colors.outline}
                   value={searchQuery}
@@ -414,7 +399,6 @@ export default function BlocScreen() {
               </SquircleView>
             </Animated.View>
           )}
-
 
           {isLoading ? (
             <View style={styles.noteList}>
@@ -457,10 +441,7 @@ export default function BlocScreen() {
                 </SquircleView>
 
                 <Text
-                  style={[
-                    styles.emptyTitle,
-                    { color: theme.colors.onSurface },
-                  ]}
+                  style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
                 >
                   {searchQuery ? "Sin resultados" : "Aún no hay notas"}
                 </Text>
@@ -526,7 +507,6 @@ export default function BlocScreen() {
           )}
         </ScrollView>
 
-
         {!isLoading && filteredNotes.length > 0 && canCreateNotes && (
           <Animated.View
             entering={FadeIn.duration(400).delay(300)}
@@ -554,17 +534,12 @@ export default function BlocScreen() {
                 ]}
                 cornerSmoothing={1}
               >
-                <Ionicons
-                  name="add"
-                  size={28}
-                  color={theme.colors.onPrimary}
-                />
+                <Ionicons name="add" size={28} color={theme.colors.onPrimary} />
               </SquircleView>
             </Pressable>
           </Animated.View>
         )}
       </BlurTargetView>
-
 
       <BottomSheetModal
         visible={modalVisible}
@@ -575,8 +550,16 @@ export default function BlocScreen() {
         blurTarget={backgroundRef}
       >
         {longPressedNote && (
-          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom + 24, 40) }]}>
-            <Text style={[styles.modalTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>
+          <View
+            style={[
+              styles.modalContent,
+              { paddingBottom: Math.max(insets.bottom + 24, 40) },
+            ]}
+          >
+            <Text
+              style={[styles.modalTitle, { color: theme.colors.onSurface }]}
+              numberOfLines={1}
+            >
               {longPressedNote.title || "Nota sin título"}
             </Text>
 
@@ -594,7 +577,11 @@ export default function BlocScreen() {
               <Pressable
                 style={({ pressed }) => [
                   styles.modalOption,
-                  { backgroundColor: pressed ? theme.colors.outlineVariant : "transparent" },
+                  {
+                    backgroundColor: pressed
+                      ? theme.colors.outlineVariant
+                      : "transparent",
+                  },
                 ]}
                 onPress={() => {
                   setModalVisible(false);
@@ -605,21 +592,26 @@ export default function BlocScreen() {
                         prev.map((n) =>
                           n.id === longPressedNote.id
                             ? { ...n, is_pinned: !n.is_pinned }
-                            : n
-                        )
+                            : n,
+                        ),
                       );
                       showSnackbar(
                         longPressedNote.is_pinned
                           ? "Nota desanclada"
                           : "Nota anclada",
-                        "success"
+                        "success",
                       );
                     })
-                    .catch(() => showSnackbar("Error al fijar la nota", "error"));
+                    .catch(() =>
+                      showSnackbar("Error al fijar la nota", "error"),
+                    );
                 }}
               >
                 <SquircleView
-                  style={[styles.modalIconBox, { backgroundColor: theme.colors.surface }]}
+                  style={[
+                    styles.modalIconBox,
+                    { backgroundColor: theme.colors.surface },
+                  ]}
                   cornerSmoothing={1}
                 >
                   <Ionicons
@@ -629,7 +621,10 @@ export default function BlocScreen() {
                   />
                 </SquircleView>
                 <Text
-                  style={[styles.modalOptionText, { color: theme.colors.onSurface }]}
+                  style={[
+                    styles.modalOptionText,
+                    { color: theme.colors.onSurface },
+                  ]}
                 >
                   {longPressedNote.is_pinned ? "Desanclar nota" : "Anclar nota"}
                 </Text>
@@ -637,11 +632,20 @@ export default function BlocScreen() {
 
               {(longPressedNote.created_by === user?.id || isAdmin) && (
                 <>
-                  <View style={[styles.modalDivider, { backgroundColor: theme.colors.outlineVariant }]} />
+                  <View
+                    style={[
+                      styles.modalDivider,
+                      { backgroundColor: theme.colors.outlineVariant },
+                    ]}
+                  />
                   <Pressable
                     style={({ pressed }) => [
                       styles.modalOption,
-                      { backgroundColor: pressed ? theme.colors.outlineVariant : "transparent" },
+                      {
+                        backgroundColor: pressed
+                          ? theme.colors.outlineVariant
+                          : "transparent",
+                      },
                     ]}
                     onPress={() => {
                       setModalVisible(false);
@@ -649,7 +653,10 @@ export default function BlocScreen() {
                     }}
                   >
                     <SquircleView
-                      style={[styles.modalIconBox, { backgroundColor: theme.colors.errorContainer }]}
+                      style={[
+                        styles.modalIconBox,
+                        { backgroundColor: theme.colors.errorContainer },
+                      ]}
                       cornerSmoothing={1}
                     >
                       <Ionicons
@@ -659,7 +666,10 @@ export default function BlocScreen() {
                       />
                     </SquircleView>
                     <Text
-                      style={[styles.modalOptionText, { color: theme.colors.error }]}
+                      style={[
+                        styles.modalOptionText,
+                        { color: theme.colors.error },
+                      ]}
                     >
                       Eliminar nota
                     </Text>
@@ -670,7 +680,6 @@ export default function BlocScreen() {
           </View>
         )}
       </BottomSheetModal>
-
 
       <ConfirmDialog
         visible={!!deleteTarget}
