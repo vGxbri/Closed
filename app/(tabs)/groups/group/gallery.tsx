@@ -37,6 +37,8 @@ import {
   ActivityIndicator,
   Dimensions,
   FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -60,6 +62,7 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
@@ -72,6 +75,8 @@ import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
 import { OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
+import { ZoomableImage } from "@/components/ui/ZoomableImage";
+import { ZoomFrame } from "@/components/ui/ZoomFrame";
 import { useAuth, useGroup } from "@/hooks";
 import { useVideoThumbnail } from "@/hooks/useVideoThumbnail";
 import { canProcessMedia } from "@/lib/mediaProcessing";
@@ -224,6 +229,7 @@ const GalleryCell = React.memo<GalleryCellProps>(
             source={preview}
             onLoad={handleLoad}
             recyclingKey={item.id}
+            cachePolicy="memory-disk"
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             transition={150}
@@ -726,13 +732,19 @@ const ViewerItem = React.memo(
     isVisible,
     onToggleUI,
     onActivePlayer,
+    onLoad,
+    onZoomChange,
   }: {
     item: GalleryImageWithUser;
     isVisible: boolean;
     onToggleUI: (force?: boolean) => void;
     onActivePlayer: React.Dispatch<React.SetStateAction<VideoPlayer | null>>;
+    /** La página ya está pintada: el visor puede cambiar la imagen viajera por ella. */
+    onLoad: (itemId: string) => void;
+    onZoomChange: (zoomed: boolean) => void;
   }) => {
     const preview = useMediaPreview(item);
+    const fit = getViewerRect(item);
 
     return (
       <View style={styles.viewerItemContainer}>
@@ -745,7 +757,15 @@ const ViewerItem = React.memo(
             onActivePlayer={onActivePlayer}
           />
         ) : (
-          <Pressable style={styles.imagePressable} onPress={() => onToggleUI()}>
+          <ZoomableImage
+            width={SCREEN_WIDTH}
+            height={SCREEN_HEIGHT}
+            contentWidth={fit.width}
+            contentHeight={fit.height}
+            onZoomChange={onZoomChange}
+            onTap={() => onToggleUI()}
+            accessibilityLabel={`Foto${item.uploader ? ` de ${item.uploader.display_name}` : ""}`}
+          >
             {/* La miniatura, ya en caché por la cuadrícula, se ve al instante mientras llega la foto */}
             <Image
               source={{ uri: item.media_url }}
@@ -754,11 +774,13 @@ const ViewerItem = React.memo(
               }
               placeholderContentFit="contain"
               recyclingKey={item.id}
+              cachePolicy="memory-disk"
+              onLoad={() => onLoad(item.id)}
               style={styles.viewerImage}
               contentFit="contain"
               transition={150}
             />
-          </Pressable>
+          </ZoomableImage>
         )}
       </View>
     );
@@ -778,6 +800,8 @@ const ZoomImage = React.memo(({ item }: { item: GalleryImageWithUser }) => {
       source={isPhoto ? { uri: item.media_url } : preview}
       placeholder={isPhoto ? preview : undefined}
       placeholderContentFit="cover"
+      recyclingKey={item.id}
+      cachePolicy="memory-disk"
       style={StyleSheet.absoluteFill}
       contentFit="cover"
     />
@@ -787,7 +811,6 @@ const ZoomImage = React.memo(({ item }: { item: GalleryImageWithUser }) => {
 ZoomImage.displayName = "ZoomImage";
 
 interface ViewerProps {
-  visible: boolean;
   images: GalleryImageWithUser[];
   initialIndex: number;
   /** Celda desde la que se abre, para crecer desde ella; null si no se pudo medir. */
@@ -807,9 +830,11 @@ interface ViewerProps {
 
 type ViewerPhase = "opening" | "open" | "closing";
 
+// Se monta al abrir el visor y se desmonta al cerrarlo, así que siempre empieza en el archivo
+// tocado. La imagen que viaja entre la celda y el visor está siempre montada con el archivo
+// actual: al cerrar ya está pintada y no parpadea
 const MediaViewer = React.memo<ViewerProps>(
   ({
-    visible,
     images,
     initialIndex,
     originRect,
@@ -823,14 +848,30 @@ const MediaViewer = React.memo<ViewerProps>(
     currentUserId,
   }) => {
     const insets = useSafeAreaInsets();
-    const [currentIndex, setCurrentIndex] = useState(0);
+    const [startRect] = useState(() => {
+      const item = images[initialIndex];
+      return originRect && item
+        ? { from: originRect, to: getViewerRect(item) }
+        : null;
+    });
+    const [currentIndex, setCurrentIndex] = useState(initialIndex);
     const [showUI, setShowUI] = useState(true);
     const [isDragging, setIsDragging] = useState(false);
+    // Con la foto acercada, deslizar mueve la foto: ni cambia de archivo ni cierra
+    const [zoomed, setZoomed] = useState(false);
     // opening: la miniatura crece desde su celda; open: el carrusel; closing: vuelve a su celda
-    const [phase, setPhase] = useState<ViewerPhase>("open");
-    const [zoomItem, setZoomItem] = useState<GalleryImageWithUser | null>(null);
+    const [phase, setPhase] = useState<ViewerPhase>(
+      startRect ? "opening" : "open",
+    );
+    // El carrusel se monta al terminar de crecer la miniatura: montarlo a la vez que empieza
+    // la animación le roba los primeros fotogramas y se nota un tirón al abrir
+    const [listMounted, setListMounted] = useState(!startRect);
     const [activePlayer, setActivePlayer] = useState<VideoPlayer | null>(null);
-    const closingRef = useRef(false);
+
+    // El carrusel se enseña cuando la miniatura ha llegado y la página está pintada
+    const openDoneRef = useRef(!startRect);
+    const pageLoadedRef = useRef(false);
+    const revealedRef = useRef(!startRect);
 
     // Arrastre para cerrar
     const translateX = useSharedValue(0);
@@ -840,133 +881,127 @@ const MediaViewer = React.memo<ViewerProps>(
     const backdrop = useSharedValue(0);
     // Contenido de las barras: se desvanece por dentro del cristal
     const ui = useSharedValue(0);
-    // Marco de la imagen que viaja entre la celda y el visor
-    const zoomX = useSharedValue(0);
-    const zoomY = useSharedValue(0);
-    const zoomW = useSharedValue(0);
-    const zoomH = useSharedValue(0);
-    const zoomOpacity = useSharedValue(1);
+    // Carrusel e imagen viajera: nunca se ven a la vez
+    const listOpacity = useSharedValue(startRect ? 0 : 1);
+    const zoomOpacity = useSharedValue(startRect ? 1 : 0);
+    // Marco de la imagen viajera; mientras el visor está abierto, el del archivo actual
+    const initialRect = startRect?.from ?? getViewerRect(images[initialIndex]);
+    const zoomX = useSharedValue(initialRect.x);
+    const zoomY = useSharedValue(initialRect.y);
+    const zoomW = useSharedValue(initialRect.width);
+    const zoomH = useSharedValue(initialRect.height);
 
     // Como en Fotos, las barras se van al arrastrar y durante las transiciones
-    const chromeVisible = visible && showUI && phase === "open" && !isDragging;
+    const chromeVisible = showUI && phase === "open" && !isDragging;
 
-    const finishOpen = useCallback(() => setPhase("open"), []);
-
-    const finishClose = useCallback(() => {
-      translateX.value = 0;
-      translateY.value = 0;
-      scale.value = 1;
-      closingRef.current = false;
-      setZoomItem(null);
-      setIsDragging(false);
+    const reveal = useCallback(() => {
+      if (revealedRef.current || !openDoneRef.current || !pageLoadedRef.current)
+        return;
+      revealedRef.current = true;
+      listOpacity.set(1);
+      // Un par de fotogramas después, para que la página ya esté en pantalla
+      zoomOpacity.set(withDelay(48, withTiming(0, { duration: 0 })));
       setPhase("open");
-      onClose();
-    }, [onClose, translateX, translateY, scale]);
+    }, [listOpacity, zoomOpacity]);
 
-    // Antes de pintar: así nunca se ve el carrusel un instante antes de que crezca la miniatura
+    const finishOpen = useCallback(() => {
+      openDoneRef.current = true;
+      setListMounted(true);
+      reveal();
+      // Si la foto o el vídeo tardan, se enseña el carrusel igualmente con su miniatura
+      setTimeout(() => {
+        pageLoadedRef.current = true;
+        reveal();
+      }, 350);
+    }, [reveal]);
+
+    const handlePageLoad = useCallback(
+      (itemId: string) => {
+        if (itemId !== images[initialIndex]?.id) return;
+        pageLoadedRef.current = true;
+        reveal();
+      },
+      [images, initialIndex, reveal],
+    );
+
+    // Antes de pintar: la miniatura empieza a crecer en el mismo fotograma en que se abre
     useLayoutEffect(() => {
-      if (!visible) return;
-      closingRef.current = false;
-      setShowUI(true);
-      setIsDragging(false);
-      setCurrentIndex(initialIndex);
-      translateX.value = 0;
-      translateY.value = 0;
-      scale.value = 1;
-      ui.value = 0;
-      backdrop.value = 0;
-
-      const item = images[initialIndex];
-      if (originRect && item) {
-        const target = getViewerRect(item);
-        zoomX.value = originRect.x;
-        zoomY.value = originRect.y;
-        zoomW.value = originRect.width;
-        zoomH.value = originRect.height;
-        zoomOpacity.value = 1;
-        setZoomItem(item);
-        setPhase("opening");
-
-        backdrop.value = withTiming(1, { duration: 250 });
-        zoomX.value = withSpring(target.x, ZOOM_SPRING);
-        zoomY.value = withSpring(target.y, ZOOM_SPRING);
-        zoomW.value = withSpring(target.width, ZOOM_SPRING);
-        zoomH.value = withSpring(target.height, ZOOM_SPRING, (finished) => {
-          if (finished) runOnJS(finishOpen)();
-        });
-      } else {
-        setPhase("open");
-        backdrop.value = withTiming(1, { duration: 200 });
+      if (!startRect) {
+        backdrop.set(withTiming(1, { duration: 200 }));
+        return;
       }
-      // Solo al abrir: borrar o cargar más fotos con el visor abierto no debe repetir la animación
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [visible]);
+      const { to } = startRect;
+      backdrop.set(withTiming(1, { duration: 250 }));
+      zoomX.set(withSpring(to.x, ZOOM_SPRING));
+      zoomY.set(withSpring(to.y, ZOOM_SPRING));
+      zoomW.set(withSpring(to.width, ZOOM_SPRING));
+      zoomH.set(
+        withSpring(to.height, ZOOM_SPRING, (finished) => {
+          if (finished) runOnJS(finishOpen)();
+        }),
+      );
+    }, [startRect, backdrop, zoomX, zoomY, zoomW, zoomH, finishOpen]);
 
     useEffect(() => {
-      ui.value = withTiming(chromeVisible ? 1 : 0, { duration: 200 });
+      ui.set(withTiming(chromeVisible ? 1 : 0, { duration: 200 }));
     }, [chromeVisible, ui]);
-
-    useEffect(() => {
-      const item = images[currentIndex];
-      if (visible && item) onCurrentChange(item.id);
-    }, [visible, currentIndex, images, onCurrentChange]);
 
     // Vuelve a su celda desde donde esté ahora, también a medio arrastre
     const beginClose = useCallback(async () => {
-      if (closingRef.current) return;
-      closingRef.current = true;
+      if (phase === "closing") return;
 
       const item = images[currentIndex] ?? images[0];
       if (!item) {
-        finishClose();
+        onClose();
         return;
       }
 
       const base = getViewerRect(item);
-      const s = scale.value;
-      const centerX = base.x + base.width / 2 + translateX.value;
-      const centerY = base.y + base.height / 2 + translateY.value;
-      const from = {
-        x: centerX - (base.width * s) / 2,
-        y: centerY - (base.height * s) / 2,
-        width: base.width * s,
-        height: base.height * s,
-      };
+      const s = scale.get();
+      const centerX = base.x + base.width / 2 + translateX.get();
+      const centerY = base.y + base.height / 2 + translateY.get();
 
-      zoomX.value = from.x;
-      zoomY.value = from.y;
-      zoomW.value = from.width;
-      zoomH.value = from.height;
-      zoomOpacity.value = 1;
-      setZoomItem(item);
+      // La imagen viajera ya muestra este archivo: se coloca donde está la página y se cambian
+      zoomX.set(centerX - (base.width * s) / 2);
+      zoomY.set(centerY - (base.height * s) / 2);
+      zoomW.set(base.width * s);
+      zoomH.set(base.height * s);
+      zoomOpacity.set(1);
+      listOpacity.set(0);
       setPhase("closing");
 
       const to = await getCellRect(item.id);
-      backdrop.value = withTiming(0, { duration: 250 });
+      backdrop.set(withTiming(0, { duration: 250 }));
 
       if (to) {
-        zoomX.value = withSpring(to.x, ZOOM_SPRING);
-        zoomY.value = withSpring(to.y, ZOOM_SPRING);
-        zoomW.value = withSpring(to.width, ZOOM_SPRING);
-        zoomH.value = withSpring(to.height, ZOOM_SPRING, (finished) => {
-          if (finished) runOnJS(finishClose)();
-        });
+        zoomX.set(withSpring(to.x, ZOOM_SPRING));
+        zoomY.set(withSpring(to.y, ZOOM_SPRING));
+        zoomW.set(withSpring(to.width, ZOOM_SPRING));
+        zoomH.set(
+          withSpring(to.height, ZOOM_SPRING, (finished) => {
+            if (finished) runOnJS(onClose)();
+          }),
+        );
       } else {
         // Su celda no está a la vista: se aleja hacia abajo y se desvanece
-        zoomY.value = withTiming(from.y + 80, { duration: 220 });
-        zoomOpacity.value = withTiming(0, { duration: 220 }, (finished) => {
-          if (finished) runOnJS(finishClose)();
-        });
+        zoomY.set(withTiming(zoomY.get() + 80, { duration: 220 }));
+        zoomOpacity.set(
+          withTiming(0, { duration: 220 }, (finished) => {
+            if (finished) runOnJS(onClose)();
+          }),
+        );
       }
     }, [
+      phase,
       images,
       currentIndex,
-      finishClose,
+      onClose,
       getCellRect,
       scale,
       translateX,
       translateY,
       backdrop,
+      listOpacity,
       zoomX,
       zoomY,
       zoomW,
@@ -974,67 +1009,92 @@ const MediaViewer = React.memo<ViewerProps>(
       zoomOpacity,
     ]);
 
-    const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
-      if (viewableItems.length > 0) {
-        setCurrentIndex(viewableItems[0].index);
-      }
-    }).current;
-
-    const viewabilityConfig = useRef({
-      itemVisiblePercentThreshold: 50,
-    }).current;
+    // Al pasar de archivo: se oculta su celda y la imagen viajera pasa a él, oculta,
+    // para tenerla lista al cerrar
+    const handleScrollEnd = (
+      event: NativeSyntheticEvent<NativeScrollEvent>,
+    ) => {
+      const index = Math.round(
+        event.nativeEvent.contentOffset.x / SCREEN_WIDTH,
+      );
+      const item = images[index];
+      if (!item || index === currentIndex) return;
+      setCurrentIndex(index);
+      onCurrentChange(item.id);
+      const rect = getViewerRect(item);
+      zoomX.set(rect.x);
+      zoomY.set(rect.y);
+      zoomW.set(rect.width);
+      zoomH.set(rect.height);
+    };
 
     // Como en Fotos: la foto sigue al dedo, encoge al bajar y el fondo se aclara
     const panGesture = Gesture.Pan()
-      .enabled(visible && phase === "open")
+      .enabled(phase === "open" && !zoomed)
+      .maxPointers(1)
       .activeOffsetY([-10, 10])
       .failOffsetX([-20, 20])
       .onStart(() => {
         runOnJS(setIsDragging)(true);
       })
       .onUpdate((event) => {
-        translateX.value = event.translationX;
-        translateY.value = event.translationY;
+        translateX.set(event.translationX);
+        translateY.set(event.translationY);
         const down = Math.max(event.translationY, 0);
-        scale.value = Math.max(0.6, 1 - down / (SCREEN_HEIGHT * 1.2));
-        backdrop.value = Math.max(
-          0,
-          1 - Math.abs(event.translationY) / (SCREEN_HEIGHT * 0.35),
+        scale.set(Math.max(0.6, 1 - down / (SCREEN_HEIGHT * 1.2)));
+        backdrop.set(
+          Math.max(
+            0,
+            1 - Math.abs(event.translationY) / (SCREEN_HEIGHT * 0.35),
+          ),
         );
       })
       .onEnd((event) => {
         if (event.translationY > 100 || event.velocityY > 800) {
           runOnJS(beginClose)();
         } else {
-          translateX.value = withSpring(0, BACK_SPRING);
-          translateY.value = withSpring(0, BACK_SPRING);
-          scale.value = withSpring(1, BACK_SPRING);
-          backdrop.value = withTiming(1, { duration: 200 });
+          translateX.set(withSpring(0, BACK_SPRING));
+          translateY.set(withSpring(0, BACK_SPRING));
+          scale.set(withSpring(1, BACK_SPRING));
+          backdrop.set(withTiming(1, { duration: 200 }));
           runOnJS(setIsDragging)(false);
         }
       });
 
-    const dragStyle = useAnimatedStyle(() => ({
+    const listStyle = useAnimatedStyle(() => ({
+      opacity: listOpacity.get(),
       transform: [
-        { translateX: translateX.value },
-        { translateY: translateY.value },
-        { scale: scale.value },
+        { translateX: translateX.get() },
+        { translateY: translateY.get() },
+        { scale: scale.get() },
       ],
     }));
 
     const backdropStyle = useAnimatedStyle(() => ({
-      opacity: backdrop.value,
+      opacity: backdrop.get(),
     }));
 
-    const zoomStyle = useAnimatedStyle(() => ({
-      left: zoomX.value,
-      top: zoomY.value,
-      width: zoomW.value,
-      height: zoomH.value,
-      opacity: zoomOpacity.value,
-    }));
+    const fade = useAnimatedStyle(() => ({ opacity: ui.get() }));
 
-    const fade = useAnimatedStyle(() => ({ opacity: ui.value }));
+    const toggleUI = useCallback(
+      (force?: boolean) =>
+        setShowUI((prev) => (force !== undefined ? force : !prev)),
+      [],
+    );
+
+    const renderPage = useCallback(
+      ({ item, index }: { item: GalleryImageWithUser; index: number }) => (
+        <ViewerItem
+          item={item}
+          isVisible={index === currentIndex && phase === "open"}
+          onToggleUI={toggleUI}
+          onActivePlayer={setActivePlayer}
+          onLoad={handlePageLoad}
+          onZoomChange={setZoomed}
+        />
+      ),
+      [currentIndex, phase, toggleUI, handlePageLoad],
+    );
 
     if (images.length === 0) return null;
 
@@ -1042,8 +1102,6 @@ const MediaViewer = React.memo<ViewerProps>(
     const isOwn = currentImage.uploaded_by === currentUserId;
     const hasDeletePermission = canDelete(currentImage);
     const isVideo = currentImage.media_type === "video";
-    const toggleUI = (force?: boolean) =>
-      setShowUI((prev) => (force !== undefined ? force : !prev));
     const kind = isVideo ? "Vídeo" : "Foto";
     const date = new Date(currentImage.created_at);
     const dateText = date.toLocaleDateString("es-ES", {
@@ -1055,186 +1113,169 @@ const MediaViewer = React.memo<ViewerProps>(
       hour: "2-digit",
       minute: "2-digit",
     });
+    const base = getViewerRect(currentImage);
 
     return (
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { zIndex: visible ? 1000 : -1, elevation: visible ? 100 : 0 },
-        ]}
-        pointerEvents={visible ? "auto" : "none"}
-      >
-        {visible && (
-          <>
-            <Animated.View
-              style={[
-                StyleSheet.absoluteFill,
-                styles.viewerBackdrop,
-                backdropStyle,
-              ]}
+      <View style={[StyleSheet.absoluteFill, styles.viewer]}>
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.viewerBackdrop,
+            backdropStyle,
+          ]}
+        />
+
+        {listMounted && (
+          <GestureDetector gesture={panGesture}>
+            <Animated.View style={[styles.viewerList, listStyle]}>
+              <FlatList
+                data={images}
+                horizontal
+                pagingEnabled
+                scrollEnabled={phase === "open" && !zoomed}
+                showsHorizontalScrollIndicator={false}
+                keyExtractor={(item) => item.id}
+                onMomentumScrollEnd={handleScrollEnd}
+                getItemLayout={(data, index) => ({
+                  length: SCREEN_WIDTH,
+                  offset: SCREEN_WIDTH * index,
+                  index,
+                })}
+                initialScrollIndex={
+                  initialIndex >= 0 && initialIndex < images.length
+                    ? initialIndex
+                    : 0
+                }
+                // Solo el archivo actual y sus vecinos: cada página carga una foto entera o un reproductor
+                initialNumToRender={1}
+                maxToRenderPerBatch={2}
+                windowSize={3}
+                renderItem={renderPage}
+              />
+            </Animated.View>
+          </GestureDetector>
+        )}
+
+        {/* Imagen viajera, solo con transformaciones: así la animación no recalcula el diseño */}
+        <ZoomFrame
+          x={zoomX}
+          y={zoomY}
+          width={zoomW}
+          height={zoomH}
+          opacity={zoomOpacity}
+          baseWidth={base.width}
+          baseHeight={base.height}
+        >
+          <ZoomImage item={currentImage} />
+        </ZoomFrame>
+
+        {/* Arriba: volver, quién y cuándo, y más opciones */}
+        <View
+          style={[styles.viewerTop, { paddingTop: insets.top + 6 }]}
+          pointerEvents={chromeVisible ? "box-none" : "none"}
+        >
+          <ViewerButton
+            icon="chevron-back"
+            label="Cerrar"
+            onPress={beginClose}
+            visible={chromeVisible}
+            fade={fade}
+          />
+
+          <ViewerGlass
+            visible={chromeVisible}
+            fade={fade}
+            style={styles.viewerTitle}
+            contentStyle={styles.viewerTitleContent}
+          >
+            <View
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={`${kind}${currentImage.uploader ? ` de ${currentImage.uploader.display_name}` : ""}, ${dateText} a las ${timeText}`}
+              style={styles.viewerTitleContent}
+            >
+              <Text numberOfLines={1} style={styles.viewerTitleMain}>
+                {currentImage.uploader?.display_name ?? kind}
+              </Text>
+              <Text numberOfLines={1} style={styles.viewerTitleSub}>
+                {dateText} · {timeText}
+              </Text>
+            </View>
+          </ViewerGlass>
+
+          {isOwn ? (
+            <View style={styles.viewerCircle} />
+          ) : (
+            <ViewerButton
+              icon="ellipsis-horizontal"
+              label="Reportar o bloquear"
+              onPress={() => onOptions(currentImage)}
+              visible={chromeVisible}
+              fade={fade}
+            />
+          )}
+        </View>
+
+        {/* Abajo: pie de foto, controles del vídeo y acciones */}
+        <View
+          style={[
+            styles.viewerBottom,
+            { paddingBottom: Math.max(insets.bottom, 12) + 4 },
+          ]}
+          pointerEvents={chromeVisible ? "box-none" : "none"}
+        >
+          {currentImage.caption ? (
+            <Animated.Text style={[styles.viewerCaption, fade]}>
+              {currentImage.caption}
+            </Animated.Text>
+          ) : null}
+
+          {isVideo && activePlayer && (
+            <VideoControls
+              key={currentImage.id}
+              player={activePlayer}
+              visible={chromeVisible}
+              fade={fade}
+            />
+          )}
+
+          <View style={styles.viewerToolbar}>
+            <ViewerButton
+              icon="share-outline"
+              label="Compartir"
+              onPress={() => onShare(currentImage)}
+              visible={chromeVisible}
+              fade={fade}
             />
 
-            <GestureDetector gesture={panGesture}>
-              <Animated.View
-                style={[
-                  styles.viewerList,
-                  dragStyle,
-                  phase !== "open" && styles.viewerListHidden,
-                ]}
-              >
-                <FlatList
-                  data={images}
-                  horizontal
-                  pagingEnabled
-                  scrollEnabled={phase === "open"}
-                  showsHorizontalScrollIndicator={false}
-                  keyExtractor={(item) => item.id}
-                  onViewableItemsChanged={onViewableItemsChanged}
-                  viewabilityConfig={viewabilityConfig}
-                  getItemLayout={(data, index) => ({
-                    length: SCREEN_WIDTH,
-                    offset: SCREEN_WIDTH * index,
-                    index,
-                  })}
-                  initialScrollIndex={
-                    initialIndex >= 0 && initialIndex < images.length
-                      ? initialIndex
-                      : 0
-                  }
-                  // Solo la foto actual y sus vecinas: cada página carga una foto entera o un reproductor
-                  initialNumToRender={1}
-                  maxToRenderPerBatch={2}
-                  windowSize={3}
-                  renderItem={({ item, index }) => (
-                    <ViewerItem
-                      item={item}
-                      isVisible={index === currentIndex && phase === "open"}
-                      onToggleUI={toggleUI}
-                      onActivePlayer={setActivePlayer}
-                    />
-                  )}
-                />
-              </Animated.View>
-            </GestureDetector>
-
-            {phase !== "open" && zoomItem && (
-              <Animated.View
-                pointerEvents="none"
-                style={[styles.zoomFrame, zoomStyle]}
-              >
-                <ZoomImage item={zoomItem} />
-              </Animated.View>
-            )}
-
-            {/* Arriba: volver, quién y cuándo, y más opciones */}
-            <View
-              style={[styles.viewerTop, { paddingTop: insets.top + 6 }]}
-              pointerEvents={chromeVisible ? "box-none" : "none"}
+            <ViewerGlass
+              visible={chromeVisible}
+              fade={fade}
+              style={styles.viewerInfo}
+              contentStyle={styles.viewerInfoContent}
             >
+              <Text style={styles.viewerInfoText}>
+                {currentIndex + 1} de {images.length}
+                {currentImage.file_size
+                  ? ` · ${formatBytes(currentImage.file_size)}`
+                  : ""}
+              </Text>
+            </ViewerGlass>
+
+            {hasDeletePermission ? (
               <ViewerButton
-                icon="chevron-back"
-                label="Cerrar"
-                onPress={beginClose}
+                icon="trash-outline"
+                label="Eliminar"
+                onPress={() => onDelete(currentImage)}
                 visible={chromeVisible}
                 fade={fade}
+                color="#FF453A"
               />
-
-              <ViewerGlass
-                visible={chromeVisible}
-                fade={fade}
-                style={styles.viewerTitle}
-                contentStyle={styles.viewerTitleContent}
-              >
-                <View
-                  accessible
-                  accessibilityRole="header"
-                  accessibilityLabel={`${kind}${currentImage.uploader ? ` de ${currentImage.uploader.display_name}` : ""}, ${dateText} a las ${timeText}`}
-                  style={styles.viewerTitleContent}
-                >
-                  <Text numberOfLines={1} style={styles.viewerTitleMain}>
-                    {currentImage.uploader?.display_name ?? kind}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.viewerTitleSub}>
-                    {dateText} · {timeText}
-                  </Text>
-                </View>
-              </ViewerGlass>
-
-              {isOwn ? (
-                <View style={styles.viewerCircle} />
-              ) : (
-                <ViewerButton
-                  icon="ellipsis-horizontal"
-                  label="Reportar o bloquear"
-                  onPress={() => onOptions(currentImage)}
-                  visible={chromeVisible}
-                  fade={fade}
-                />
-              )}
-            </View>
-
-            {/* Abajo: pie de foto, controles del vídeo y acciones */}
-            <View
-              style={[
-                styles.viewerBottom,
-                { paddingBottom: Math.max(insets.bottom, 12) + 4 },
-              ]}
-              pointerEvents={chromeVisible ? "box-none" : "none"}
-            >
-              {currentImage.caption ? (
-                <Animated.Text style={[styles.viewerCaption, fade]}>
-                  {currentImage.caption}
-                </Animated.Text>
-              ) : null}
-
-              {isVideo && activePlayer && (
-                <VideoControls
-                  key={currentImage.id}
-                  player={activePlayer}
-                  visible={chromeVisible}
-                  fade={fade}
-                />
-              )}
-
-              <View style={styles.viewerToolbar}>
-                <ViewerButton
-                  icon="share-outline"
-                  label="Compartir"
-                  onPress={() => onShare(currentImage)}
-                  visible={chromeVisible}
-                  fade={fade}
-                />
-
-                <ViewerGlass
-                  visible={chromeVisible}
-                  fade={fade}
-                  style={styles.viewerInfo}
-                  contentStyle={styles.viewerInfoContent}
-                >
-                  <Text style={styles.viewerInfoText}>
-                    {currentIndex + 1} de {images.length}
-                    {currentImage.file_size
-                      ? ` · ${formatBytes(currentImage.file_size)}`
-                      : ""}
-                  </Text>
-                </ViewerGlass>
-
-                {hasDeletePermission ? (
-                  <ViewerButton
-                    icon="trash-outline"
-                    label="Eliminar"
-                    onPress={() => onDelete(currentImage)}
-                    visible={chromeVisible}
-                    fade={fade}
-                    color="#FF453A"
-                  />
-                ) : (
-                  <View style={styles.viewerCircle} />
-                )}
-              </View>
-            </View>
-          </>
-        )}
+            ) : (
+              <View style={styles.viewerCircle} />
+            )}
+          </View>
+        </View>
       </View>
     );
   },
@@ -1333,6 +1374,12 @@ export default function GalleryScreen() {
       }
     };
   }, [navigation]);
+
+  // Con el visor abierto, deslizar hacia la derecha pasa a la foto anterior: el gesto
+  // de volver atrás de iOS, que en iOS 26 vale desde cualquier punto, lo tomaba por salir
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !viewerVisible });
+  }, [navigation, viewerVisible]);
 
   // La primera página trae también el total y el espacio usado. Al volver a la
   // pantalla se recarga sin el esqueleto, que solo sale en la primera carga
@@ -1863,20 +1910,21 @@ export default function GalleryScreen() {
         )}
       </BlurTargetView>
 
-      <MediaViewer
-        visible={viewerVisible}
-        images={images}
-        initialIndex={viewerInitialIndex}
-        originRect={viewerOrigin}
-        getCellRect={getCellRect}
-        onCurrentChange={setHiddenId}
-        onClose={closeViewer}
-        onShare={handleShareOne}
-        onDelete={handleDelete}
-        canDelete={canDeleteImage}
-        onOptions={handleImageOptions}
-        currentUserId={user?.id}
-      />
+      {viewerVisible && (
+        <MediaViewer
+          images={images}
+          initialIndex={viewerInitialIndex}
+          originRect={viewerOrigin}
+          getCellRect={getCellRect}
+          onCurrentChange={setHiddenId}
+          onClose={closeViewer}
+          onShare={handleShareOne}
+          onDelete={handleDelete}
+          canDelete={canDeleteImage}
+          onOptions={handleImageOptions}
+          currentUserId={user?.id}
+        />
+      )}
 
       <OptionsMenu
         visible={optionsVisible}
@@ -2072,10 +2120,9 @@ const styles = StyleSheet.create({
   },
   uploadOverlayText: { fontFamily: "Archivo-SemiBold", fontSize: 15 },
 
+  viewer: { zIndex: 1000, elevation: 100 },
   viewerBackdrop: { backgroundColor: "#000000" },
   viewerList: { flex: 1 },
-  viewerListHidden: { opacity: 0 },
-  zoomFrame: { position: "absolute", overflow: "hidden" },
   viewerItemContainer: {
     width: SCREEN_WIDTH,
     height: "100%",
@@ -2084,13 +2131,6 @@ const styles = StyleSheet.create({
   },
   viewerImage: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT },
   viewerVideo: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.7 },
-  imagePressable: {
-    flex: 1,
-    width: "100%",
-    height: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-  },
   videoWrapper: {
     width: SCREEN_WIDTH,
     height: SCREEN_HEIGHT * 0.7,
