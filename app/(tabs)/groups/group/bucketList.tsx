@@ -1,185 +1,50 @@
 /**
- * Widget Lista de deseos del grupo
+ * Widget Planes
+ * Lo que el grupo quiere hacer junto: resumen del progreso, pestañas Por hacer y Hechos,
+ * filtro por categoría y lista agrupada donde cada plan se marca con su casilla.
  */
-import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import SquircleView from "react-native-fast-squircle";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Text, useTheme } from "react-native-paper";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-} from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BottomSheetModal } from "@/components/ui/BottomSheetModal";
-import { BucketListCard } from "@/components/ui/BucketListCard";
-import { CategoryFilter } from "@/components/ui/CategoryFilter";
+import {
+  PLAN_SEPARATOR_INSET,
+  PlanCategoryFilter,
+  planCategory,
+  PlanesSummary,
+  PlanRow,
+} from "@/components/planes/PlanRows";
+import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { CustomHeader } from "@/components/ui/CustomHeader";
+import { CTAButton } from "@/components/ui/CTAButton";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
+import {
+  ListEmpty,
+  ListSection,
+  ListSeparator,
+  ListSkeleton,
+} from "@/components/ui/ListSection";
+import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
+import {
+  SegmentedControl,
+  SegmentOption,
+} from "@/components/ui/SegmentedControl";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
+import { StepTitle } from "@/components/ui/StepTitle";
 import { useBucketList } from "@/hooks/useBucketList";
 import { BucketListItem } from "@/types/database";
 
 type TabKey = "pending" | "completed";
 
-const SkeletonCard = React.memo<{ index: number }>(({ index }) => {
-  const theme = useTheme();
-  return (
-    <Animated.View entering={FadeIn.duration(400).delay(index * 80)}>
-      <SquircleView
-        style={[
-          styles.skeletonCard,
-          {
-            backgroundColor: theme.colors.surfaceVariant,
-            borderColor: theme.colors.outlineVariant,
-            borderWidth: 1,
-          },
-        ]}
-        cornerSmoothing={1}
-      >
-        <View style={styles.skeletonRow}>
-          <View
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 9,
-              backgroundColor: theme.dark
-                ? "rgba(255,255,255,0.06)"
-                : "rgba(0,0,0,0.06)",
-            }}
-          />
-          <View style={{ flex: 1, gap: 8, marginLeft: 14 }}>
-            <View
-              style={{
-                height: 14,
-                borderRadius: 7,
-                width: "70%",
-                backgroundColor: theme.dark
-                  ? "rgba(255,255,255,0.08)"
-                  : "rgba(0,0,0,0.06)",
-              }}
-            />
-            <View
-              style={{
-                height: 11,
-                borderRadius: 6,
-                width: "45%",
-                backgroundColor: theme.dark
-                  ? "rgba(255,255,255,0.05)"
-                  : "rgba(0,0,0,0.04)",
-              }}
-            />
-          </View>
-          <View
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 10,
-              backgroundColor: theme.dark
-                ? "rgba(255,255,255,0.06)"
-                : "rgba(0,0,0,0.06)",
-            }}
-          />
-        </View>
-      </SquircleView>
-    </Animated.View>
-  );
-});
-SkeletonCard.displayName = "SkeletonCard";
-
-interface TabPillProps {
-  label: string;
-  count: number;
-  isActive: boolean;
-  onPress: () => void;
-  icon: keyof typeof Ionicons.glyphMap;
-}
-
-const TabPill = React.memo<TabPillProps>(
-  ({ label, count, isActive, onPress, icon }) => {
-    const theme = useTheme();
-
-    return (
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          {
-            opacity: pressed ? 0.85 : 1,
-            transform: [{ scale: pressed ? 0.97 : 1 }],
-          },
-        ]}
-      >
-        <SquircleView
-          style={[
-            styles.tabPill,
-            {
-              backgroundColor: isActive
-                ? theme.colors.primary
-                : theme.colors.surfaceVariant,
-              borderColor: isActive
-                ? theme.colors.primary
-                : theme.colors.outlineVariant,
-              borderWidth: 1,
-            },
-          ]}
-          cornerSmoothing={1}
-        >
-          <Ionicons
-            name={icon}
-            size={15}
-            color={
-              isActive ? theme.colors.onPrimary : theme.colors.onSurfaceVariant
-            }
-          />
-          <Text
-            style={[
-              styles.tabPillLabel,
-              {
-                color: isActive
-                  ? theme.colors.onPrimary
-                  : theme.colors.onSurfaceVariant,
-              },
-            ]}
-          >
-            {label}
-          </Text>
-          <SquircleView
-            style={[
-              styles.tabPillBadge,
-              {
-                backgroundColor: isActive
-                  ? "rgba(255,255,255,0.25)"
-                  : theme.dark
-                    ? "rgba(255,255,255,0.08)"
-                    : "rgba(0,0,0,0.06)",
-              },
-            ]}
-            cornerSmoothing={1}
-          >
-            <Text
-              style={[
-                styles.tabPillBadgeText,
-                {
-                  color: isActive
-                    ? theme.colors.onPrimary
-                    : theme.colors.onSurfaceVariant,
-                },
-              ]}
-            >
-              {count}
-            </Text>
-          </SquircleView>
-        </SquircleView>
-      </Pressable>
-    );
-  },
-);
-TabPill.displayName = "TabPill";
+const TABS: SegmentOption<TabKey>[] = [
+  { value: "pending", label: "Por hacer" },
+  { value: "completed", label: "Hechos" },
+];
 
 export default function BucketListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -191,8 +56,7 @@ export default function BucketListScreen() {
   const backgroundRef = React.useRef(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>("pending");
-  const [actionSheetVisible, setActionSheetVisible] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<BucketListItem | null>(null);
+  const [menuItem, setMenuItem] = useState<BucketListItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BucketListItem | null>(null);
 
   const {
@@ -208,46 +72,38 @@ export default function BucketListScreen() {
     deleteItem,
   } = useBucketList(id);
 
-  const displayItems = useMemo(() => {
-    return activeTab === "pending" ? pendingItems : completedItems;
-  }, [activeTab, pendingItems, completedItems]);
+  const displayItems = activeTab === "pending" ? pendingItems : completedItems;
 
-  const handleToggleComplete = useCallback(
-    async (itemId: string, currentlyCompleted: boolean) => {
+  const handleToggle = useCallback(
+    async (item: BucketListItem) => {
       try {
-        await toggleItem(itemId, currentlyCompleted);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        await toggleItem(item.id, item.is_completed);
       } catch {
-        showSnackbar("Error al actualizar", "error");
+        showSnackbar("No se pudo actualizar el plan", "error");
       }
     },
     [toggleItem, showSnackbar],
   );
 
-  const handleItemPress = useCallback(
-    (item: BucketListItem) => {
-      handleToggleComplete(item.id, item.is_completed);
-    },
-    [handleToggleComplete],
-  );
-
   const handleLongPress = useCallback((item: BucketListItem) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSelectedItem(item);
-    setActionSheetVisible(true);
+    setMenuItem(item);
   }, []);
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!deleteTarget) return;
-    try {
-      await deleteItem(deleteTarget.id);
-    } catch {
-      showSnackbar("Error al eliminar", "error");
-    }
+    const target = deleteTarget;
     setDeleteTarget(null);
+    try {
+      await deleteItem(target.id);
+      showSnackbar("Plan eliminado", "success");
+    } catch {
+      showSnackbar("No se pudo eliminar el plan", "error");
+    }
   }, [deleteTarget, deleteItem, showSnackbar]);
 
-  const handleCreatePress = useCallback(() => {
+  const handleCreate = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push({
       pathname: "/groups/group/createBucketItem",
@@ -255,374 +111,183 @@ export default function BucketListScreen() {
     } as any);
   }, [router, id]);
 
+  const menuOptions: MenuOption[] = menuItem
+    ? [
+        {
+          label: menuItem.is_completed
+            ? "Marcar como pendiente"
+            : "Marcar como hecho",
+          icon: menuItem.is_completed
+            ? "arrow-undo-outline"
+            : "checkmark-circle-outline",
+          action: () => handleToggle(menuItem),
+        },
+        {
+          label: "Eliminar plan",
+          icon: "trash-outline",
+          isDestructive: true,
+          action: () => setDeleteTarget(menuItem),
+        },
+      ]
+    : [];
+
+  const sectionTitle = activeCategory
+    ? planCategory(activeCategory).label
+    : activeTab === "pending"
+      ? "Por hacer"
+      : "Hechos";
+
+  const renderList = () => {
+    if (displayItems.length === 0) {
+      const message =
+        activeTab === "pending"
+          ? activeCategory
+            ? "No hay nada pendiente en esta categoría."
+            : "Lo tenéis todo hecho. Añadid el siguiente plan."
+          : activeCategory
+            ? "Aún no habéis hecho nada de esta categoría."
+            : "Cuando marquéis un plan, aparecerá aquí como recuerdo.";
+      return (
+        <ListSection title={sectionTitle} delay={120}>
+          <View style={styles.emptyRow} accessibilityLiveRegion="polite">
+            <Text
+              style={[
+                styles.emptyText,
+                { color: theme.colors.onSurfaceVariant },
+              ]}
+            >
+              {message}
+            </Text>
+          </View>
+        </ListSection>
+      );
+    }
+
+    return (
+      <ListSection
+        title={sectionTitle}
+        aside={String(displayItems.length)}
+        delay={120}
+        footer={
+          activeTab === "pending"
+            ? "Toca un plan para marcarlo como hecho. Mantenlo pulsado para más opciones."
+            : undefined
+        }
+      >
+        {displayItems.map((item, index) => (
+          <React.Fragment key={item.id}>
+            {index > 0 && <ListSeparator inset={PLAN_SEPARATOR_INSET} />}
+            <PlanRow
+              item={item}
+              onToggle={handleToggle}
+              onLongPress={handleLongPress}
+            />
+          </React.Fragment>
+        ))}
+      </ListSection>
+    );
+  };
+
+  const renderContent = () => {
+    if (isLoading) return <ListSkeleton rows={4} />;
+
+    if (allItems.length === 0) {
+      return (
+        <ListEmpty
+          icon="compass-outline"
+          tone="blue"
+          title="Sin planes todavía"
+          message="Restaurantes, viajes, pelis o lo que queráis hacer juntos. Apuntadlo aquí y tachadlo cuando lo hagáis."
+        >
+          <CTAButton
+            title="Añadir plan"
+            iconName="add"
+            onPress={handleCreate}
+          />
+        </ListEmpty>
+      );
+    }
+
+    return (
+      <>
+        <Animated.View entering={FadeInDown.duration(400).delay(40)}>
+          <PlanesSummary pending={pendingCount} completed={completedCount} />
+        </Animated.View>
+
+        <Animated.View
+          entering={FadeInDown.duration(400).delay(80)}
+          style={styles.controls}
+        >
+          <SegmentedControl
+            options={TABS}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
+          <PlanCategoryFilter
+            value={activeCategory}
+            onChange={setActiveCategory}
+          />
+        </Animated.View>
+
+        {renderList()}
+      </>
+    );
+  };
+
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <BlurTargetView
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader title="" showBackButton={true} />
-
         <ScrollView
-          style={styles.scrollView}
           contentContainerStyle={[
             styles.content,
-            { paddingBottom: 120 + insets.bottom },
+            {
+              paddingTop: insets.top + TOP_BAR_HEIGHT,
+              paddingBottom: 32 + insets.bottom,
+            },
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <Animated.View
-            entering={FadeInUp.duration(500)}
-            style={styles.titleBlock}
-          >
-            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>
-              Planes
-            </Text>
-            <Text
-              style={[
-                styles.screenSubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              {isLoading
-                ? "Cargando..."
-                : `${pendingCount} pendiente${pendingCount !== 1 ? "s" : ""} · ${completedCount} completado${completedCount !== 1 ? "s" : ""}`}
-            </Text>
-          </Animated.View>
+          <View style={styles.titleWrapper}>
+            <StepTitle main="Planes del" accent="grupo" />
+          </View>
 
-          <Animated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(80)}
-            style={styles.tabRow}
-          >
-            <TabPill
-              label="Por hacer"
-              count={pendingCount}
-              isActive={activeTab === "pending"}
-              onPress={() => setActiveTab("pending")}
-              icon="sparkles-outline"
-            />
-            <TabPill
-              label="Completados"
-              count={completedCount}
-              isActive={activeTab === "completed"}
-              onPress={() => setActiveTab("completed")}
-              icon="checkmark-circle-outline"
-            />
-          </Animated.View>
-
-          {!isLoading && allItems.length > 0 && (
-            <Animated.View
-              entering={FadeInDown.duration(300).delay(100)}
-              style={styles.filterContainer}
-            >
-              <CategoryFilter
-                activeCategory={activeCategory}
-                onCategoryChange={setActiveCategory}
-              />
-            </Animated.View>
-          )}
-
-          {isLoading ? (
-            <View style={styles.itemList}>
-              {[0, 1, 2, 3, 4].map((i) => (
-                <SkeletonCard key={i} index={i} />
-              ))}
-            </View>
-          ) : displayItems.length === 0 ? (
-            <Animated.View
-              entering={FadeInDown.duration(400).delay(100)}
-              style={styles.emptyContainer}
-            >
-              <SquircleView
-                style={[
-                  styles.emptyCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                    borderWidth: 1,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                <SquircleView
-                  style={[
-                    styles.emptyIconContainer,
-                    {
-                      backgroundColor: theme.dark
-                        ? "rgba(42,138,112,0.15)"
-                        : "rgba(42,138,112,0.08)",
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name={
-                      activeTab === "pending"
-                        ? "heart-outline"
-                        : "checkmark-done-outline"
-                    }
-                    size={36}
-                    color={theme.colors.primary}
-                  />
-                </SquircleView>
-
-                <Text
-                  style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
-                >
-                  {activeTab === "pending"
-                    ? activeCategory
-                      ? "Sin planes en esta categoría"
-                      : "¡Aún no tenéis ningún plan!"
-                    : "Aún no habéis completado ningún plan"}
-                </Text>
-                <Text
-                  style={[
-                    styles.emptySubtitle,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {activeTab === "pending"
-                    ? activeCategory
-                      ? "Prueba con otra categoría o añade un plan nuevo."
-                      : "Añade restaurantes, viajes, películas o lo que queréis hacer juntos."
-                    : "Cuando completéis un plan, aparecerá aquí como recuerdo."}
-                </Text>
-
-                {activeTab === "pending" && !activeCategory && (
-                  <Pressable
-                    onPress={handleCreatePress}
-                    style={({ pressed }) => [
-                      styles.emptyButton,
-                      {
-                        opacity: pressed ? 0.9 : 1,
-                        transform: [{ scale: pressed ? 0.97 : 1 }],
-                      },
-                    ]}
-                  >
-                    <SquircleView
-                      style={[
-                        styles.emptyButtonInner,
-                        { backgroundColor: theme.colors.primary },
-                      ]}
-                      cornerSmoothing={1}
-                    >
-                      <Ionicons
-                        name="add"
-                        size={20}
-                        color={theme.colors.onPrimary}
-                      />
-                      <Text
-                        style={[
-                          styles.emptyButtonText,
-                          { color: theme.colors.onPrimary },
-                        ]}
-                      >
-                        Añadir plan
-                      </Text>
-                    </SquircleView>
-                  </Pressable>
-                )}
-              </SquircleView>
-            </Animated.View>
-          ) : (
-            <View style={styles.itemList}>
-              {displayItems.map((item, index) => (
-                <BucketListCard
-                  key={item.id}
-                  item={item}
-                  index={index}
-                  onToggleComplete={handleToggleComplete}
-                  onPress={handleItemPress}
-                  onLongPress={handleLongPress}
-                />
-              ))}
-            </View>
-          )}
+          {renderContent()}
         </ScrollView>
 
-        {!isLoading && activeTab === "pending" && allItems.length > 0 && (
-          <Animated.View
-            entering={FadeIn.duration(400).delay(300)}
-            style={[
-              styles.fabContainer,
-              { bottom: Math.max(insets.bottom + 24, 40) },
-            ]}
-          >
-            <Pressable
-              onPress={handleCreatePress}
-              style={({ pressed }) => [
-                {
-                  opacity: pressed ? 0.9 : 1,
-                  transform: [{ scale: pressed ? 0.92 : 1 }],
-                },
-              ]}
-            >
-              <SquircleView
-                style={[
-                  styles.fab,
-                  {
-                    backgroundColor: theme.colors.primary,
-                    shadowColor: theme.colors.primary,
-                  },
-                ]}
-                cornerSmoothing={1}
-              >
-                <Ionicons name="add" size={28} color={theme.colors.onPrimary} />
-              </SquircleView>
-            </Pressable>
-          </Animated.View>
-        )}
+        <FloatingTopBar
+          onBack={() => router.back()}
+          right={
+            !isLoading && allItems.length > 0 ? (
+              <CircleButton
+                icon="add"
+                label="Añadir plan"
+                onPress={handleCreate}
+              />
+            ) : undefined
+          }
+        />
       </BlurTargetView>
 
-      <BottomSheetModal
-        visible={actionSheetVisible}
-        onDismiss={() => {
-          setActionSheetVisible(false);
-          setSelectedItem(null);
-        }}
+      <OptionsMenu
+        visible={!!menuItem}
+        title={menuItem?.title ?? ""}
+        options={menuOptions}
+        onDismiss={() => setMenuItem(null)}
         blurTarget={backgroundRef}
-      >
-        {selectedItem && (
-          <View
-            style={[
-              styles.actionSheetContent,
-              { paddingBottom: Math.max(insets.bottom + 24, 40) },
-            ]}
-          >
-            <Text
-              style={[
-                styles.actionSheetTitle,
-                { color: theme.colors.onSurface },
-              ]}
-              numberOfLines={1}
-            >
-              {selectedItem.title}
-            </Text>
-
-            <SquircleView
-              style={[
-                styles.actionMenuCard,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Pressable
-                style={({ pressed }) => [
-                  styles.actionOption,
-                  {
-                    backgroundColor: pressed
-                      ? theme.colors.outlineVariant
-                      : "transparent",
-                  },
-                ]}
-                onPress={() => {
-                  setActionSheetVisible(false);
-                  handleToggleComplete(
-                    selectedItem.id,
-                    selectedItem.is_completed,
-                  );
-                }}
-              >
-                <SquircleView
-                  style={[
-                    styles.actionIconBox,
-                    { backgroundColor: theme.colors.surface },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name={
-                      selectedItem.is_completed
-                        ? "refresh-outline"
-                        : "checkmark-circle-outline"
-                    }
-                    size={20}
-                    color={theme.colors.primary}
-                  />
-                </SquircleView>
-                <Text
-                  style={[
-                    styles.actionOptionText,
-                    { color: theme.colors.onSurface },
-                  ]}
-                >
-                  {selectedItem.is_completed
-                    ? "Marcar como pendiente"
-                    : "Marcar como completado"}
-                </Text>
-              </Pressable>
-
-              <View
-                style={[
-                  styles.actionDivider,
-                  { backgroundColor: theme.colors.outlineVariant },
-                ]}
-              />
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.actionOption,
-                  {
-                    backgroundColor: pressed
-                      ? theme.colors.outlineVariant
-                      : "transparent",
-                  },
-                ]}
-                onPress={() => {
-                  setActionSheetVisible(false);
-                  setTimeout(() => setDeleteTarget(selectedItem), 300);
-                }}
-              >
-                <SquircleView
-                  style={[
-                    styles.actionIconBox,
-                    { backgroundColor: theme.colors.errorContainer },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="trash-outline"
-                    size={20}
-                    color={theme.colors.error}
-                  />
-                </SquircleView>
-                <Text
-                  style={[
-                    styles.actionOptionText,
-                    { color: theme.colors.error },
-                  ]}
-                >
-                  Eliminar plan
-                </Text>
-              </Pressable>
-            </SquircleView>
-          </View>
-        )}
-      </BottomSheetModal>
+      />
 
       <ConfirmDialog
         visible={!!deleteTarget}
         title="Eliminar plan"
-        message={`¿Eliminar "${deleteTarget?.title}"? Esta acción no se puede deshacer.`}
-        type="error"
+        message={`¿Eliminar «${deleteTarget?.title ?? ""}»? Desaparecerá para todo el grupo y no se puede deshacer.`}
+        type="warning"
         confirmText="Eliminar"
+        cancelText="Cancelar"
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
-        showCancel={true}
         blurTargetRef={backgroundRef}
       />
     </>
@@ -631,164 +296,24 @@ export default function BucketListScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollView: { flex: 1 },
-  content: { paddingHorizontal: 24, paddingTop: 0 },
-
-  titleBlock: { marginTop: 4, marginBottom: 4 },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
+  content: { paddingHorizontal: 24 },
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
+    marginBottom: 12,
   },
-  screenSubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    letterSpacing: 0.3,
-    marginTop: 2,
+  controls: {
+    marginTop: 20,
   },
-
-  divider: { height: 1, marginTop: 16, marginBottom: 20 },
-
-  tabRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 16,
-  },
-  tabPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 14,
-    gap: 7,
-  },
-  tabPillLabel: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-  tabPillBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 8,
-    minWidth: 22,
-    alignItems: "center",
-  },
-  tabPillBadgeText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 11,
-  },
-
-  filterContainer: {
-    marginBottom: 18,
-  },
-
-  itemList: { gap: 10 },
-
-  skeletonCard: {
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  skeletonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  emptyContainer: { marginTop: 20 },
-  emptyCard: {
-    borderRadius: 24,
-    padding: 36,
-    alignItems: "center",
-  },
-  emptyIconContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
+  emptyRow: {
+    minHeight: 52,
     justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 17,
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    letterSpacing: 0.1,
-    marginBottom: 20,
-  },
-  emptyButton: { marginTop: 4 },
-  emptyButtonInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 16,
-  },
-  emptyButtonText: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 15,
-  },
-
-  fabContainer: {
-    position: "absolute",
-    right: 24,
-    zIndex: 100,
-  },
-  fab: {
-    width: 58,
-    height: 58,
-    borderRadius: 19,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-
-  actionSheetContent: {
-    paddingHorizontal: 24,
-    paddingTop: 8,
-  },
-  actionSheetTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 18,
-    marginBottom: 16,
-  },
-  actionMenuCard: {
-    borderRadius: 20,
-    overflow: "hidden",
-  },
-  actionOption: {
-    flexDirection: "row",
-    alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 14,
-    gap: 14,
   },
-  actionIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  actionOptionText: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 15,
-    flex: 1,
-  },
-  actionDivider: {
-    height: 1,
-    marginHorizontal: 16,
+  emptyText: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 16,
+    lineHeight: 21,
   },
 });
