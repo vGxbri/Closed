@@ -51,6 +51,19 @@ export default function GroupsStackLayout() {
         name="group/flashbackParty"
         options={{ headerShown: false }}
       />
+      <Stack.Screen name="group/calendar" options={{ headerShown: false }} />
+      <Stack.Screen name="group/eventDetail" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="group/createEvent"
+        options={{ headerShown: false, presentation: "modal" }}
+      />
+      <Stack.Screen name="group/bloc" options={{ headerShown: false }} />
+      <Stack.Screen name="group/noteEditor" options={{ headerShown: false }} />
+      <Stack.Screen name="group/bucketList" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="group/createBucketItem"
+        options={{ headerShown: false, presentation: "modal" }}
+      />
     </Stack>
   );
 }

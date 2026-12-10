@@ -2,7 +2,7 @@
  * Fila de fecha y hora
  * Fila de lista agrupada con una etiqueta y la fecha elegida. En iOS, al tocarla se despliega
  * debajo la rueda de fecha y hora, como en Calendario; en Android, la fecha y luego la hora
- * en los diálogos nativos.
+ * en los diálogos nativos. Con `mode="date"` solo se elige el día.
  */
 
 import { Ionicons } from "@expo/vector-icons";
@@ -20,6 +20,8 @@ interface DateTimeRowProps {
   value: Date;
   onChange: (date: Date) => void;
   minimumDate?: Date;
+  /** Solo el día, sin hora: para eventos de todo el día. */
+  mode?: "datetime" | "date";
   /** Solo iOS: para que la lista deje abierta una sola rueda a la vez. Sin ellos, la fila decide. */
   expanded?: boolean;
   onToggle?: () => void;
@@ -33,11 +35,19 @@ const formatDateTime = (date: Date) =>
     minute: "2-digit",
   });
 
+const formatDate = (date: Date) =>
+  date.toLocaleDateString("es-ES", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
 // Android no tiene selector de fecha y hora a la vez: primero el día, después la hora
 function openAndroidPicker(
   value: Date,
   onChange: (date: Date) => void,
   minimumDate?: Date,
+  dateOnly = false,
 ) {
   DateTimePickerAndroid.open({
     value,
@@ -45,6 +55,19 @@ function openAndroidPicker(
     minimumDate,
     onChange: (event, day) => {
       if (event.type === "dismissed" || !day) return;
+      if (dateOnly) {
+        // Conserva la hora que tuviera: solo cambia el día
+        onChange(
+          new Date(
+            day.getFullYear(),
+            day.getMonth(),
+            day.getDate(),
+            value.getHours(),
+            value.getMinutes(),
+          ),
+        );
+        return;
+      }
       DateTimePickerAndroid.open({
         value,
         mode: "time",
@@ -72,10 +95,13 @@ export function DateTimeRow({
   value,
   onChange,
   minimumDate,
+  mode = "datetime",
   expanded,
   onToggle,
 }: DateTimeRowProps) {
   const theme = useTheme();
+  const dateOnly = mode === "date";
+  const formatted = dateOnly ? formatDate(value) : formatDateTime(value);
   const [localExpanded, setLocalExpanded] = useState(false);
   const isExpanded = expanded ?? localExpanded;
   const neutralFill = theme.dark
@@ -104,11 +130,15 @@ export function DateTimeRow({
         <Pressable
           onPress={toggle}
           accessibilityRole="button"
-          accessibilityLabel={`${label}: ${formatDateTime(value)}`}
+          accessibilityLabel={`${label}: ${formatted}`}
           accessibilityHint={
             isExpanded
-              ? "Oculta el selector de fecha y hora"
-              : "Muestra el selector de fecha y hora"
+              ? dateOnly
+                ? "Oculta el selector de fecha"
+                : "Oculta el selector de fecha y hora"
+              : dateOnly
+                ? "Muestra el selector de fecha"
+                : "Muestra el selector de fecha y hora"
           }
           accessibilityState={{ expanded: isExpanded }}
           style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}
@@ -134,7 +164,7 @@ export function DateTimeRow({
                 },
               ]}
             >
-              {formatDateTime(value)}
+              {formatted}
             </Text>
           </View>
         </Pressable>
@@ -142,7 +172,7 @@ export function DateTimeRow({
           <Animated.View entering={FadeIn.duration(200)} style={styles.wheel}>
             <DateTimePicker
               value={value}
-              mode="datetime"
+              mode={mode}
               display="spinner"
               onChange={(_, date) => {
                 if (date) onChange(date);
@@ -161,14 +191,14 @@ export function DateTimeRow({
 
   return (
     <Pressable
-      onPress={() => openAndroidPicker(value, onChange, minimumDate)}
+      onPress={() => openAndroidPicker(value, onChange, minimumDate, dateOnly)}
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${formatDateTime(value)}`}
+      accessibilityLabel={`${label}: ${formatted}`}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}
     >
       {labelBlock}
       <Text style={[styles.value, { color: theme.colors.primary }]}>
-        {formatDateTime(value)}
+        {formatted}
       </Text>
     </Pressable>
   );
