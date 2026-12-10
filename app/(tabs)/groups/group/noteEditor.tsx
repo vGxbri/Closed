@@ -28,7 +28,13 @@ import {
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  interpolate,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CircleButton } from "@/components/ui/CircleButton";
@@ -43,7 +49,6 @@ import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { useWidgetTone } from "@/components/widgets/visuals";
 import { useAuth, useGroup } from "@/hooks";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { notesService } from "@/services/notes.service";
 import { ChecklistItem, Note, NoteBlock } from "@/types/database";
 
@@ -309,7 +314,7 @@ export default function NoteEditorScreen() {
   const { showSnackbar } = useSnackbar();
   const { user } = useAuth();
   const { isAdmin } = useGroup(id);
-  const keyboardHeight = useKeyboardHeight();
+  const keyboard = useReanimatedKeyboardAnimation();
   const backgroundRef = useRef(null);
 
   const [note, setNote] = useState<Note | null>(null);
@@ -512,7 +517,23 @@ export default function NoteEditorScreen() {
       : []),
   ];
 
-  const keyboardOpen = keyboardHeight > 0;
+  // La barra sigue al teclado fotograma a fotograma y se queda a la altura del botón de ocultarlo
+  const closedBottom = Math.max(insets.bottom, 12);
+  const toolbarKeyboardStyle = useAnimatedStyle(() => {
+    const keyboardHeight = Math.abs(keyboard.height.value);
+    const progress = keyboard.progress.value;
+    return {
+      paddingBottom: Math.max(
+        closedBottom,
+        keyboardHeight + KEYBOARD_DISMISS_GAP * progress,
+      ),
+      paddingRight: interpolate(
+        progress,
+        [0, 1],
+        [24, KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10],
+      ),
+    };
+  });
 
   const toolbarButtons = (
     <>
@@ -643,19 +664,7 @@ export default function NoteEditorScreen() {
 
         {/* Barra para añadir bloques: encima del teclado, a la altura del botón de ocultarlo */}
         {!isLoading && (
-          <View
-            style={[
-              styles.toolbarWrap,
-              {
-                paddingBottom: keyboardOpen
-                  ? keyboardHeight + KEYBOARD_DISMISS_GAP
-                  : Math.max(insets.bottom, 12),
-                paddingRight: keyboardOpen
-                  ? KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10
-                  : 24,
-              },
-            ]}
-          >
+          <Animated.View style={[styles.toolbarWrap, toolbarKeyboardStyle]}>
             {glassAvailable ? (
               <GlassView style={styles.toolbar} glassEffectStyle="regular">
                 {toolbarButtons}
@@ -674,7 +683,7 @@ export default function NoteEditorScreen() {
                 {toolbarButtons}
               </View>
             )}
-          </View>
+          </Animated.View>
         )}
 
         <FloatingTopBar

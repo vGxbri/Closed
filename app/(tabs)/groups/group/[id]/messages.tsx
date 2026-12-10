@@ -32,11 +32,8 @@ import {
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, {
-  FadeIn,
-  useAnimatedKeyboard,
-  useAnimatedStyle,
-} from "react-native-reanimated";
+import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Animated, { FadeIn, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ChatComposer, ComposerContext } from "@/components/chat/ChatComposer";
@@ -289,10 +286,11 @@ export default function MessagesScreen() {
     Platform.OS === "ios"
       ? insets.bottom + 8
       : bottomMargin + FLOATING_TAB_BAR_HEIGHT + FLOATING_TAB_BAR_EXTRA_MARGIN;
-  const keyboard = useAnimatedKeyboard();
+  // La altura llega en negativo: es lo que el teclado sube la pantalla
+  const keyboard = useReanimatedKeyboardAnimation();
 
   const animatedKeyboardStyle = useAnimatedStyle(() => ({
-    paddingBottom: Math.max(maxPadding, keyboard.height.value + 8),
+    paddingBottom: Math.max(maxPadding, Math.abs(keyboard.height.value) + 8),
   }));
 
   const topInset = insets.top + TOP_BAR_HEIGHT;

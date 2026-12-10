@@ -28,10 +28,10 @@ import { Portal, useTheme } from "react-native-paper";
 import { FullWindowOverlay } from "react-native-screens";
 
 import { SnackbarContext } from "./SnackbarContext";
+import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
   runOnJS,
   SharedValue,
-  useAnimatedKeyboard,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -127,7 +127,8 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       }
     });
 
-  const keyboard = useAnimatedKeyboard();
+  // La altura llega en negativo: es lo que el teclado sube la pantalla
+  const keyboard = useReanimatedKeyboardAnimation();
 
   const sheetStyle = useAnimatedStyle(() => {
     // El teclado desplaza la hoja solo cuando está abierta
@@ -135,7 +136,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
     return {
       transform: [
         { translateY: translateY.value },
-        { translateY: -keyboard.height.value * progress },
+        { translateY: -Math.abs(keyboard.height.value) * progress },
       ],
     };
   });

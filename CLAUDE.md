@@ -55,12 +55,12 @@ iOS primero; Android se mejora donde ayude. Accesibilidad en todo: roles, etique
 - **Cabecera en modales**: la visibilidad de la cabecera se fija en el layout. Cambiarla desde la pantalla con `<Stack.Screen options={{ headerShown: false }} />` provoca un bucle de remontado en pantallas `presentation: "modal"`.
 - **Capas sobre modales nativos**: diálogos, avisos y hojas se montan en `FullWindowOverlay` de `react-native-screens`; si no, quedan debajo del modal.
 - **expo-image**: recarga la imagen en cada cambio de props. No aplicarle estilos animados; envolverla en `Animated.View`.
-- **Teclado**: `KeyboardAvoidingView` calcula mal si no está en lo alto de la ventana. Usar `hooks/useKeyboardHeight` con pie fijo, o `automaticallyAdjustKeyboardInsets` en el `ScrollView`. No usar `keyboardDismissMode="on-drag"`.
+- **Teclado**: se gestiona con `react-native-keyboard-controller` (`KeyboardProvider` en el layout raíz), igual en iOS y Android. Pie fijo con el botón principal: `components/ui/KeyboardFooter`. Formularios con scroll: `KeyboardAwareScrollView` con `bottomOffset`. Animaciones propias: `useReanimatedKeyboardAnimation` (la altura llega en negativo). No usar el `KeyboardAvoidingView` de React Native (calcula mal si no está en lo alto de la ventana) ni `keyboardDismissMode="on-drag"`.
 - **Borde discontinuo** en `SquircleView`: no se dibuja.
 
 ## Componentes compartidos
 
-En `components/ui/`: `CircleButton`, `FloatingTopBar`, `StepTitle`, `GroupCover`, `StatusView`, `GroupedFields`, `CTAButton`, `ConfirmDialog`, `SnackbarContext`, `BottomSheetModal`, `OptionsMenu`, `KeyboardDismissButton`, `UserAvatar`. Reutilizarlos antes de crear otros.
+En `components/ui/`: `CircleButton`, `FloatingTopBar`, `StepTitle`, `GroupCover`, `StatusView`, `GroupedFields`, `CTAButton`, `ConfirmDialog`, `SnackbarContext`, `BottomSheetModal`, `OptionsMenu`, `KeyboardDismissButton`, `KeyboardFooter`, `SegmentedControl`, `UserAvatar`. Reutilizarlos antes de crear otros.
 
 Los nombres de miembro son distintos en cada grupo: usar `getMemberDisplayName` de `lib/memberProfile`.
 
