@@ -14,6 +14,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import {
   configureFonts,
   MD3DarkTheme,
@@ -170,15 +171,18 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <AuthProvider>
-        <SafeAreaProvider>
-          <RootLayoutNav
-            paperTheme={paperTheme}
-            navigationTheme={navigationTheme}
-            colorScheme={colorScheme}
-          />
-        </SafeAreaProvider>
-      </AuthProvider>
+      {/* Sigue al teclado fotograma a fotograma en el hilo de la interfaz, en iOS y Android */}
+      <KeyboardProvider>
+        <AuthProvider>
+          <SafeAreaProvider>
+            <RootLayoutNav
+              paperTheme={paperTheme}
+              navigationTheme={navigationTheme}
+              colorScheme={colorScheme}
+            />
+          </SafeAreaProvider>
+        </AuthProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
