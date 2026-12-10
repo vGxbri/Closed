@@ -6,15 +6,9 @@ import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 import { useTheme } from "react-native-paper";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -196,49 +190,43 @@ export default function EditAwardScreen() {
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        {/* En iOS el propio ScrollView esquiva el teclado y deja a la vista el campo activo */}
-        <KeyboardAvoidingView
-          style={styles.container}
-          behavior="height"
-          enabled={Platform.OS === "android"}
+        {/* Se desplaza solo para dejar a la vista el campo activo, en iOS y en Android */}
+        <KeyboardAwareScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: contentTop, paddingBottom: 32 + insets.bottom },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={24}
+          showsVerticalScrollIndicator={false}
         >
-          <ScrollView
-            contentContainerStyle={[
-              styles.content,
-              { paddingTop: contentTop, paddingBottom: 32 + insets.bottom },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.titleWrapper}>
-              <StepTitle main="Editar" accent="premio" />
-            </View>
+          <View style={styles.titleWrapper}>
+            <StepTitle main="Editar" accent="premio" />
+          </View>
 
-            <AwardIdentityFields
-              icon={selectedIcon}
-              name={name}
-              onChangeName={setName}
-              description={description}
-              onChangeDescription={setDescription}
-            />
+          <AwardIdentityFields
+            icon={selectedIcon}
+            name={name}
+            onChangeName={setName}
+            description={description}
+            onChangeDescription={setDescription}
+          />
 
-            <AwardIconPicker value={selectedIcon} onChange={setSelectedIcon} />
+          <AwardIconPicker value={selectedIcon} onChange={setSelectedIcon} />
 
-            <VoteTypeSummary value={award.vote_type} />
+          <VoteTypeSummary value={award.vote_type} />
 
-            <VotingOptions
-              voteType={award.vote_type}
-              allowVoteChange={allowVoteChange}
-              onAllowVoteChange={setAllowVoteChange}
-              nomineesCanVote={nomineesCanVote}
-              onNomineesCanVote={setNomineesCanVote}
-              allowSelfVote={allowSelfVote}
-              onAllowSelfVote={setAllowSelfVote}
-              delay={160}
-            />
-          </ScrollView>
-        </KeyboardAvoidingView>
+          <VotingOptions
+            voteType={award.vote_type}
+            allowVoteChange={allowVoteChange}
+            onAllowVoteChange={setAllowVoteChange}
+            nomineesCanVote={nomineesCanVote}
+            onNomineesCanVote={setNomineesCanVote}
+            allowSelfVote={allowSelfVote}
+            onAllowSelfVote={setAllowSelfVote}
+            delay={160}
+          />
+        </KeyboardAwareScrollView>
 
         <FloatingTopBar
           onBack={handleBack}

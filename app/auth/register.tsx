@@ -14,7 +14,6 @@ import React, { useRef, useState } from "react";
 import {
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput as NativeTextInput,
   TextInputProps,
@@ -28,6 +27,7 @@ import Animated, {
   FadeInUp,
   useReducedMotion,
 } from "react-native-reanimated";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -219,11 +219,11 @@ export default function RegisterScreen() {
 
       <SafeAreaView style={styles.safeArea} edges={["left", "right"]}>
         <View style={styles.keyboardView}>
-          <ScrollView
+          <KeyboardAwareScrollView
             style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
+            bottomOffset={24}
             showsVerticalScrollIndicator={false}
             bounces={false}
             overScrollMode="never"
@@ -563,7 +563,7 @@ export default function RegisterScreen() {
                 </Text>
               </TouchableOpacity>
             </Animated.View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </View>
       </SafeAreaView>
     </View>

@@ -30,6 +30,7 @@ import {
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BottomSheetModal } from "@/components/ui/BottomSheetModal";
@@ -496,7 +497,7 @@ export default function ProfileScreen() {
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
           contentContainerStyle={[
             styles.content,
             {
@@ -506,7 +507,7 @@ export default function ProfileScreen() {
             },
           ]}
           keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
+          bottomOffset={24}
           showsVerticalScrollIndicator={false}
         >
           {/* Cómo te ven los demás en este grupo */}
@@ -683,7 +684,7 @@ export default function ProfileScreen() {
               />
             )}
           </Section>
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <FloatingTopBar
           onBack={() => router.back()}

@@ -21,7 +21,6 @@ import React, { useRef, useState } from "react";
 import {
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput as NativeTextInput,
   TextInputProps,
@@ -35,6 +34,7 @@ import Animated, {
   FadeInUp,
   useReducedMotion,
 } from "react-native-reanimated";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GrainyGradient } from "@/components/premade/organisms/grainy-gradient";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
@@ -300,11 +300,11 @@ export default function LoginScreen() {
 
       <SafeAreaView style={styles.safeArea} edges={["left", "right"]}>
         <View style={styles.keyboardView}>
-          <ScrollView
+          <KeyboardAwareScrollView
             style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
+            bottomOffset={24}
             showsVerticalScrollIndicator={false}
             bounces={false}
             overScrollMode="never"
@@ -526,7 +526,7 @@ export default function LoginScreen() {
                 </Text>
               </TouchableOpacity>
             </Animated.View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </View>
       </SafeAreaView>
     </View>

@@ -12,19 +12,11 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Switch, TextInput, View } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MemberAvatar } from "@/components/MemberAvatar";
@@ -650,213 +642,207 @@ export default function GroupSettingsScreen() {
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        {/* En iOS el propio ScrollView esquiva el teclado y deja a la vista el campo activo */}
-        <KeyboardAvoidingView
-          style={styles.container}
-          behavior="height"
-          enabled={Platform.OS === "android"}
+        {/* Se desplaza solo para dejar a la vista el campo activo, en iOS y en Android */}
+        <KeyboardAwareScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: contentTop, paddingBottom: 32 + insets.bottom },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={24}
+          showsVerticalScrollIndicator={false}
         >
-          <ScrollView
-            contentContainerStyle={[
-              styles.content,
-              { paddingTop: contentTop, paddingBottom: 32 + insets.bottom },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.titleWrapper}>
-              <StepTitle main="Ajustes del" accent="grupo" />
-            </View>
+          <View style={styles.titleWrapper}>
+            <StepTitle main="Ajustes del" accent="grupo" />
+          </View>
 
-            {/* Identidad: la portada tal como se ve en el grupo, y debajo nombre y descripción */}
-            <Animated.View entering={FadeInDown.duration(400).delay(60)}>
-              <Pressable
-                onPress={handlePickPhoto}
-                accessibilityRole="button"
-                accessibilityLabel="Cambiar la portada del grupo"
-                style={({ pressed }) => [
-                  { transform: [{ scale: pressed ? 0.98 : 1 }] },
-                ]}
-              >
-                <SquircleView
-                  style={[
-                    styles.cover,
-                    styles.coverFrame,
-                    { borderColor: theme.colors.outlineVariant },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <GroupCover
-                    uri={coverImageUri}
-                    name={name.trim() || "Grupo"}
-                    style={StyleSheet.absoluteFill}
-                  />
-                </SquircleView>
-
-                {glassAvailable ? (
-                  <GlassView style={styles.coverBadge}>{badgeIcon}</GlassView>
-                ) : (
-                  <View
-                    style={[
-                      styles.coverBadge,
-                      styles.coverBadgeSolid,
-                      {
-                        backgroundColor: theme.colors.surface,
-                        borderColor: theme.colors.outlineVariant,
-                      },
-                    ]}
-                  >
-                    {badgeIcon}
-                  </View>
-                )}
-              </Pressable>
-
+          {/* Identidad: la portada tal como se ve en el grupo, y debajo nombre y descripción */}
+          <Animated.View entering={FadeInDown.duration(400).delay(60)}>
+            <Pressable
+              onPress={handlePickPhoto}
+              accessibilityRole="button"
+              accessibilityLabel="Cambiar la portada del grupo"
+              style={({ pressed }) => [
+                { transform: [{ scale: pressed ? 0.98 : 1 }] },
+              ]}
+            >
               <SquircleView
                 style={[
-                  styles.group,
-                  styles.fields,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                  },
+                  styles.cover,
+                  styles.coverFrame,
+                  { borderColor: theme.colors.outlineVariant },
                 ]}
                 cornerSmoothing={1}
               >
-                <TextInput
-                  accessibilityLabel="Nombre del grupo"
-                  placeholder="Nombre del grupo"
-                  placeholderTextColor={theme.colors.onSurfaceVariant}
-                  value={name}
-                  onChangeText={setName}
-                  maxLength={30}
-                  style={[styles.nameInput, { color: theme.colors.onSurface }]}
-                  selectionColor={theme.colors.primary}
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => descriptionRef.current?.focus()}
-                />
-                <Separator />
-                <TextInput
-                  ref={descriptionRef}
-                  accessibilityLabel="Descripción del grupo"
-                  placeholder="Descripción (opcional)"
-                  placeholderTextColor={theme.colors.onSurfaceVariant}
-                  value={description}
-                  onChangeText={setDescription}
-                  style={[
-                    styles.descriptionInput,
-                    { color: theme.colors.onSurface },
-                  ]}
-                  selectionColor={theme.colors.primary}
-                  multiline
+                <GroupCover
+                  uri={coverImageUri}
+                  name={name.trim() || "Grupo"}
+                  style={StyleSheet.absoluteFill}
                 />
               </SquircleView>
-            </Animated.View>
 
-            <Section title={`Miembros · ${group.members.length}`} delay={120}>
-              {group.members.map((member, index) => {
-                const isMe = user?.id === member.user_id;
-                const canManage =
-                  (isOwner || (isAdmin && member.role !== "owner")) && !isMe;
-                const memberName = getMemberDisplayName(member);
-
-                return (
-                  <React.Fragment key={member.user_id}>
-                    {index > 0 && <Separator inset={66} />}
-                    <View style={styles.row}>
-                      <MemberAvatar user={member} size="sm" />
-                      <View style={styles.rowText}>
-                        <Text
-                          style={[
-                            styles.rowTitle,
-                            { color: theme.colors.onSurface },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {memberName}
-                          {isMe ? " (tú)" : ""}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.rowDescription,
-                            { color: theme.colors.onSurfaceVariant },
-                          ]}
-                        >
-                          {ROLE_LABELS[member.role] ?? "Miembro"}
-                        </Text>
-                      </View>
-
-                      {canManage && (
-                        <Pressable
-                          onPress={() => showMemberOptions(member)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Gestionar a ${memberName}`}
-                          hitSlop={12}
-                          style={({ pressed }) => ({
-                            opacity: pressed ? 0.5 : 1,
-                          })}
-                        >
-                          <Ionicons
-                            name="ellipsis-horizontal"
-                            size={22}
-                            color={theme.colors.onSurfaceVariant}
-                          />
-                        </Pressable>
-                      )}
-                    </View>
-                  </React.Fragment>
-                );
-              })}
-            </Section>
-
-            <Section
-              title="Permisos"
-              footer="Lo que pueden hacer los miembros que no son administradores. Solo aparecen los permisos de los widgets que tenéis activos."
-              delay={180}
-            >
-              {permissionRows.map((row, index) => (
-                <React.Fragment key={row.title}>
-                  {index > 0 && <Separator inset={52} />}
-                  <ToggleRow {...row} />
-                </React.Fragment>
-              ))}
-            </Section>
-
-            {isOwner && (
-              <Section
-                title="Zona de peligro"
-                footer="Eliminar el grupo borra todos sus datos para todos los miembros. No se puede deshacer."
-                delay={240}
-              >
-                <Pressable
-                  onPress={handleDelete}
-                  disabled={saving}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.row,
-                    { opacity: pressed ? 0.55 : 1 },
+              {glassAvailable ? (
+                <GlassView style={styles.coverBadge}>{badgeIcon}</GlassView>
+              ) : (
+                <View
+                  style={[
+                    styles.coverBadge,
+                    styles.coverBadgeSolid,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outlineVariant,
+                    },
                   ]}
                 >
-                  <Ionicons
-                    name="trash-outline"
-                    size={22}
-                    color={theme.colors.error}
-                  />
-                  <Text
-                    style={[
-                      styles.rowTitle,
-                      styles.rowText,
-                      { color: theme.colors.error },
-                    ]}
-                  >
-                    Eliminar grupo
-                  </Text>
-                </Pressable>
-              </Section>
-            )}
-          </ScrollView>
-        </KeyboardAvoidingView>
+                  {badgeIcon}
+                </View>
+              )}
+            </Pressable>
+
+            <SquircleView
+              style={[
+                styles.group,
+                styles.fields,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outlineVariant,
+                },
+              ]}
+              cornerSmoothing={1}
+            >
+              <TextInput
+                accessibilityLabel="Nombre del grupo"
+                placeholder="Nombre del grupo"
+                placeholderTextColor={theme.colors.onSurfaceVariant}
+                value={name}
+                onChangeText={setName}
+                maxLength={30}
+                style={[styles.nameInput, { color: theme.colors.onSurface }]}
+                selectionColor={theme.colors.primary}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => descriptionRef.current?.focus()}
+              />
+              <Separator />
+              <TextInput
+                ref={descriptionRef}
+                accessibilityLabel="Descripción del grupo"
+                placeholder="Descripción (opcional)"
+                placeholderTextColor={theme.colors.onSurfaceVariant}
+                value={description}
+                onChangeText={setDescription}
+                style={[
+                  styles.descriptionInput,
+                  { color: theme.colors.onSurface },
+                ]}
+                selectionColor={theme.colors.primary}
+                multiline
+              />
+            </SquircleView>
+          </Animated.View>
+
+          <Section title={`Miembros · ${group.members.length}`} delay={120}>
+            {group.members.map((member, index) => {
+              const isMe = user?.id === member.user_id;
+              const canManage =
+                (isOwner || (isAdmin && member.role !== "owner")) && !isMe;
+              const memberName = getMemberDisplayName(member);
+
+              return (
+                <React.Fragment key={member.user_id}>
+                  {index > 0 && <Separator inset={66} />}
+                  <View style={styles.row}>
+                    <MemberAvatar user={member} size="sm" />
+                    <View style={styles.rowText}>
+                      <Text
+                        style={[
+                          styles.rowTitle,
+                          { color: theme.colors.onSurface },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {memberName}
+                        {isMe ? " (tú)" : ""}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.rowDescription,
+                          { color: theme.colors.onSurfaceVariant },
+                        ]}
+                      >
+                        {ROLE_LABELS[member.role] ?? "Miembro"}
+                      </Text>
+                    </View>
+
+                    {canManage && (
+                      <Pressable
+                        onPress={() => showMemberOptions(member)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Gestionar a ${memberName}`}
+                        hitSlop={12}
+                        style={({ pressed }) => ({
+                          opacity: pressed ? 0.5 : 1,
+                        })}
+                      >
+                        <Ionicons
+                          name="ellipsis-horizontal"
+                          size={22}
+                          color={theme.colors.onSurfaceVariant}
+                        />
+                      </Pressable>
+                    )}
+                  </View>
+                </React.Fragment>
+              );
+            })}
+          </Section>
+
+          <Section
+            title="Permisos"
+            footer="Lo que pueden hacer los miembros que no son administradores. Solo aparecen los permisos de los widgets que tenéis activos."
+            delay={180}
+          >
+            {permissionRows.map((row, index) => (
+              <React.Fragment key={row.title}>
+                {index > 0 && <Separator inset={52} />}
+                <ToggleRow {...row} />
+              </React.Fragment>
+            ))}
+          </Section>
+
+          {isOwner && (
+            <Section
+              title="Zona de peligro"
+              footer="Eliminar el grupo borra todos sus datos para todos los miembros. No se puede deshacer."
+              delay={240}
+            >
+              <Pressable
+                onPress={handleDelete}
+                disabled={saving}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.row,
+                  { opacity: pressed ? 0.55 : 1 },
+                ]}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={22}
+                  color={theme.colors.error}
+                />
+                <Text
+                  style={[
+                    styles.rowTitle,
+                    styles.rowText,
+                    { color: theme.colors.error },
+                  ]}
+                >
+                  Eliminar grupo
+                </Text>
+              </Pressable>
+            </Section>
+          )}
+        </KeyboardAwareScrollView>
 
         <FloatingTopBar
           onBack={handleBack}

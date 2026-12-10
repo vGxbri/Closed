@@ -9,15 +9,10 @@ import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router/react-navigation";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeInDown } from "react-native-reanimated";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NoteRow } from "@/components/bloc/BlocRows";
@@ -286,7 +281,7 @@ export default function BlocScreen() {
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
           contentContainerStyle={[
             styles.content,
             {
@@ -295,7 +290,7 @@ export default function BlocScreen() {
             },
           ]}
           keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
+          bottomOffset={24}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleWrapper}>
@@ -349,7 +344,7 @@ export default function BlocScreen() {
           )}
 
           {renderContent()}
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <FloatingTopBar
           onBack={() => router.back()}
