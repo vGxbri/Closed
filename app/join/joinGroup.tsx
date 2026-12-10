@@ -8,8 +8,6 @@ import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,13 +23,9 @@ import {
 
 import { CircleButton } from "@/components/ui/CircleButton";
 import { CTAButton } from "@/components/ui/CTAButton";
-import {
-  KEYBOARD_DISMISS_RIGHT,
-  KEYBOARD_DISMISS_SIZE,
-} from "@/components/ui/KeyboardDismissButton";
+import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 
 const CODE_LENGTH = 6;
 // El código se muestra partido en dos mitades para leerlo mejor
@@ -55,7 +49,6 @@ export default function JoinGroupInputScreen() {
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardHeight();
   const { showSnackbar } = useSnackbar();
 
   const [code, setCode] = useState("");
@@ -95,12 +88,7 @@ export default function JoinGroupInputScreen() {
 
         {/* El margen inferior se aplica aquí y no en SafeAreaView: el botón lo descuenta
             al subir con el teclado y los dos valores deben coincidir */}
-        <KeyboardAvoidingView
-          behavior="padding"
-          keyboardVerticalOffset={20}
-          enabled={Platform.OS === "android"}
-          style={[styles.body, { marginBottom: insets.bottom }]}
-        >
+        <View style={[styles.body, { marginBottom: insets.bottom }]}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -206,19 +194,7 @@ export default function JoinGroupInputScreen() {
           </ScrollView>
 
           {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
-          <View
-            style={[
-              styles.footer,
-              {
-                paddingBottom: 12 + Math.max(0, keyboardHeight - insets.bottom),
-              },
-              // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
-              keyboardHeight > 0 && {
-                paddingRight:
-                  KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
-              },
-            ]}
-          >
+          <KeyboardFooter>
             <CTAButton
               title="Buscar grupo"
               onPress={handleContinue}
@@ -235,8 +211,8 @@ export default function JoinGroupInputScreen() {
                 isComplete ? "rgba(255,255,255,0.3)" : theme.colors.outline
               }
             />
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardFooter>
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -297,9 +273,5 @@ const styles = StyleSheet.create({
   pasteText: {
     fontFamily: "Archivo-SemiBold",
     fontSize: 15,
-  },
-  footer: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
 });

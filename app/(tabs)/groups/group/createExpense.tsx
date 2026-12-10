@@ -9,8 +9,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,15 +31,11 @@ import {
 import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CTAButton } from "@/components/ui/CTAButton";
-import {
-  KEYBOARD_DISMISS_RIGHT,
-  KEYBOARD_DISMISS_SIZE,
-} from "@/components/ui/KeyboardDismissButton";
+import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { formatCents } from "@/lib/sharedExpenses";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { sharedExpensesService } from "@/services/sharedExpenses.service";
@@ -115,7 +109,6 @@ export default function CreateExpenseScreen() {
   const theme = useTheme();
   const backgroundRef = useRef(null);
   const descriptionRef = useRef<TextInput>(null);
-  const keyboardHeight = useKeyboardHeight();
 
   const { user } = useAuth();
   const { group } = useGroup(id);
@@ -242,11 +235,7 @@ export default function CreateExpenseScreen() {
 
           {/* El margen inferior va aquí y no en SafeAreaView: el pie lo descuenta
               al subir con el teclado y los dos valores deben coincidir */}
-          <KeyboardAvoidingView
-            behavior="height"
-            enabled={Platform.OS === "android"}
-            style={[styles.container, { marginBottom: insets.bottom }]}
-          >
+          <View style={[styles.container, { marginBottom: insets.bottom }]}>
             <ScrollView
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
@@ -419,20 +408,7 @@ export default function CreateExpenseScreen() {
             </ScrollView>
 
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
-            <View
-              style={[
-                styles.footer,
-                {
-                  paddingBottom:
-                    12 + Math.max(0, keyboardHeight - insets.bottom),
-                },
-                // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
-                keyboardHeight > 0 && {
-                  paddingRight:
-                    KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
-                },
-              ]}
-            >
+            <KeyboardFooter>
               <CTAButton
                 title="Guardar gasto"
                 loadingText="Guardando..."
@@ -449,8 +425,8 @@ export default function CreateExpenseScreen() {
                     : theme.colors.onSurfaceVariant
                 }
               />
-            </View>
-          </KeyboardAvoidingView>
+            </KeyboardFooter>
+          </View>
         </SafeAreaView>
       </BlurTargetView>
 
@@ -560,10 +536,5 @@ const styles = StyleSheet.create({
     fontFamily: "Archivo-Regular",
     fontSize: 14,
     fontVariant: ["tabular-nums"],
-  },
-
-  footer: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
 });

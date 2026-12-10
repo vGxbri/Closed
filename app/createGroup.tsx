@@ -4,13 +4,9 @@
  */
 import { CircleButton } from "@/components/ui/CircleButton";
 import { CTAButton } from "@/components/ui/CTAButton";
-import {
-  KEYBOARD_DISMISS_RIGHT,
-  KEYBOARD_DISMISS_SIZE,
-} from "@/components/ui/KeyboardDismissButton";
+import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { Ionicons } from "@expo/vector-icons";
 import {
   GlassView,
@@ -23,8 +19,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
   Dimensions,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -98,16 +92,17 @@ export default function CreateGroupScreen() {
   const descriptionFocused = useRef(false);
 
   // Mantiene la descripción a la vista mientras se escribe en ella
-  const revealDescription = useCallback(() => {
+  // Sin animación cuando la causa es el teclado: el hueco cambia en cada fotograma
+  // y así el final del formulario va pegado al pie
+  const revealDescription = useCallback((animated = true) => {
     if (!descriptionFocused.current) return;
     requestAnimationFrame(() =>
-      formScrollRef.current?.scrollToEnd({ animated: true }),
+      formScrollRef.current?.scrollToEnd({ animated }),
     );
   }, []);
   const insets = useSafeAreaInsets();
   // Alto disponible bajo el título del paso 1; el carrusel se ajusta a ese hueco
   const [carouselHeight, setCarouselHeight] = useState(0);
-  const keyboardHeight = useKeyboardHeight();
 
   React.useEffect(() => {
     if (step > maxStepReached) {
@@ -336,15 +331,11 @@ export default function CreateGroupScreen() {
       exiting={direction === "forward" ? SlideOutLeft : SlideOutRight}
       style={StyleSheet.absoluteFill}
     >
-      <KeyboardAvoidingView
-        behavior="height"
-        enabled={Platform.OS === "android"}
-        style={styles.stepContainer}
-      >
+      <View style={styles.stepContainer}>
         <ScrollView
           ref={formScrollRef}
           keyboardShouldPersistTaps="handled"
-          onLayout={revealDescription}
+          onLayout={() => revealDescription(false)}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.formScrollContent}
         >
@@ -401,25 +392,14 @@ export default function CreateGroupScreen() {
                 onBlur={() => {
                   descriptionFocused.current = false;
                 }}
-                onContentSizeChange={revealDescription}
+                onContentSizeChange={() => revealDescription()}
               />
             </SquircleView>
           </View>
         </ScrollView>
 
         {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
-        <View
-          style={[
-            styles.stickyFooter,
-            {
-              paddingBottom: 12 + Math.max(0, keyboardHeight - insets.bottom),
-            },
-            // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
-            keyboardHeight > 0 && {
-              paddingRight: KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
-            },
-          ]}
-        >
+        <KeyboardFooter>
           <CTAButton
             title="Continuar"
             onPress={() => {
@@ -438,8 +418,8 @@ export default function CreateGroupScreen() {
               name.trim() ? "rgba(255,255,255,0.3)" : theme.colors.outline
             }
           />
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardFooter>
+      </View>
     </Animated.View>
   );
 
@@ -711,10 +691,6 @@ const styles = StyleSheet.create({
   form: {
     paddingHorizontal: 24,
     marginTop: 14,
-  },
-  stickyFooter: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
   fieldsCard: {
     borderRadius: 22,

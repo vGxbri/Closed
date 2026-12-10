@@ -10,8 +10,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -32,10 +30,7 @@ import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CTAButton } from "@/components/ui/CTAButton";
 import { DateTimeRow } from "@/components/ui/DateTimeRow";
-import {
-  KEYBOARD_DISMISS_RIGHT,
-  KEYBOARD_DISMISS_SIZE,
-} from "@/components/ui/KeyboardDismissButton";
+import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import {
   LIST_INFO_SEPARATOR_INSET,
   ListSection,
@@ -45,7 +40,6 @@ import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { eventsService } from "@/services/events.service";
 import { GroupMemberView } from "@/types/database";
@@ -160,7 +154,6 @@ export default function CreateEventScreen() {
   const { showSnackbar } = useSnackbar();
   const backgroundRef = useRef(null);
   const locationRef = useRef<TextInput>(null);
-  const keyboardHeight = useKeyboardHeight();
 
   const { user } = useAuth();
   const { group } = useGroup(id);
@@ -305,11 +298,7 @@ export default function CreateEventScreen() {
 
           {/* El margen inferior va aquí y no en SafeAreaView: el pie lo descuenta
               al subir con el teclado y los dos valores deben coincidir */}
-          <KeyboardAvoidingView
-            behavior="height"
-            enabled={Platform.OS === "android"}
-            style={[styles.container, { marginBottom: insets.bottom }]}
-          >
+          <View style={[styles.container, { marginBottom: insets.bottom }]}>
             <ScrollView
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
@@ -564,20 +553,7 @@ export default function CreateEventScreen() {
             </ScrollView>
 
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
-            <View
-              style={[
-                styles.footer,
-                {
-                  paddingBottom:
-                    12 + Math.max(0, keyboardHeight - insets.bottom),
-                },
-                // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
-                keyboardHeight > 0 && {
-                  paddingRight:
-                    KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
-                },
-              ]}
-            >
+            <KeyboardFooter>
               <CTAButton
                 title="Crear evento"
                 loadingText="Creando..."
@@ -594,8 +570,8 @@ export default function CreateEventScreen() {
                     : theme.colors.onSurfaceVariant
                 }
               />
-            </View>
-          </KeyboardAvoidingView>
+            </KeyboardFooter>
+          </View>
         </SafeAreaView>
       </BlurTargetView>
 
@@ -734,10 +710,5 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: "Archivo-Regular",
     fontSize: 16,
-  },
-
-  footer: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
 });

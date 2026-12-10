@@ -12,8 +12,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -32,10 +30,7 @@ import { PLAN_CATEGORIES, planCategory } from "@/components/planes/PlanRows";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CTAButton } from "@/components/ui/CTAButton";
-import {
-  KEYBOARD_DISMISS_RIGHT,
-  KEYBOARD_DISMISS_SIZE,
-} from "@/components/ui/KeyboardDismissButton";
+import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import {
   LIST_INFO_SEPARATOR_INSET,
   LIST_SEPARATOR_INSET,
@@ -45,7 +40,6 @@ import {
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { useWidgetTone } from "@/components/widgets/visuals";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { bucketListService } from "@/services/bucketList.service";
 import { BucketListCategory } from "@/types/database";
 
@@ -58,7 +52,6 @@ export default function CreateBucketItemScreen() {
   const { showSnackbar } = useSnackbar();
   const backgroundRef = useRef(null);
   const notesRef = useRef<TextInput>(null);
-  const keyboardHeight = useKeyboardHeight();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -144,11 +137,7 @@ export default function CreateBucketItemScreen() {
 
           {/* El margen inferior va aquí y no en SafeAreaView: el pie lo descuenta
               al subir con el teclado y los dos valores deben coincidir */}
-          <KeyboardAvoidingView
-            behavior="height"
-            enabled={Platform.OS === "android"}
-            style={[styles.container, { marginBottom: insets.bottom }]}
-          >
+          <View style={[styles.container, { marginBottom: insets.bottom }]}>
             <ScrollView
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
@@ -379,20 +368,7 @@ export default function CreateBucketItemScreen() {
             </ScrollView>
 
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
-            <View
-              style={[
-                styles.footer,
-                {
-                  paddingBottom:
-                    12 + Math.max(0, keyboardHeight - insets.bottom),
-                },
-                // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
-                keyboardHeight > 0 && {
-                  paddingRight:
-                    KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
-                },
-              ]}
-            >
+            <KeyboardFooter>
               <CTAButton
                 title="Añadir plan"
                 loadingText={imageUri ? "Subiendo..." : "Guardando..."}
@@ -409,8 +385,8 @@ export default function CreateBucketItemScreen() {
                     : theme.colors.onSurfaceVariant
                 }
               />
-            </View>
-          </KeyboardAvoidingView>
+            </KeyboardFooter>
+          </View>
         </SafeAreaView>
       </BlurTargetView>
 
@@ -533,10 +509,5 @@ const styles = StyleSheet.create({
   actionText: {
     fontFamily: "Archivo-SemiBold",
     fontSize: 16,
-  },
-
-  footer: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
 });

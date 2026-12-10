@@ -31,14 +31,10 @@ import {
 import { ConfirmDialog, DialogType } from "@/components/ui/ConfirmDialog";
 import { CTAButton } from "@/components/ui/CTAButton";
 import { GroupedField, GroupedFields } from "@/components/ui/GroupedFields";
-import {
-  KEYBOARD_DISMISS_RIGHT,
-  KEYBOARD_DISMISS_SIZE,
-} from "@/components/ui/KeyboardDismissButton";
+import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth } from "@/hooks/useAuth";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { supabase } from "@/lib/supabase";
 
 const AVATAR_SIZE = 132;
@@ -51,7 +47,6 @@ export default function ProfileSetup() {
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardHeight();
   const { user, updateProfile, isProfileLoading } = useAuth();
   const backgroundRef = React.useRef(null);
 
@@ -266,20 +261,7 @@ export default function ProfileSetup() {
             </ScrollView>
 
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
-            <View
-              style={[
-                styles.footer,
-                {
-                  paddingBottom:
-                    12 + Math.max(0, keyboardHeight - insets.bottom),
-                },
-                // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
-                keyboardHeight > 0 && {
-                  paddingRight:
-                    KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
-                },
-              ]}
-            >
+            <KeyboardFooter>
               <CTAButton
                 title="Continuar"
                 loadingText={isUploading ? "Subiendo foto..." : "Guardando..."}
@@ -300,7 +282,7 @@ export default function ProfileSetup() {
                   canContinue ? "rgba(255,255,255,0.3)" : theme.colors.outline
                 }
               />
-            </View>
+            </KeyboardFooter>
           </View>
         </SafeAreaView>
 
@@ -370,9 +352,5 @@ const styles = StyleSheet.create({
   },
   inputContent: {
     fontFamily: "Archivo-Medium",
-  },
-  footer: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
 });

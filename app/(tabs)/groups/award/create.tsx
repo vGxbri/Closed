@@ -21,16 +21,12 @@ import {
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CTAButton } from "@/components/ui/CTAButton";
 import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
-import {
-  KEYBOARD_DISMISS_RIGHT,
-  KEYBOARD_DISMISS_SIZE,
-} from "@/components/ui/KeyboardDismissButton";
+import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StatusView } from "@/components/ui/StatusView";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { defaultAwardIcon, IconName } from "@/constants/icons";
 import { useAuth, useGroup } from "@/hooks";
-import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { awardsService } from "@/services";
 import { VoteType } from "@/types/database";
 
@@ -42,7 +38,6 @@ export default function CreateAwardScreen() {
   const { showSnackbar } = useSnackbar();
   const { user } = useAuth();
   const backgroundRef = React.useRef(null);
-  const keyboardHeight = useKeyboardHeight();
 
   const { group, isLoading: groupLoading, isAdmin } = useGroup(groupId);
 
@@ -224,16 +219,7 @@ export default function CreateAwardScreen() {
         </ScrollView>
 
         {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
-        <View
-          style={[
-            styles.footer,
-            { paddingBottom: 12 + Math.max(insets.bottom, keyboardHeight) },
-            // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
-            keyboardHeight > 0 && {
-              paddingRight: KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
-            },
-          ]}
-        >
+        <KeyboardFooter aboveSafeArea={false}>
           <CTAButton
             title="Crear premio"
             loadingText="Creando..."
@@ -248,7 +234,7 @@ export default function CreateAwardScreen() {
               canSubmit ? theme.colors.onPrimary : theme.colors.onSurfaceVariant
             }
           />
-        </View>
+        </KeyboardFooter>
 
         <FloatingTopBar onBack={() => router.back()} />
       </BlurTargetView>
@@ -278,9 +264,5 @@ const styles = StyleSheet.create({
   titleWrapper: {
     marginHorizontal: -24,
     marginBottom: 12,
-  },
-  footer: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
 });
