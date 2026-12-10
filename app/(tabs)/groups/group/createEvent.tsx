@@ -1,84 +1,75 @@
 /**
- * Crear evento de calendario
- * Formulario para añadir un evento al calendario compartido del grupo.
+ * Crear evento
+ * Título, lugar y notas, horario con la rueda de fecha de iOS, color e invitados en
+ * bloques agrupados. Se abre como hoja modal, igual que crear gasto.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-  DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import * as Haptics from "expo-haptics";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
-import { ConfirmDialog, DialogType } from "@/components/ui/ConfirmDialog";
-import { CustomHeader } from "@/components/ui/CustomHeader";
-import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
+import { EventChip } from "@/components/agenda/AgendaRows";
+import { CircleButton } from "@/components/ui/CircleButton";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { CTAButton } from "@/components/ui/CTAButton";
+import { DateTimeRow } from "@/components/ui/DateTimeRow";
+import {
+  KEYBOARD_DISMISS_RIGHT,
+  KEYBOARD_DISMISS_SIZE,
+} from "@/components/ui/KeyboardDismissButton";
+import {
+  LIST_INFO_SEPARATOR_INSET,
+  ListSection,
+  ListSeparator,
+} from "@/components/ui/ListSection";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
-import { useGroup } from "@/hooks";
+import { StepTitle } from "@/components/ui/StepTitle";
+import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
+import { useAuth, useGroup } from "@/hooks";
+import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
+import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { eventsService } from "@/services/events.service";
 import { GroupMemberView } from "@/types/database";
 
-const COLORS = [
-  "#6366F1",
-  "#EC4899",
-  "#F59E0B",
-  "#10B981",
-  "#3B82F6",
-  "#EF4444",
-  "#8B5CF6",
-  "#F97316",
+const COLORS: { value: string; name: string }[] = [
+  { value: "#6366F1", name: "Índigo" },
+  { value: "#EC4899", name: "Rosa" },
+  { value: "#F59E0B", name: "Ámbar" },
+  { value: "#10B981", name: "Verde" },
+  { value: "#3B82F6", name: "Azul" },
+  { value: "#EF4444", name: "Rojo" },
+  { value: "#8B5CF6", name: "Violeta" },
+  { value: "#F97316", name: "Naranja" },
 ];
 
-const MONTHS_ES = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
-];
+const HOUR = 60 * 60 * 1000;
 
-const DAYS_ES = [
-  "Domingo",
-  "Lunes",
-  "Martes",
-  "Miércoles",
-  "Jueves",
-  "Viernes",
-  "Sábado",
-];
-
-const formatDateES = (date: Date): string =>
-  `${DAYS_ES[date.getDay()]} ${date.getDate()} de ${MONTHS_ES[date.getMonth()]}`;
-
-const formatTime = (date: Date): string =>
-  `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
+type DateRow = "start" | "end";
 
 const toLocalDay = (d: Date) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
+// Fecha de fin que se guarda: sin ella si el evento acaba el mismo día y dura todo el día;
+// los de varios días enteros acaban al final del último
 function buildEndsAtIso(
   startDate: Date,
   endDate: Date,
@@ -97,63 +88,66 @@ function buildEndsAtIso(
   return endDate.toISOString();
 }
 
-interface MemberRowProps {
-  member: GroupMemberView;
-  selected: boolean;
-  onToggle: () => void;
+// Hora de inicio por defecto: el día elegido en la agenda, a la siguiente hora en punto
+function defaultStart(initial?: string): Date {
+  const now = new Date();
+  const start = new Date(now);
+  start.setHours(now.getHours() + 1, 0, 0, 0);
+  if (!initial) return start;
+
+  const day = new Date(initial);
+  if (isNaN(day.getTime())) return start;
+  return new Date(
+    day.getFullYear(),
+    day.getMonth(),
+    day.getDate(),
+    start.getHours(),
+    0,
+  );
 }
 
-const MemberRow = React.memo<MemberRowProps>(
-  ({ member, selected, onToggle }) => {
+interface InviteRowProps {
+  member: GroupMemberView;
+  selected: boolean;
+  onPress: (userId: string) => void;
+}
+
+const InviteRow = React.memo<InviteRowProps>(
+  ({ member, selected, onPress }) => {
     const theme = useTheme();
+    const name = getMemberDisplayName(member);
+
     return (
-      <TouchableOpacity
-        onPress={onToggle}
-        activeOpacity={0.7}
-        style={styles.memberRow}
+      <Pressable
+        onPress={() => onPress(member.user_id)}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: selected }}
+        accessibilityLabel={name}
+        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}
       >
         <UserAvatar
-          uri={
-            member.group_avatar_url !== undefined &&
-            member.group_avatar_url !== null
-              ? member.group_avatar_url
-              : member.avatar_url
-          }
-          name={member.group_display_name || member.display_name}
+          uri={getMemberAvatarUrl(member)}
+          name={name}
           seed={getAvatarSeed(member.user_id, member.group_id)}
           size={36}
-          borderRadius={12}
         />
         <Text
-          style={[styles.memberName, { color: theme.colors.onSurface }]}
+          style={[styles.rowTitle, { color: theme.colors.onSurface }]}
           numberOfLines={1}
         >
-          {member.group_display_name || member.display_name}
+          {name}
         </Text>
-        <View
-          style={[
-            styles.checkbox,
-            {
-              backgroundColor: selected ? theme.colors.primary : "transparent",
-              borderColor: selected
-                ? theme.colors.primary
-                : theme.colors.outlineVariant,
-            },
-          ]}
-        >
-          {selected && (
-            <Ionicons
-              name="checkmark"
-              size={14}
-              color={theme.colors.onPrimary}
-            />
-          )}
-        </View>
-      </TouchableOpacity>
+        <Ionicons
+          name={selected ? "checkmark-circle" : "ellipse-outline"}
+          size={24}
+          color={selected ? theme.colors.primary : theme.colors.outline}
+        />
+      </Pressable>
     );
   },
 );
-MemberRow.displayName = "MemberRow";
+
+InviteRow.displayName = "InviteRow";
 
 export default function CreateEventScreen() {
   const { id, date: initialDateStr } = useLocalSearchParams<{
@@ -164,148 +158,87 @@ export default function CreateEventScreen() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const { showSnackbar } = useSnackbar();
-  const backgroundRef = React.useRef(null);
-  const { group } = useGroup(id);
+  const backgroundRef = useRef(null);
+  const locationRef = useRef<TextInput>(null);
+  const keyboardHeight = useKeyboardHeight();
 
-  const initialDate = useMemo(
-    () => (initialDateStr ? new Date(initialDateStr) : new Date()),
-    [initialDateStr],
+  const { user } = useAuth();
+  const { group } = useGroup(id);
+  // Quien crea el evento va siempre: la lista es para invitar al resto
+  const otherMembers: GroupMemberView[] = useMemo(
+    () =>
+      (group?.members || []).filter(
+        (m) => m.is_active && m.user_id !== user?.id,
+      ),
+    [group?.members, user?.id],
   );
 
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
-  const [color, setColor] = useState("#6366F1");
+  const [description, setDescription] = useState("");
+  const [color, setColor] = useState(COLORS[0].value);
   const [isAllDay, setIsAllDay] = useState(false);
-  const [startDate, setStartDate] = useState(initialDate);
-  const [endDate, setEndDate] = useState(() => {
-    const d = new Date(initialDate);
-    d.setHours(d.getHours() + 2);
-    return d;
-  });
-  const [selectedMembers, setSelectedMembers] = useState<Set<string>>(
-    new Set(),
+  const [startDate, setStartDate] = useState(() =>
+    defaultStart(initialDateStr),
+  );
+  const [endDate, setEndDate] = useState(
+    () => new Date(defaultStart(initialDateStr).getTime() + 2 * HOUR),
+  );
+  // En iOS solo una rueda de fecha abierta a la vez, como en Calendario
+  const [openRow, setOpenRow] = useState<DateRow | null>(null);
+  // Mientras no se toque, se invita a todo el grupo. Se deriva en cada render porque
+  // los miembros llegan después de abrir la pantalla.
+  const [chosenInvites, setChosenInvites] = useState<Set<string> | null>(null);
+  const invited = useMemo(
+    () => chosenInvites ?? new Set(otherMembers.map((m) => m.user_id)),
+    [chosenInvites, otherMembers],
   );
   const [isCreating, setIsCreating] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [showStartDate, setShowStartDate] = useState(false);
-  const [showStartTime, setShowStartTime] = useState(false);
-  const [showEndDate, setShowEndDate] = useState(false);
-  const [showEndTime, setShowEndTime] = useState(false);
+  const toggleRow = (row: DateRow) => {
+    Keyboard.dismiss();
+    setOpenRow((prev) => (prev === row ? null : row));
+  };
 
-  const [dialogConfig, setDialogConfig] = useState<{
-    visible: boolean;
-    title: string;
-    message: string;
-    type: DialogType;
-  }>({
-    visible: false,
-    title: "",
-    message: "",
-    type: "info",
-  });
-  const hideDialog = () =>
-    setDialogConfig((prev) => ({ ...prev, visible: false }));
+  // Al mover el inicio, el fin se mueve con él y el evento dura lo mismo
+  const handleStartChange = (date: Date) => {
+    const duration = endDate.getTime() - startDate.getTime();
+    setStartDate(date);
+    setEndDate(new Date(date.getTime() + Math.max(duration, 0)));
+  };
 
-  const members = useMemo(() => group?.members || [], [group]);
-
-  const toggleMember = useCallback((userId: string) => {
-    setSelectedMembers((prev) => {
-      const next = new Set(prev);
-      if (next.has(userId)) next.delete(userId);
-      else next.add(userId);
-      return next;
-    });
-  }, []);
-
-  const selectAll = useCallback(() => {
-    setSelectedMembers(new Set(members.map((m) => m.user_id)));
-  }, [members]);
-  const deselectAll = useCallback(() => {
-    setSelectedMembers(new Set());
-  }, []);
-
-  const handleStartDateChange = useCallback(
-    (_: DateTimePickerEvent, date?: Date) => {
-      setShowStartDate(false);
-      if (date) {
-        const n = new Date(startDate);
-        n.setFullYear(date.getFullYear(), date.getMonth(), date.getDate());
-        setStartDate(n);
-        if (n >= endDate) {
-          const e = new Date(n);
-          e.setHours(e.getHours() + 2);
-          setEndDate(e);
-        }
-      }
-    },
-    [startDate, endDate],
-  );
-
-  const handleStartTimeChange = useCallback(
-    (_: DateTimePickerEvent, date?: Date) => {
-      setShowStartTime(false);
-      if (date) {
-        const n = new Date(startDate);
-        n.setHours(date.getHours(), date.getMinutes());
-        setStartDate(n);
-      }
-    },
-    [startDate],
-  );
-
-  const handleEndDateChange = useCallback(
-    (_: DateTimePickerEvent, date?: Date) => {
-      setShowEndDate(false);
-      if (date) {
-        const n = new Date(endDate);
-        n.setFullYear(date.getFullYear(), date.getMonth(), date.getDate());
-        setEndDate(n);
-      }
-    },
-    [endDate],
-  );
-
-  const handleEndTimeChange = useCallback(
-    (_: DateTimePickerEvent, date?: Date) => {
-      setShowEndTime(false);
-      if (date) {
-        const n = new Date(endDate);
-        n.setHours(date.getHours(), date.getMinutes());
-        setEndDate(n);
-      }
-    },
-    [endDate],
-  );
-
-  const openAndroidPicker = useCallback(
-    (
-      mode: "date" | "time",
-      value: Date,
-      onChange: (e: DateTimePickerEvent, d?: Date) => void,
-      minimumDate?: Date,
-    ) => {
-      DateTimePickerAndroid.open({
-        value,
-        mode,
-        is24Hour: true,
-        onChange,
-        minimumDate,
+  const handleToggleInvite = useCallback(
+    (userId: string) => {
+      Haptics.selectionAsync();
+      setChosenInvites((prev) => {
+        const next = new Set(
+          prev ?? new Set(otherMembers.map((m) => m.user_id)),
+        );
+        if (next.has(userId)) next.delete(userId);
+        else next.add(userId);
+        return next;
       });
     },
-    [],
+    [otherMembers],
   );
+
+  const allInvited =
+    otherMembers.length > 0 &&
+    otherMembers.every((m) => invited.has(m.user_id));
+
+  const scheduleError = isAllDay
+    ? toLocalDay(endDate) < toLocalDay(startDate)
+      ? "El último día no puede ser anterior al primero."
+      : null
+    : endDate.getTime() < startDate.getTime()
+      ? "Tiene que terminar después de empezar."
+      : null;
+  const canCreate = !!title.trim() && !scheduleError;
 
   const handleCreate = useCallback(async () => {
-    if (!title.trim()) {
-      setDialogConfig({
-        visible: true,
-        title: "Título requerido",
-        message: "Por favor, escribe un nombre para el evento.",
-        type: "warning",
-      });
-      return;
-    }
+    if (!canCreate || !id || isCreating) return;
+
     try {
       setIsCreating(true);
       Keyboard.dismiss();
@@ -318,25 +251,24 @@ export default function CreateEventScreen() {
         ends_at: buildEndsAtIso(startDate, endDate, isAllDay),
         is_all_day: isAllDay,
         color,
-        participant_ids: Array.from(selectedMembers),
+        participant_ids: Array.from(invited),
       });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showSnackbar("Evento creado", "success");
       router.back();
     } catch (error) {
-      setDialogConfig({
-        visible: true,
-        title: "Error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo crear el evento.",
-        type: "error",
-      });
+      setErrorMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : "Revisa la conexión e inténtalo de nuevo.",
+      );
     } finally {
       setIsCreating(false);
     }
   }, [
+    canCreate,
     id,
+    isCreating,
     title,
     description,
     location,
@@ -344,656 +276,468 @@ export default function CreateEventScreen() {
     endDate,
     isAllDay,
     color,
-    selectedMembers,
+    invited,
     showSnackbar,
     router,
   ]);
 
+  const inviteFooter =
+    otherMembers.length === 0
+      ? "Aún no hay nadie más en el grupo."
+      : invited.size === 0
+        ? "Solo irás tú."
+        : "Recibirán el evento y podrán decir si van. Tú vas siempre.";
+
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
       <BlurTargetView
         ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader title="" showBackButton={true} />
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: 120 + insets.bottom },
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Animated.View
-            entering={FadeIn.duration(500)}
-            style={styles.titleBlock}
-          >
-            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>
-              Nuevo Evento
-            </Text>
-          </Animated.View>
-          <Animated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
+        <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+          <View style={styles.topBar}>
+            <CircleButton
+              icon="close"
+              label="Cerrar"
+              onPress={() => router.back()}
+            />
+          </View>
 
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(120)}
-            style={styles.section}
+          {/* El margen inferior va aquí y no en SafeAreaView: el pie lo descuenta
+              al subir con el teclado y los dos valores deben coincidir */}
+          <KeyboardAvoidingView
+            behavior="height"
+            enabled={Platform.OS === "android"}
+            style={[styles.container, { marginBottom: insets.bottom }]}
           >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
+            <ScrollView
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              Nombre del evento *
-            </Text>
-            <SquircleView
+              <View style={styles.titleWrapper}>
+                <StepTitle main="Nuevo" accent="evento" />
+              </View>
+
+              {/* Título con la ficha del color elegido, lugar y notas */}
+              <Animated.View entering={FadeInDown.duration(400).delay(40)}>
+                <SquircleView
+                  style={[
+                    styles.group,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outlineVariant,
+                    },
+                  ]}
+                  cornerSmoothing={1}
+                >
+                  <View style={styles.titleRow}>
+                    <EventChip color={color} size={44} />
+                    <TextInput
+                      accessibilityLabel="Título del evento"
+                      placeholder="Título"
+                      placeholderTextColor={theme.colors.onSurfaceVariant}
+                      value={title}
+                      onChangeText={setTitle}
+                      onFocus={() => setOpenRow(null)}
+                      maxLength={100}
+                      autoFocus
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => locationRef.current?.focus()}
+                      selectionColor={theme.colors.primary}
+                      style={[
+                        styles.titleInput,
+                        { color: theme.colors.onSurface },
+                      ]}
+                    />
+                  </View>
+                  <ListSeparator inset={16} />
+                  <View style={styles.fieldRow}>
+                    <Ionicons
+                      name="location-outline"
+                      size={22}
+                      color={theme.colors.onSurfaceVariant}
+                    />
+                    <TextInput
+                      ref={locationRef}
+                      accessibilityLabel="Lugar"
+                      placeholder="Lugar (opcional)"
+                      placeholderTextColor={theme.colors.onSurfaceVariant}
+                      value={location}
+                      onChangeText={setLocation}
+                      onFocus={() => setOpenRow(null)}
+                      maxLength={200}
+                      returnKeyType="done"
+                      selectionColor={theme.colors.primary}
+                      style={[
+                        styles.fieldInput,
+                        { color: theme.colors.onSurface },
+                      ]}
+                    />
+                  </View>
+                  <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
+                  <View style={[styles.fieldRow, styles.notesRow]}>
+                    <Ionicons
+                      name="document-text-outline"
+                      size={22}
+                      color={theme.colors.onSurfaceVariant}
+                      style={styles.notesIcon}
+                    />
+                    <TextInput
+                      accessibilityLabel="Notas"
+                      placeholder="Notas (opcional)"
+                      placeholderTextColor={theme.colors.onSurfaceVariant}
+                      value={description}
+                      onChangeText={setDescription}
+                      onFocus={() => setOpenRow(null)}
+                      maxLength={500}
+                      multiline
+                      selectionColor={theme.colors.primary}
+                      style={[
+                        styles.fieldInput,
+                        styles.notesInput,
+                        { color: theme.colors.onSurface },
+                      ]}
+                    />
+                  </View>
+                </SquircleView>
+              </Animated.View>
+
+              <ListSection
+                title="Cuándo"
+                footer={scheduleError ?? undefined}
+                footerIsError={!!scheduleError}
+                delay={80}
+              >
+                <View style={styles.switchRow}>
+                  <Ionicons
+                    name="sunny-outline"
+                    size={22}
+                    color={theme.colors.onSurfaceVariant}
+                  />
+                  <Text
+                    style={[styles.rowTitle, { color: theme.colors.onSurface }]}
+                  >
+                    Todo el día
+                  </Text>
+                  {/* Interruptor del sistema: en iOS 26 ya es de cristal */}
+                  <Switch
+                    value={isAllDay}
+                    onValueChange={(value) => {
+                      Keyboard.dismiss();
+                      setIsAllDay(value);
+                    }}
+                    trackColor={{ true: theme.colors.primary }}
+                    accessibilityLabel="Todo el día"
+                  />
+                </View>
+                <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
+                <DateTimeRow
+                  icon="play-outline"
+                  label="Empieza"
+                  mode={isAllDay ? "date" : "datetime"}
+                  value={startDate}
+                  expanded={openRow === "start"}
+                  onToggle={() => toggleRow("start")}
+                  onChange={handleStartChange}
+                />
+                <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
+                <DateTimeRow
+                  icon="stop-outline"
+                  label="Termina"
+                  mode={isAllDay ? "date" : "datetime"}
+                  value={endDate}
+                  expanded={openRow === "end"}
+                  onToggle={() => toggleRow("end")}
+                  minimumDate={isAllDay ? toLocalDay(startDate) : startDate}
+                  onChange={setEndDate}
+                />
+              </ListSection>
+
+              <ListSection title="Color" delay={120}>
+                <View style={styles.colorRow} accessibilityRole="radiogroup">
+                  {COLORS.map((option) => {
+                    const selected = color === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        onPress={() => {
+                          if (selected) return;
+                          Haptics.selectionAsync();
+                          setColor(option.value);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityLabel={option.name}
+                        accessibilityState={{ checked: selected }}
+                        style={styles.colorSlot}
+                      >
+                        <View
+                          style={[
+                            styles.colorRing,
+                            {
+                              borderColor: selected
+                                ? option.value
+                                : "transparent",
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.colorDot,
+                              { backgroundColor: option.value },
+                            ]}
+                          >
+                            {selected && (
+                              <Ionicons
+                                name="checkmark"
+                                size={16}
+                                color="#FFFFFF"
+                              />
+                            )}
+                          </View>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ListSection>
+
+              <ListSection
+                title="Invitados"
+                footer={inviteFooter}
+                delay={160}
+                action={
+                  otherMembers.length > 1 ? (
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        setChosenInvites(allInvited ? new Set() : null);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        allInvited ? "No invitar a nadie" : "Invitar a todos"
+                      }
+                      hitSlop={12}
+                    >
+                      <Text
+                        style={[
+                          styles.sectionAction,
+                          { color: theme.colors.primary },
+                        ]}
+                      >
+                        {allInvited ? "Ninguno" : "Todos"}
+                      </Text>
+                    </Pressable>
+                  ) : undefined
+                }
+              >
+                {otherMembers.length === 0 ? (
+                  <View style={styles.switchRow}>
+                    <Ionicons
+                      name="people-outline"
+                      size={22}
+                      color={theme.colors.onSurfaceVariant}
+                    />
+                    <Text
+                      style={[
+                        styles.emptyText,
+                        { color: theme.colors.onSurfaceVariant },
+                      ]}
+                    >
+                      Sin más miembros
+                    </Text>
+                  </View>
+                ) : (
+                  otherMembers.map((member, index) => (
+                    <React.Fragment key={member.user_id}>
+                      {index > 0 && <ListSeparator />}
+                      <InviteRow
+                        member={member}
+                        selected={invited.has(member.user_id)}
+                        onPress={handleToggleInvite}
+                      />
+                    </React.Fragment>
+                  ))
+                )}
+              </ListSection>
+            </ScrollView>
+
+            {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
+            <View
               style={[
-                styles.inputContainer,
+                styles.footer,
                 {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
+                  paddingBottom:
+                    12 + Math.max(0, keyboardHeight - insets.bottom),
+                },
+                // Con el teclado abierto, hueco a la derecha para el botón de ocultarlo
+                keyboardHeight > 0 && {
+                  paddingRight:
+                    KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10,
                 },
               ]}
-              cornerSmoothing={1}
             >
-              <TextInput
-                value={title}
-                onChangeText={setTitle}
-                placeholder="Ej: Cena de grupo"
-                placeholderTextColor={theme.colors.onSurfaceVariant}
-                style={[styles.input, { color: theme.colors.onSurface }]}
-                maxLength={100}
-              />
-            </SquircleView>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(160)}
-            style={styles.section}
-          >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Fecha y hora
-            </Text>
-            <View style={styles.toggleRow}>
-              <Text
-                style={[styles.toggleLabel, { color: theme.colors.onSurface }]}
-              >
-                Todo el día
-              </Text>
-              <Switch
-                value={isAllDay}
-                onValueChange={setIsAllDay}
-                trackColor={{
-                  false: theme.colors.surfaceVariant,
-                  true: theme.colors.primaryContainer,
-                }}
-                thumbColor={
-                  isAllDay
-                    ? theme.colors.primary
+              <CTAButton
+                title="Crear evento"
+                loadingText="Creando..."
+                iconName="checkmark"
+                onPress={handleCreate}
+                loading={isCreating}
+                disabled={!canCreate}
+                backgroundColor={
+                  canCreate ? theme.colors.primary : theme.colors.surfaceVariant
+                }
+                textColor={
+                  canCreate
+                    ? theme.colors.onPrimary
                     : theme.colors.onSurfaceVariant
                 }
               />
             </View>
-
-            <SquircleView
-              style={[
-                styles.dateCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="calendar-outline"
-                size={18}
-                color={theme.colors.primary}
-              />
-              <View style={styles.dateInfo}>
-                <Text
-                  style={[
-                    styles.dateLabel,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  Inicio
-                </Text>
-                <View style={styles.dateValueRow}>
-                  <TouchableOpacity
-                    onPress={() =>
-                      Platform.OS === "android"
-                        ? openAndroidPicker(
-                            "date",
-                            startDate,
-                            handleStartDateChange,
-                          )
-                        : setShowStartDate(true)
-                    }
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.dateValue,
-                        { color: theme.colors.onSurface },
-                      ]}
-                    >
-                      {formatDateES(startDate)}
-                    </Text>
-                  </TouchableOpacity>
-                  {!isAllDay && (
-                    <TouchableOpacity
-                      onPress={() =>
-                        Platform.OS === "android"
-                          ? openAndroidPicker(
-                              "time",
-                              startDate,
-                              handleStartTimeChange,
-                            )
-                          : setShowStartTime(true)
-                      }
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.timeValue,
-                          { color: theme.colors.primary },
-                        ]}
-                      >
-                        {formatTime(startDate)}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-            </SquircleView>
-
-            <SquircleView
-              style={[
-                styles.dateCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                  marginTop: 8,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name={isAllDay ? "calendar-outline" : "time-outline"}
-                size={18}
-                color={theme.colors.onSurfaceVariant}
-              />
-              <View style={styles.dateInfo}>
-                <Text
-                  style={[
-                    styles.dateLabel,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  Fin
-                </Text>
-                <View style={styles.dateValueRow}>
-                  <TouchableOpacity
-                    onPress={() =>
-                      Platform.OS === "android"
-                        ? openAndroidPicker(
-                            "date",
-                            endDate,
-                            handleEndDateChange,
-                            startDate,
-                          )
-                        : setShowEndDate(true)
-                    }
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.dateValue,
-                        { color: theme.colors.onSurface },
-                      ]}
-                    >
-                      {formatDateES(endDate)}
-                    </Text>
-                  </TouchableOpacity>
-                  {!isAllDay && (
-                    <TouchableOpacity
-                      onPress={() =>
-                        Platform.OS === "android"
-                          ? openAndroidPicker(
-                              "time",
-                              endDate,
-                              handleEndTimeChange,
-                            )
-                          : setShowEndTime(true)
-                      }
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.timeValue,
-                          { color: theme.colors.primary },
-                        ]}
-                      >
-                        {formatTime(endDate)}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-            </SquircleView>
-
-            {Platform.OS === "ios" && showStartDate && (
-              <DateTimePicker
-                value={startDate}
-                mode="date"
-                display="spinner"
-                onChange={handleStartDateChange}
-              />
-            )}
-            {Platform.OS === "ios" && showStartTime && (
-              <DateTimePicker
-                value={startDate}
-                mode="time"
-                is24Hour
-                display="spinner"
-                onChange={handleStartTimeChange}
-              />
-            )}
-            {Platform.OS === "ios" && showEndDate && (
-              <DateTimePicker
-                value={endDate}
-                mode="date"
-                display="spinner"
-                onChange={handleEndDateChange}
-                minimumDate={startDate}
-              />
-            )}
-            {Platform.OS === "ios" && showEndTime && (
-              <DateTimePicker
-                value={endDate}
-                mode="time"
-                is24Hour
-                display="spinner"
-                onChange={handleEndTimeChange}
-              />
-            )}
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(200)}
-            style={styles.section}
-          >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Ubicación
-            </Text>
-            <SquircleView
-              style={[
-                styles.inputContainer,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <Ionicons
-                name="location-outline"
-                size={18}
-                color={theme.colors.onSurfaceVariant}
-                style={{ marginRight: 8 }}
-              />
-              <TextInput
-                value={location}
-                onChangeText={setLocation}
-                placeholder="Ej: Restaurante La Roca"
-                placeholderTextColor={theme.colors.onSurfaceVariant}
-                style={[
-                  styles.input,
-                  { color: theme.colors.onSurface, flex: 1 },
-                ]}
-                maxLength={200}
-              />
-            </SquircleView>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(240)}
-            style={styles.section}
-          >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Descripción
-            </Text>
-            <SquircleView
-              style={[
-                styles.inputContainer,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                  minHeight: 80,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              <TextInput
-                value={description}
-                onChangeText={setDescription}
-                placeholder="Detalles del evento..."
-                placeholderTextColor={theme.colors.onSurfaceVariant}
-                style={[
-                  styles.input,
-                  {
-                    color: theme.colors.onSurface,
-                    textAlignVertical: "top",
-                    minHeight: 60,
-                  },
-                ]}
-                multiline
-                maxLength={500}
-              />
-            </SquircleView>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(280)}
-            style={styles.section}
-          >
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Color
-            </Text>
-            <View style={styles.colorRow}>
-              {COLORS.map((c) => (
-                <TouchableOpacity
-                  key={c}
-                  onPress={() => setColor(c)}
-                  activeOpacity={0.7}
-                >
-                  <View
-                    style={[
-                      styles.colorCircle,
-                      {
-                        backgroundColor: c,
-                        borderColor:
-                          color === c ? theme.colors.onSurface : "transparent",
-                        borderWidth: color === c ? 2.5 : 0,
-                      },
-                    ]}
-                  >
-                    {color === c && (
-                      <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(320)}
-            style={styles.section}
-          >
-            <View style={styles.participantsHeader}>
-              <Text
-                style={[
-                  styles.sectionLabel,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                Participantes ({selectedMembers.size}/{members.length})
-              </Text>
-              <TouchableOpacity
-                onPress={
-                  selectedMembers.size === members.length
-                    ? deselectAll
-                    : selectAll
-                }
-                activeOpacity={0.7}
-              >
-                <Text
-                  style={[
-                    styles.selectAllText,
-                    { color: theme.colors.primary },
-                  ]}
-                >
-                  {selectedMembers.size === members.length
-                    ? "Deseleccionar"
-                    : "Seleccionar todos"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <SquircleView
-              style={[
-                styles.membersList,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outlineVariant,
-                  borderWidth: 1,
-                },
-              ]}
-              cornerSmoothing={1}
-            >
-              {members.map((member) => (
-                <MemberRow
-                  key={member.user_id}
-                  member={member}
-                  selected={selectedMembers.has(member.user_id)}
-                  onToggle={() => toggleMember(member.user_id)}
-                />
-              ))}
-            </SquircleView>
-          </Animated.View>
-        </ScrollView>
-
-        <Animated.View
-          entering={FadeIn.duration(400).delay(400)}
-          style={[
-            styles.footer,
-            {
-              paddingBottom: insets.bottom + 16,
-              borderTopColor: theme.colors.outlineVariant,
-            },
-          ]}
-        >
-          <Pressable
-            onPress={handleCreate}
-            disabled={isCreating || !title.trim()}
-            style={({ pressed }) => [
-              {
-                opacity: pressed ? 0.9 : isCreating || !title.trim() ? 0.5 : 1,
-                transform: [{ scale: pressed ? 0.98 : 1 }],
-              },
-            ]}
-          >
-            <SquircleView
-              style={[
-                styles.createButton,
-                { backgroundColor: theme.colors.primary },
-              ]}
-              cornerSmoothing={1}
-            >
-              {isCreating ? (
-                <Text
-                  style={[
-                    styles.createButtonText,
-                    { color: theme.colors.onPrimary },
-                  ]}
-                >
-                  Creando...
-                </Text>
-              ) : (
-                <>
-                  <Ionicons
-                    name="add-circle"
-                    size={20}
-                    color={theme.colors.onPrimary}
-                  />
-                  <Text
-                    style={[
-                      styles.createButtonText,
-                      { color: theme.colors.onPrimary },
-                    ]}
-                  >
-                    Crear Evento
-                  </Text>
-                </>
-              )}
-            </SquircleView>
-          </Pressable>
-        </Animated.View>
-
-        <ConfirmDialog
-          visible={dialogConfig.visible}
-          title={dialogConfig.title}
-          message={dialogConfig.message}
-          type={dialogConfig.type}
-          onConfirm={hideDialog}
-          onCancel={hideDialog}
-          confirmText="Entendido"
-          showCancel={false}
-          blurTargetRef={backgroundRef}
-        />
+          </KeyboardAvoidingView>
+        </SafeAreaView>
       </BlurTargetView>
+
+      <ConfirmDialog
+        visible={!!errorMessage}
+        title="No se pudo crear"
+        message={errorMessage ?? ""}
+        type="error"
+        confirmText="OK"
+        showCancel={false}
+        onConfirm={() => setErrorMessage(null)}
+        onCancel={() => setErrorMessage(null)}
+        blurTargetRef={backgroundRef}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollView: { flex: 1 },
-  content: { paddingHorizontal: 24, paddingTop: 0 },
-  titleBlock: { marginTop: 4, marginBottom: 4 },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
-  },
-  divider: { height: 1, marginTop: 16, marginBottom: 20 },
-  section: { marginBottom: 20 },
-  sectionLabel: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.3,
-    marginBottom: 10,
-  },
-  emojiRow: { gap: 8, paddingVertical: 2 },
-  emojiCell: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  emojiText: { fontSize: 22 },
-  inputContainer: {
-    borderRadius: 16,
+  topBar: {
+    flexDirection: "row",
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
+    marginTop: 12,
+    marginBottom: 8,
   },
-  input: { fontFamily: "Archivo-Medium", fontSize: 15, flex: 1, padding: 0 },
-  toggleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+  content: {
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+  },
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
     marginBottom: 12,
   },
-  toggleLabel: { fontFamily: "Archivo-Medium", fontSize: 14 },
-  dateCard: {
-    borderRadius: 16,
-    padding: 14,
+
+  group: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  titleRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
+    paddingLeft: 12,
   },
-  dateInfo: { flex: 1 },
-  dateLabel: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 11,
-    letterSpacing: 0.3,
-    marginBottom: 2,
+  titleInput: {
+    flex: 1,
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 18,
+    paddingRight: 16,
+    paddingVertical: 18,
   },
-  dateValueRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  dateValue: { fontFamily: "Archivo-SemiBold", fontSize: 14 },
-  timeValue: { fontFamily: "Archivo-Bold", fontSize: 14 },
-  colorRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
-  colorCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  participantsHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  selectAllText: { fontFamily: "Archivo-SemiBold", fontSize: 13 },
-  membersList: { borderRadius: 18, overflow: "hidden" },
-  memberRow: {
+  fieldRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 12,
+    gap: 14,
+    paddingHorizontal: 16,
   },
-  memberName: { fontFamily: "Archivo-Medium", fontSize: 14, flex: 1 },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  footer: { paddingHorizontal: 24, paddingTop: 12, borderTopWidth: 1 },
-  createButton: {
-    borderRadius: 16,
-    paddingVertical: 16,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 8,
-  },
-  createButtonText: {
-    fontFamily: "Archivo-Bold",
+  fieldInput: {
+    flex: 1,
+    fontFamily: "Archivo-Regular",
     fontSize: 16,
-    letterSpacing: 0.3,
+    paddingVertical: 16,
+  },
+  notesRow: {
+    alignItems: "flex-start",
+  },
+  notesIcon: {
+    marginTop: 14,
+  },
+  notesInput: {
+    lineHeight: 22,
+    minHeight: 76,
+    paddingTop: 14,
+    paddingBottom: 14,
+    textAlignVertical: "top",
+  },
+
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    minHeight: 56,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+
+  colorRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  colorSlot: {
+    width: "25%",
+    height: 52,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  colorRing: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  colorDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  sectionAction: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 15,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  rowTitle: {
+    flex: 1,
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 16,
+  },
+  emptyText: {
+    flex: 1,
+    fontFamily: "Archivo-Regular",
+    fontSize: 16,
+  },
+
+  footer: {
+    paddingHorizontal: 24,
+    paddingTop: 12,
   },
 });

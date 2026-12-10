@@ -1,12 +1,14 @@
 /**
- * Widget Calendario del grupo
- * Vista de eventos y acceso a crear o abrir detalles de cada uno.
+ * Widget Agenda del grupo
+ * Calendario del mes con los eventos marcados y, debajo, los eventos y las fotos del día
+ * elegido en bloques agrupados.
  */
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router/react-navigation";
 import { BlurTargetView } from "expo-blur";
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import React, {
   useCallback,
   useEffect,
@@ -15,27 +17,30 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-  Layout,
-} from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { CustomHeader } from "@/components/ui/CustomHeader";
+import {
+  EventRow,
+  formatDayForReader,
+  formatDayTitle,
+  plural,
+} from "@/components/agenda/AgendaRows";
+import { CircleButton } from "@/components/ui/CircleButton";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
+import {
+  LIST_INFO_SEPARATOR_INSET,
+  ListSection,
+  ListSeparator,
+  ListSkeleton,
+} from "@/components/ui/ListSection";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
-import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
-import { useAuth, useGroup } from "@/hooks";
+import { StepTitle } from "@/components/ui/StepTitle";
+import { useWidgetTone } from "@/components/widgets/visuals";
+import { useGroup } from "@/hooks";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import {
   buildCalendarMonthLayout,
@@ -44,9 +49,8 @@ import {
   CalendarWeekBar,
   getMondayBasedOffset,
 } from "@/lib/calendarMonthLayout";
-import { getEventScheduleCompact } from "@/lib/eventSchedule";
-import { realtimeChannel } from "@/lib/realtime";
 import { isCached, readCache, writeCache } from "@/lib/queryCache";
+import { realtimeChannel } from "@/lib/realtime";
 import { eventsService } from "@/services/events.service";
 import {
   CalendarEventWithDetails,
@@ -69,15 +73,14 @@ const MONTHS_ES = [
   "Diciembre",
 ];
 
-const RSVP_ICONS: Record<string, { icon: string; color: string }> = {
-  accepted: { icon: "checkmark-circle", color: "#10B981" },
-  pending: { icon: "time-outline", color: "#F59E0B" },
-  declined: { icon: "close-circle", color: "#EF4444" },
-  maybe: { icon: "help-circle", color: "#6366F1" },
-};
-
 const MARKER_STEP = CALENDAR_EVENT_MARKER_SIZE + CALENDAR_EVENT_MARKER_GAP;
 const BASE_ROW_HEIGHT = 46;
+const DAY_SIZE = 34;
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
 
 const WeekEventBar = React.memo<{ bar: CalendarWeekBar }>(({ bar }) => {
   const leftFrac = bar.roundLeft ? (bar.startCol + 0.5) / 7 : bar.startCol / 7;
@@ -131,60 +134,39 @@ const CalendarGrid = React.memo<CalendarGridProps>(
   }) => {
     const theme = useTheme();
 
-    const { days, startOffset } = useMemo(() => {
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
-      return {
-        days: daysInMonth,
-        startOffset: getMondayBasedOffset(year, month),
-      };
-    }, [year, month]);
-
-    const isToday = useCallback(
-      (day: number) =>
-        todayDate.getFullYear() === year &&
-        todayDate.getMonth() === month &&
-        todayDate.getDate() === day,
-      [todayDate, year, month],
-    );
-
-    const isSelected = useCallback(
-      (day: number) =>
-        selectedDate.getFullYear() === year &&
-        selectedDate.getMonth() === month &&
-        selectedDate.getDate() === day,
-      [selectedDate, year, month],
-    );
-
     const cells = useMemo(() => {
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const startOffset = getMondayBasedOffset(year, month);
       const result: (number | null)[] = [];
       for (let i = 0; i < startOffset; i++) result.push(null);
-      for (let d = 1; d <= days; d++) result.push(d);
+      for (let d = 1; d <= daysInMonth; d++) result.push(d);
       return result;
-    }, [days, startOffset]);
+    }, [year, month]);
 
     return (
-      <View style={styles.calendarGrid}>
-        <View style={styles.dayHeaderRow}>
+      <View>
+        <View
+          style={styles.dayHeaderRow}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
           {DAYS_ES.map((d) => (
-            <View key={d} style={styles.dayHeaderCell}>
-              <Text
-                style={[
-                  styles.dayHeaderText,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                {d}
-              </Text>
-            </View>
+            <Text
+              key={d}
+              style={[
+                styles.dayHeaderText,
+                { color: theme.colors.onSurfaceVariant },
+              ]}
+            >
+              {d}
+            </Text>
           ))}
         </View>
 
         {Array.from({ length: Math.ceil(cells.length / 7) }).map(
           (_, rowIdx) => {
             const rowCells = cells.slice(rowIdx * 7, rowIdx * 7 + 7);
-            while (rowCells.length < 7) {
-              rowCells.push(null);
-            }
+            while (rowCells.length < 7) rowCells.push(null);
 
             const rowBars = weekBarsByRow.get(rowIdx) || [];
             const laneCount = maxLanesByRow.get(rowIdx) || 0;
@@ -200,47 +182,45 @@ const CalendarGrid = React.memo<CalendarGridProps>(
               <View key={rowIdx} style={[styles.dayRow, { height: rowHeight }]}>
                 {rowCells.map((day, colIdx) => {
                   if (day === null) {
-                    return (
-                      <View
-                        key={`e-${colIdx}-${rowIdx}`}
-                        style={styles.dayCell}
-                      />
-                    );
+                    return <View key={`e-${colIdx}`} style={styles.dayCell} />;
                   }
 
-                  const selected = isSelected(day);
-                  const today = isToday(day);
+                  const date = new Date(year, month, day);
+                  const selected = sameDay(date, selectedDate);
+                  const today = sameDay(date, todayDate);
                   const colors = singleDayDots.get(day) || [];
+                  const hasEvents =
+                    colors.length > 0 ||
+                    rowBars.some(
+                      (bar) => colIdx >= bar.startCol && colIdx <= bar.endCol,
+                    );
 
                   return (
-                    <TouchableOpacity
+                    <Pressable
                       key={day}
                       style={styles.dayCell}
-                      onPress={() => onSelectDate(new Date(year, month, day))}
-                      activeOpacity={0.7}
+                      onPress={() => onSelectDate(date)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${today ? "Hoy, " : ""}${formatDayForReader(date)}${
+                        hasEvents ? ", con eventos" : ""
+                      }`}
+                      accessibilityState={{ selected }}
                     >
-                      <View style={styles.dayCircleContainer}>
-                        <View
-                          style={[
-                            styles.dayBackground,
-                            {
-                              backgroundColor: selected
-                                ? theme.colors.primary
-                                : "transparent",
-                              borderColor:
-                                today && !selected
-                                  ? theme.colors.primary
-                                  : "transparent",
-                              borderWidth: today && !selected ? 1.5 : 0,
-                            },
-                          ]}
-                        />
+                      <View
+                        style={[
+                          styles.dayCircle,
+                          selected && {
+                            backgroundColor: theme.colors.primary,
+                          },
+                        ]}
+                      >
                         <Text
                           style={[
                             styles.dayText,
+                            (today || selected) && styles.dayTextStrong,
                             {
                               color: selected
-                                ? "#FFFFFF"
+                                ? theme.colors.onPrimary
                                 : today
                                   ? theme.colors.primary
                                   : theme.colors.onSurface,
@@ -252,9 +232,7 @@ const CalendarGrid = React.memo<CalendarGridProps>(
                       </View>
 
                       {colors.length > 0 && (
-                        <View
-                          style={[styles.dotRowAbsolute, { bottom: dotBottom }]}
-                        >
+                        <View style={[styles.dotRow, { bottom: dotBottom }]}>
                           {colors.slice(0, 3).map((c, i) => (
                             <View
                               key={i}
@@ -263,7 +241,7 @@ const CalendarGrid = React.memo<CalendarGridProps>(
                           ))}
                         </View>
                       )}
-                    </TouchableOpacity>
+                    </Pressable>
                   );
                 })}
 
@@ -288,183 +266,54 @@ const CalendarGrid = React.memo<CalendarGridProps>(
 
 CalendarGrid.displayName = "CalendarGrid";
 
-interface EventCardProps {
-  event: CalendarEventWithDetails;
-  index: number;
+interface MonthButtonProps {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
   onPress: () => void;
 }
 
-const EventCard = React.memo<EventCardProps>(({ event, index, onPress }) => {
+// Flecha para cambiar de mes: círculo neutro dentro de la tarjeta, con área táctil de 44
+function MonthButton({ icon, label, onPress }: MonthButtonProps) {
   const theme = useTheme();
-
-  const timeLabel = useMemo(() => getEventScheduleCompact(event), [event]);
-
-  const acceptedCount = useMemo(
-    () => event.participants.filter((p) => p.status === "accepted").length,
-    [event.participants],
-  );
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
 
   return (
-    <Animated.View
-      entering={FadeInDown.duration(300).delay(80 + index * 60)}
-      layout={Layout.springify()}
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.monthButton,
+        { backgroundColor: neutralFill, opacity: pressed ? 0.55 : 1 },
+      ]}
     >
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          {
-            opacity: pressed ? 0.92 : 1,
-            transform: [{ scale: pressed ? 0.98 : 1 }],
-          },
-        ]}
-      >
-        <SquircleView
-          style={[
-            styles.eventCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outlineVariant,
-              borderWidth: 1,
-            },
-          ]}
-          cornerSmoothing={1}
-        >
-          <View
-            style={[styles.eventColorBar, { backgroundColor: event.color }]}
-          />
-
-          <View style={styles.eventCardBody}>
-            <View style={styles.eventTopRow}>
-              <Ionicons name="calendar" size={24} color={event.color} />
-              <View style={styles.eventTitleBlock}>
-                <Text
-                  style={[styles.eventTitle, { color: theme.colors.onSurface }]}
-                  numberOfLines={1}
-                >
-                  {event.title}
-                </Text>
-                <Text
-                  style={[
-                    styles.eventTime,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {timeLabel}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.eventBottomRow}>
-              {event.participants.length > 0 && (
-                <View style={styles.eventChip}>
-                  <View style={styles.miniAvatarRow}>
-                    {event.participants.slice(0, 3).map((p, i) => (
-                      <View
-                        key={p.id}
-                        style={[
-                          styles.miniAvatarWrapper,
-                          { marginLeft: i > 0 ? -6 : 0 },
-                        ]}
-                      >
-                        <UserAvatar
-                          uri={p.user?.avatar_url}
-                          name={p.user?.display_name || "?"}
-                          seed={getAvatarSeed(p.user_id, event.group_id)}
-                          size={18}
-                          borderRadius={6}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                  <Text
-                    style={[
-                      styles.eventChipText,
-                      { color: theme.colors.onSurfaceVariant },
-                    ]}
-                  >
-                    {acceptedCount}/{event.participants.length}
-                  </Text>
-                </View>
-              )}
-
-              {event.location && (
-                <View style={styles.eventChip}>
-                  <Ionicons
-                    name="location-outline"
-                    size={12}
-                    color={theme.colors.onSurfaceVariant}
-                  />
-                  <Text
-                    style={[
-                      styles.eventChipText,
-                      { color: theme.colors.onSurfaceVariant },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {event.location}
-                  </Text>
-                </View>
-              )}
-
-              {event.gallery_count > 0 && (
-                <View style={styles.eventChip}>
-                  <Ionicons
-                    name="camera-outline"
-                    size={12}
-                    color={theme.colors.onSurfaceVariant}
-                  />
-                  <Text
-                    style={[
-                      styles.eventChipText,
-                      { color: theme.colors.onSurfaceVariant },
-                    ]}
-                  >
-                    {event.gallery_count}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-        </SquircleView>
-      </Pressable>
-    </Animated.View>
+      <Ionicons name={icon} size={20} color={theme.colors.onSurface} />
+    </Pressable>
   );
-});
+}
 
-EventCard.displayName = "EventCard";
-
-interface DayPhotosRowProps {
+interface DayPhotosProps {
   photos: GalleryImageWithUser[];
 }
 
-const DayPhotosRow = React.memo<DayPhotosRowProps>(({ photos }) => {
-  const theme = useTheme();
+// Fotos subidas a la galería el día elegido, en una tira horizontal
+const DayPhotos = React.memo<DayPhotosProps>(({ photos }) => {
   if (photos.length === 0) return null;
 
   return (
-    <Animated.View
-      entering={FadeInDown.duration(300).delay(200)}
-      style={styles.photosSection}
+    <ListSection
+      title="Fotos de este día"
+      aside={String(photos.length)}
+      delay={120}
     >
-      <View style={styles.photosSectionHeader}>
-        <Ionicons
-          name="camera-outline"
-          size={16}
-          color={theme.colors.onSurfaceVariant}
-        />
-        <Text
-          style={[
-            styles.photosSectionTitle,
-            { color: theme.colors.onSurfaceVariant },
-          ]}
-        >
-          Fotos de este día ({photos.length})
-        </Text>
-      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.photosScroll}
+        accessibilityLabel={plural(photos.length, "foto", "fotos")}
       >
         {photos.map((photo) => (
           <SquircleView
@@ -473,63 +322,44 @@ const DayPhotosRow = React.memo<DayPhotosRowProps>(({ photos }) => {
             cornerSmoothing={1}
           >
             <Image
-              source={{ uri: photo.media_url }}
+              source={{ uri: photo.thumbnail_url || photo.media_url }}
               style={styles.photoThumbImage}
               contentFit="cover"
               transition={200}
+              accessible={false}
             />
           </SquircleView>
         ))}
       </ScrollView>
-    </Animated.View>
+    </ListSection>
   );
 });
 
-DayPhotosRow.displayName = "DayPhotosRow";
+DayPhotos.displayName = "DayPhotos";
 
-const CalendarSkeleton = React.memo(() => {
+// Esqueleto de carga: hueco del calendario y un bloque con filas vacías
+function CalendarSkeleton() {
   const theme = useTheme();
+  const fill = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
+
   return (
-    <Animated.View entering={FadeIn.duration(400)} style={styles.skeletonWrap}>
+    <View>
       <SquircleView
-        style={[
-          styles.skeletonGrid,
-          {
-            backgroundColor: theme.colors.surfaceVariant,
-            borderColor: theme.colors.outlineVariant,
-            borderWidth: 1,
-          },
-        ]}
+        style={[styles.skeletonGrid, { backgroundColor: fill }]}
         cornerSmoothing={1}
       />
-
-      {[0, 1].map((i) => (
-        <SquircleView
-          key={i}
-          style={[
-            styles.skeletonEvent,
-            {
-              backgroundColor: theme.colors.surfaceVariant,
-              borderColor: theme.colors.outlineVariant,
-              borderWidth: 1,
-            },
-          ]}
-          cornerSmoothing={1}
-        />
-      ))}
-    </Animated.View>
+      <ListSkeleton rows={2} />
+    </View>
   );
-});
-
-CalendarSkeleton.displayName = "CalendarSkeleton";
+}
 
 export default function CalendarScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const coral = useWidgetTone("coral");
   const { showSnackbar } = useSnackbar();
-  const { user } = useAuth();
   const { group, isAdmin } = useGroup(id);
 
   const canCreateEvents =
@@ -552,7 +382,6 @@ export default function CalendarScreen() {
       !isCached(`calendar:${id}:${today.getFullYear()}-${today.getMonth()}`),
   );
   const [isLoadingDayEvents, setIsLoadingDayEvents] = useState(false);
-  const [isLoadingDay, setIsLoadingDay] = useState(false);
 
   // El esqueleto del mes solo sale en la primera carga, sin nada guardado
   const fetchMonthEvents = useCallback(async () => {
@@ -566,7 +395,7 @@ export default function CalendarScreen() {
       setEvents(data);
       writeCache(`calendar:${id}:${currentYear}-${currentMonth}`, data);
     } catch {
-      showSnackbar("Error al cargar los eventos", "error");
+      showSnackbar("No se pudieron cargar los eventos", "error");
     } finally {
       setIsLoading(false);
     }
@@ -586,7 +415,7 @@ export default function CalendarScreen() {
         const data = await eventsService.getEventsForDate(id, selectedDate);
         setDayEvents(data);
       } catch {
-        showSnackbar("Error al cargar los eventos del día", "error");
+        showSnackbar("No se pudieron cargar los eventos del día", "error");
       } finally {
         setIsLoadingDayEvents(false);
       }
@@ -602,19 +431,13 @@ export default function CalendarScreen() {
     async (silent = false) => {
       if (!id) return;
       try {
-        if (!silent) {
-          setIsLoadingDay(true);
-          setDayPhotos([]);
-        }
+        if (!silent) setDayPhotos([]);
         const photos = await eventsService.getGalleryImagesForDate(
           id,
           selectedDate,
         );
         setDayPhotos(photos);
-      } catch {
-      } finally {
-        setIsLoadingDay(false);
-      }
+      } catch {}
     },
     [id, selectedDate],
   );
@@ -661,6 +484,7 @@ export default function CalendarScreen() {
   );
 
   const handleSelectDate = useCallback((date: Date) => {
+    Haptics.selectionAsync();
     setDayEvents([]);
     setSelectedDate(date);
   }, []);
@@ -670,43 +494,26 @@ export default function CalendarScreen() {
     [events, currentYear, currentMonth],
   );
 
-  const goToPreviousMonth = useCallback(() => {
-    setEvents([]);
-    setDayEvents([]);
-    let newMonth = currentMonth - 1;
-    let newYear = currentYear;
-    if (newMonth < 0) {
-      newMonth = 11;
-      newYear = currentYear - 1;
-    }
-    setCurrentMonth(newMonth);
-    setCurrentYear(newYear);
+  // Cambia de mes y se queda en el mismo número de día, o el último si no existe
+  const goToMonth = useCallback(
+    (delta: number) => {
+      setEvents([]);
+      setDayEvents([]);
+      const target = new Date(currentYear, currentMonth + delta, 1);
+      const newYear = target.getFullYear();
+      const newMonth = target.getMonth();
+      setCurrentMonth(newMonth);
+      setCurrentYear(newYear);
 
-    const currentDay = selectedDate.getDate();
-    const daysInNewMonth = new Date(newYear, newMonth + 1, 0).getDate();
-    const targetDay = Math.min(currentDay, daysInNewMonth);
-    setSelectedDate(new Date(newYear, newMonth, targetDay));
-  }, [currentMonth, currentYear, selectedDate]);
-
-  const goToNextMonth = useCallback(() => {
-    setEvents([]);
-    setDayEvents([]);
-    let newMonth = currentMonth + 1;
-    let newYear = currentYear;
-    if (newMonth > 11) {
-      newMonth = 0;
-      newYear = currentYear + 1;
-    }
-    setCurrentMonth(newMonth);
-    setCurrentYear(newYear);
-
-    const currentDay = selectedDate.getDate();
-    const daysInNewMonth = new Date(newYear, newMonth + 1, 0).getDate();
-    const targetDay = Math.min(currentDay, daysInNewMonth);
-    setSelectedDate(new Date(newYear, newMonth, targetDay));
-  }, [currentMonth, currentYear, selectedDate]);
+      const daysInNewMonth = new Date(newYear, newMonth + 1, 0).getDate();
+      const targetDay = Math.min(selectedDate.getDate(), daysInNewMonth);
+      setSelectedDate(new Date(newYear, newMonth, targetDay));
+    },
+    [currentMonth, currentYear, selectedDate],
+  );
 
   const goToToday = useCallback(() => {
+    Haptics.selectionAsync();
     const isDifferent =
       currentYear !== today.getFullYear() || currentMonth !== today.getMonth();
     if (isDifferent) {
@@ -726,6 +533,7 @@ export default function CalendarScreen() {
       );
       return;
     }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push({
       pathname: "/groups/group/createEvent",
       params: { id, date: selectedDate.toISOString() },
@@ -734,6 +542,7 @@ export default function CalendarScreen() {
 
   const handleEventPress = useCallback(
     (event: CalendarEventWithDetails) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       router.push({
         pathname: "/groups/group/eventDetail",
         params: { id, eventId: event.id },
@@ -742,338 +551,254 @@ export default function CalendarScreen() {
     [router, id],
   );
 
-  const selectedDayLabel = useMemo(() => {
-    const daysOfWeek = [
-      "Domingo",
-      "Lunes",
-      "Martes",
-      "Miércoles",
-      "Jueves",
-      "Viernes",
-      "Sábado",
-    ];
-    return `${daysOfWeek[selectedDate.getDay()]} ${selectedDate.getDate()}`;
-  }, [selectedDate]);
+  const isOnToday = sameDay(selectedDate, today);
+  const dayTitle = formatDayTitle(selectedDate);
+
+  const renderDayEvents = () => {
+    if (isLoadingDayEvents && dayEvents.length === 0) {
+      return <ListSkeleton rows={1} />;
+    }
+
+    return (
+      <ListSection
+        title={dayTitle}
+        aside={
+          dayEvents.length > 0
+            ? plural(dayEvents.length, "evento", "eventos")
+            : undefined
+        }
+        delay={80}
+      >
+        {dayEvents.length > 0 ? (
+          dayEvents.map((event, index) => (
+            <React.Fragment key={event.id}>
+              {index > 0 && <ListSeparator />}
+              <EventRow event={event} onPress={handleEventPress} />
+            </React.Fragment>
+          ))
+        ) : (
+          <>
+            <View style={styles.emptyRow}>
+              <Ionicons
+                name="calendar-clear-outline"
+                size={22}
+                color={theme.colors.onSurfaceVariant}
+              />
+              <Text
+                style={[
+                  styles.emptyText,
+                  { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                Sin eventos este día
+              </Text>
+            </View>
+            {canCreateEvents && (
+              <>
+                <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
+                <Pressable
+                  onPress={handleCreateEvent}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Añadir evento el ${formatDayForReader(selectedDate)}`}
+                  style={({ pressed }) => [
+                    styles.emptyRow,
+                    { opacity: pressed ? 0.55 : 1 },
+                  ]}
+                >
+                  <Ionicons
+                    name="add-circle"
+                    size={22}
+                    color={theme.colors.primary}
+                  />
+                  <Text
+                    style={[styles.addText, { color: theme.colors.primary }]}
+                  >
+                    Añadir evento
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </>
+        )}
+      </ListSection>
+    );
+  };
 
   return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      <BlurTargetView
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
+    <BlurTargetView
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: insets.top + TOP_BAR_HEIGHT,
+            paddingBottom: 32 + insets.bottom,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
       >
-        <CustomHeader
-          title=""
-          showBackButton={true}
-          rightAction={
-            canCreateEvents ? (
-              <TouchableOpacity onPress={handleCreateEvent} activeOpacity={0.7}>
-                <SquircleView
-                  style={[
-                    styles.addButton,
-                    {
-                      backgroundColor: theme.colors.primaryContainer,
-                      borderColor: theme.colors.primary,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <Ionicons
-                    name="add"
-                    size={20}
-                    color={theme.colors.onSurfaceVariant}
-                  />
-                </SquircleView>
-              </TouchableOpacity>
-            ) : undefined
-          }
-        />
+        <View style={styles.titleWrapper}>
+          <StepTitle main="Agenda del" accent="grupo" />
+        </View>
 
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: 120 + insets.bottom },
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          <Animated.View
-            entering={FadeInUp.duration(500)}
-            style={styles.titleBlock}
-          >
-            <Text style={[styles.screenTitle, { color: theme.colors.primary }]}>
-              Agenda
-            </Text>
-            <Text
-              style={[
-                styles.screenSubtitle,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              Eventos y calendario del grupo
-            </Text>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeIn.duration(400).delay(50)}
-            style={[
-              styles.divider,
-              { backgroundColor: theme.colors.outlineVariant },
-            ]}
-          />
-
-          {isLoading ? (
-            <CalendarSkeleton />
-          ) : (
-            <>
-              <Animated.View
-                entering={FadeInDown.duration(400).delay(80)}
-                style={styles.monthNavigator}
+        {isLoading ? (
+          <CalendarSkeleton />
+        ) : (
+          <>
+            <Animated.View entering={FadeInDown.duration(400)}>
+              <SquircleView
+                style={[
+                  styles.calendarCard,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.outlineVariant,
+                  },
+                ]}
+                cornerSmoothing={1}
               >
-                <TouchableOpacity
-                  onPress={goToPreviousMonth}
-                  hitSlop={12}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons
-                    name="chevron-back"
-                    size={24}
-                    color={theme.colors.onSurface}
-                  />
-                </TouchableOpacity>
-
-                <TouchableOpacity onPress={goToToday} activeOpacity={0.7}>
+                <View style={styles.monthHeader}>
                   <Text
+                    accessibilityRole="header"
+                    accessibilityLiveRegion="polite"
                     style={[
                       styles.monthLabel,
                       { color: theme.colors.onSurface },
                     ]}
                   >
-                    {MONTHS_ES[currentMonth]} {currentYear}
+                    {MONTHS_ES[currentMonth]}{" "}
+                    <Text style={{ color: coral.text }}>{currentYear}</Text>
                   </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={goToNextMonth}
-                  hitSlop={12}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons
-                    name="chevron-forward"
-                    size={24}
-                    color={theme.colors.onSurface}
-                  />
-                </TouchableOpacity>
-              </Animated.View>
-
-              <Animated.View entering={FadeInDown.duration(400).delay(120)}>
-                <SquircleView
-                  style={[
-                    styles.calendarContainer,
-                    {
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.outlineVariant,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                >
-                  <CalendarGrid
-                    year={currentYear}
-                    month={currentMonth}
-                    selectedDate={selectedDate}
-                    singleDayDots={calendarLayout.singleDayDots}
-                    weekBarsByRow={calendarLayout.weekBarsByRow}
-                    maxLanesByRow={calendarLayout.maxLanesByRow}
-                    onSelectDate={handleSelectDate}
-                    todayDate={today}
-                  />
-                </SquircleView>
-              </Animated.View>
-
-              <Animated.View
-                entering={FadeInDown.duration(300).delay(160)}
-                style={styles.dayDivider}
-              >
-                <View
-                  style={[
-                    styles.dayDividerLine,
-                    { backgroundColor: theme.colors.outlineVariant },
-                  ]}
-                />
-                <Text
-                  style={[
-                    styles.dayDividerText,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {selectedDayLabel}
-                </Text>
-                <View
-                  style={[
-                    styles.dayDividerLine,
-                    { backgroundColor: theme.colors.outlineVariant },
-                  ]}
-                />
-              </Animated.View>
-
-              {isLoadingDayEvents ? (
-                <SquircleView
-                  style={[
-                    styles.skeletonEvent,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outlineVariant,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  cornerSmoothing={1}
-                />
-              ) : dayEvents.length > 0 ? (
-                <View style={styles.eventsList}>
-                  {dayEvents.map((event, index) => (
-                    <EventCard
-                      key={event.id}
-                      event={event}
-                      index={index}
-                      onPress={() => handleEventPress(event)}
-                    />
-                  ))}
-                </View>
-              ) : (
-                <Animated.View
-                  entering={FadeIn.duration(300).delay(200)}
-                  style={styles.emptyDay}
-                >
-                  <SquircleView
-                    style={[
-                      styles.emptyDayCard,
-                      {
-                        backgroundColor: theme.dark
-                          ? "rgba(255,255,255,0.04)"
-                          : "rgba(0,0,0,0.02)",
-                        borderColor: theme.colors.outlineVariant,
-                        borderWidth: 1,
-                      },
-                    ]}
-                    cornerSmoothing={1}
-                  >
-                    <Ionicons
-                      name="calendar-outline"
-                      size={28}
-                      color={theme.colors.onSurfaceVariant}
-                    />
-                    <Text
-                      style={[
-                        styles.emptyDayText,
-                        { color: theme.colors.onSurfaceVariant },
+                  {!isOnToday && (
+                    <Pressable
+                      onPress={goToToday}
+                      accessibilityRole="button"
+                      accessibilityLabel="Ir a hoy"
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.todayButton,
+                        {
+                          backgroundColor: `${theme.colors.primary}1F`,
+                          opacity: pressed ? 0.55 : 1,
+                        },
                       ]}
                     >
-                      Sin eventos este día
-                    </Text>
-                    {canCreateEvents && (
-                      <TouchableOpacity
-                        onPress={handleCreateEvent}
-                        activeOpacity={0.7}
+                      <Text
+                        style={[
+                          styles.todayText,
+                          { color: theme.colors.primary },
+                        ]}
                       >
-                        <Text
-                          style={[
-                            styles.emptyDayAction,
-                            { color: theme.colors.primary },
-                          ]}
-                        >
-                          + Crear evento
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </SquircleView>
-                </Animated.View>
-              )}
+                        Hoy
+                      </Text>
+                    </Pressable>
+                  )}
+                  <MonthButton
+                    icon="chevron-back"
+                    label="Mes anterior"
+                    onPress={() => goToMonth(-1)}
+                  />
+                  <MonthButton
+                    icon="chevron-forward"
+                    label="Mes siguiente"
+                    onPress={() => goToMonth(1)}
+                  />
+                </View>
 
-              <DayPhotosRow photos={dayPhotos} />
-            </>
-          )}
-        </ScrollView>
-      </BlurTargetView>
-    </>
+                <CalendarGrid
+                  year={currentYear}
+                  month={currentMonth}
+                  selectedDate={selectedDate}
+                  singleDayDots={calendarLayout.singleDayDots}
+                  weekBarsByRow={calendarLayout.weekBarsByRow}
+                  maxLanesByRow={calendarLayout.maxLanesByRow}
+                  onSelectDate={handleSelectDate}
+                  todayDate={today}
+                />
+              </SquircleView>
+            </Animated.View>
+
+            {renderDayEvents()}
+
+            <DayPhotos photos={dayPhotos} />
+          </>
+        )}
+      </ScrollView>
+
+      <FloatingTopBar
+        onBack={() => router.back()}
+        right={
+          canCreateEvents ? (
+            <CircleButton
+              icon="add"
+              label="Crear evento"
+              onPress={handleCreateEvent}
+            />
+          ) : undefined
+        }
+      />
+    </BlurTargetView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 24,
-    paddingTop: 0,
+  container: { flex: 1 },
+  content: { paddingHorizontal: 24 },
+  // El título compartido trae su propio margen lateral
+  titleWrapper: {
+    marginHorizontal: -24,
+    marginBottom: 12,
   },
 
-  titleBlock: {
-    marginTop: 4,
-    marginBottom: 4,
+  calendarCard: {
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    paddingHorizontal: 12,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
-  screenTitle: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 38,
-    letterSpacing: 0.5,
-    lineHeight: 44,
+  monthHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 6,
+    marginBottom: 12,
   },
-  screenSubtitle: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    letterSpacing: 0.3,
-    marginTop: 2,
+  monthLabel: {
+    flex: 1,
+    fontFamily: "Archivo-Bold",
+    fontSize: 20,
   },
-  divider: {
-    height: 1,
-    marginTop: 16,
-    marginBottom: 20,
+  todayButton: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    justifyContent: "center",
   },
-
-  addButton: {
+  todayText: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 15,
+  },
+  monthButton: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: 18,
     justifyContent: "center",
     alignItems: "center",
   },
 
-  monthNavigator: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-    paddingHorizontal: 4,
-  },
-  monthLabel: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 18,
-    letterSpacing: 0.3,
-  },
-
-  calendarContainer: {
-    borderRadius: 22,
-    padding: 16,
-    marginBottom: 20,
-  },
-  calendarGrid: {},
   dayHeaderRow: {
     flexDirection: "row",
-    marginBottom: 8,
-  },
-  dayHeaderCell: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 4,
+    marginBottom: 4,
   },
   dayHeaderText: {
+    flex: 1,
+    textAlign: "center",
     fontFamily: "Archivo-SemiBold",
     fontSize: 12,
     letterSpacing: 0.5,
+    paddingVertical: 4,
   },
   dayRow: {
     flexDirection: "row",
@@ -1083,182 +808,70 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     paddingVertical: 2,
-    justifyContent: "flex-start",
   },
-  dayCircleContainer: {
-    width: 34,
-    height: 34,
+  dayCircle: {
+    width: DAY_SIZE,
+    height: DAY_SIZE,
+    borderRadius: DAY_SIZE / 2,
     justifyContent: "center",
     alignItems: "center",
   },
-  dayBackground: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 17,
-  },
   dayText: {
     fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    textAlign: "center",
+    fontSize: 16,
+    fontVariant: ["tabular-nums"],
   },
-  dotRowAbsolute: {
-    flexDirection: "row",
-    gap: 2,
-    position: "absolute",
-    bottom: 2,
-    alignSelf: "center",
-  },
-  eventDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+  dayTextStrong: {
+    fontFamily: "Archivo-Bold",
   },
   dotRow: {
     flexDirection: "row",
     gap: 2,
-    marginTop: 1,
+    position: "absolute",
+    alignSelf: "center",
+  },
+  eventDot: {
+    width: CALENDAR_EVENT_MARKER_SIZE,
+    height: CALENDAR_EVENT_MARKER_SIZE,
+    borderRadius: CALENDAR_EVENT_MARKER_SIZE / 2,
   },
 
-  dayDivider: {
+  emptyRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    marginBottom: 16,
+    gap: 14,
+    minHeight: 52,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
-  dayDividerLine: {
+  emptyText: {
     flex: 1,
-    height: 1,
+    fontFamily: "Archivo-Regular",
+    fontSize: 16,
   },
-  dayDividerText: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.3,
-  },
-
-  eventsList: {
-    gap: 10,
-    marginBottom: 20,
-  },
-  eventCard: {
-    borderRadius: 20,
-    overflow: "hidden",
-    flexDirection: "row",
-  },
-  eventColorBar: {
-    width: 4,
-  },
-  eventCardBody: {
+  addText: {
     flex: 1,
-    padding: 14,
-    paddingLeft: 12,
-  },
-  eventTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  eventEmoji: {
-    fontSize: 28,
-  },
-  eventTitleBlock: {
-    flex: 1,
-  },
-  eventTitle: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 15,
-  },
-  eventTime: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-    marginTop: 2,
-    letterSpacing: 0.2,
-  },
-  eventBottomRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 10,
-    flexWrap: "wrap",
-  },
-  eventChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  eventChipText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 11,
-    letterSpacing: 0.2,
-  },
-  miniAvatarRow: {
-    flexDirection: "row",
-  },
-  miniAvatarWrapper: {
-    borderRadius: 6,
-    overflow: "hidden",
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 16,
   },
 
-  emptyDay: {
-    marginBottom: 20,
-  },
-  emptyDayCard: {
-    borderRadius: 22,
-    padding: 24,
-    alignItems: "center",
-    gap: 8,
-  },
-  emptyDayText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-  emptyDayAction: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 14,
-    letterSpacing: 0.2,
-    marginTop: 4,
-  },
-
-  photosSection: {
-    marginBottom: 20,
-  },
-  photosSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 12,
-  },
-  photosSectionTitle: {
-    fontFamily: "Archivo-SemiBold",
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
   photosScroll: {
     gap: 8,
+    padding: 12,
   },
   photoThumb: {
-    width: 80,
-    height: 80,
+    width: 76,
+    height: 76,
     borderRadius: 14,
     overflow: "hidden",
   },
   photoThumbImage: {
-    width: 80,
-    height: 80,
+    width: 76,
+    height: 76,
   },
 
-  skeletonWrap: {
-    gap: 12,
-  },
   skeletonGrid: {
-    height: 280,
-    borderRadius: 22,
-  },
-  skeletonEvent: {
-    height: 80,
-    borderRadius: 20,
+    height: 320,
+    borderRadius: 24,
   },
 });
