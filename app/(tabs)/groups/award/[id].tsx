@@ -3,6 +3,7 @@
  * Vista completa de un premio con medios, comentarios y reacciones.
  */
 import { Ionicons } from "@expo/vector-icons";
+import { useEvent } from "expo";
 import { useFocusEffect } from "expo-router/react-navigation";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { BlurTargetView } from "expo-blur";
@@ -47,6 +48,7 @@ import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { ViewerButton } from "@/components/ui/ViewerGlass";
 import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { useAuth, useGroup } from "@/hooks";
+import { useRemoteMediaAvailable } from "@/hooks/useRemoteMediaAvailable";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { isCached, useCachedState } from "@/lib/queryCache";
 import { realtimeChannel } from "@/lib/realtime";
@@ -1159,14 +1161,11 @@ export default function AwardDetailScreen() {
                   {nominee.content_url && (
                     <View style={styles.nomineeContent}>
                       {award.vote_type === "video" ? (
-                        <Pressable
-                          onPress={() => setSelectedImage(nominee.content_url)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Ver el vídeo de ${name}`}
-                          style={styles.mediaContainer}
-                        >
-                          <NomineeVideoThumbnail uri={nominee.content_url} />
-                        </Pressable>
+                        <NomineeVideo
+                          uri={nominee.content_url}
+                          label={`Ver el vídeo de ${name}`}
+                          onOpen={() => setSelectedImage(nominee.content_url)}
+                        />
                       ) : award.vote_type === "audio" ? (
                         <Pressable
                           onPress={() => setSelectedImage(nominee.content_url)}
@@ -1760,24 +1759,97 @@ const sheetStyles = StyleSheet.create({
   },
 });
 
-// Vídeo en miniatura dentro de la fila del nominado, sin sonido
-function NomineeVideoThumbnail({ uri }: { uri: string }) {
+// Vídeo del nominado dentro de su fila. Si el archivo ya no está en el bucket
+// no se crea el reproductor (evita los avisos de expo-video) y sale un aviso.
+function NomineeVideo({
+  uri,
+  label,
+  onOpen,
+}: {
+  uri: string;
+  label: string;
+  onOpen: () => void;
+}) {
+  const availability = useRemoteMediaAvailable(uri);
+  const [failed, setFailed] = useState(false);
+  const markFailed = useCallback(() => setFailed(true), []);
+
+  if (availability === "missing" || failed) return <VideoUnavailable />;
+
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={styles.mediaContainer}
+    >
+      <View style={contentStyles.video}>
+        {availability === "available" && (
+          <NomineeVideoPreview uri={uri} onError={markFailed} />
+        )}
+        <View style={contentStyles.videoOverlay} pointerEvents="none">
+          <Ionicons name="play-circle" size={44} color="#fff" />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+// Vista previa sin sonido y en bucle
+function NomineeVideoPreview({
+  uri,
+  onError,
+}: {
+  uri: string;
+  onError: () => void;
+}) {
   const player = useVideoPlayer(uri, (player) => {
     player.muted = true;
     player.loop = true;
   });
+  const { status } = useEvent(player, "statusChange", {
+    status: player.status,
+  });
+
+  useEffect(() => {
+    if (status === "error") onError();
+  }, [status, onError]);
 
   return (
-    <View style={contentStyles.video}>
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        nativeControls={false}
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      nativeControls={false}
+    />
+  );
+}
+
+function VideoUnavailable() {
+  const theme = useTheme();
+  const neutralFill = theme.dark
+    ? "rgba(255,255,255,0.08)"
+    : "rgba(0,0,0,0.05)";
+
+  return (
+    <View
+      style={[contentStyles.videoMissing, { backgroundColor: neutralFill }]}
+      accessible
+      accessibilityLabel="Este vídeo ya no está disponible"
+    >
+      <Ionicons
+        name="videocam-off-outline"
+        size={28}
+        color={theme.colors.onSurfaceVariant}
       />
-      <View style={contentStyles.videoOverlay} pointerEvents="none">
-        <Ionicons name="play-circle" size={44} color="#fff" />
-      </View>
+      <Text
+        style={[
+          contentStyles.videoMissingText,
+          { color: theme.colors.onSurfaceVariant },
+        ]}
+      >
+        Este vídeo ya no está disponible
+      </Text>
     </View>
   );
 }
@@ -1787,6 +1859,24 @@ function FullScreenVideoPlayer({ uri }: { uri: string }) {
     player.play();
     player.loop = true;
   });
+  const { status } = useEvent(player, "statusChange", {
+    status: player.status,
+  });
+
+  if (status === "error") {
+    return (
+      <View style={contentStyles.viewerError}>
+        <Ionicons
+          name="videocam-off-outline"
+          size={56}
+          color="rgba(255,255,255,0.5)"
+        />
+        <Text style={contentStyles.viewerErrorText}>
+          No se pudo cargar el vídeo
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <VideoView
@@ -1933,6 +2023,30 @@ const contentStyles = StyleSheet.create({
   fullScreen: {
     width: "100%",
     height: "100%",
+  },
+  videoMissing: {
+    height: 120,
+    borderRadius: 14,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  videoMissingText: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 14,
+    textAlign: "center",
+  },
+  viewerError: {
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 32,
+  },
+  viewerErrorText: {
+    fontFamily: "Archivo-Medium",
+    fontSize: 16,
+    color: "rgba(255,255,255,0.7)",
+    textAlign: "center",
   },
 
   audio: {
