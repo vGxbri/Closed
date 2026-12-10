@@ -1,10 +1,17 @@
 /**
  * Editor de notas del Bloc
- * Creación y edición de notas con título y contenido enriquecido.
+ * Título, bloques de texto, subtítulos y listas con casillas. Se guarda solo mientras se
+ * escribe; la barra de cristal de abajo añade bloques y se queda encima del teclado.
  */
 import { Ionicons } from "@expo/vector-icons";
+import { BlurTargetView } from "expo-blur";
+import {
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -13,8 +20,6 @@ import React, {
   useState,
 } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,21 +28,31 @@ import {
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { CustomHeader } from "@/components/ui/CustomHeader";
+import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
+import {
+  KEYBOARD_DISMISS_GAP,
+  KEYBOARD_DISMISS_RIGHT,
+  KEYBOARD_DISMISS_SIZE,
+} from "@/components/ui/KeyboardDismissButton";
+import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
+import { useWidgetTone } from "@/components/widgets/visuals";
 import { useAuth, useGroup } from "@/hooks";
+import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { notesService } from "@/services/notes.service";
 import { ChecklistItem, Note, NoteBlock } from "@/types/database";
 
+const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+
 const genId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+// Separador de la lista: empieza después de la casilla
+const CHECK_INSET = 14 + 24 + 12;
 
 interface TextBlockProps {
   block: NoteBlock;
@@ -52,21 +67,29 @@ const TextBlockEditor = React.memo<TextBlockProps>(
     const isHeading = block.type === "heading";
 
     return (
-      <View style={styles.blockContainer}>
+      <View style={styles.textBlock}>
         <TextInput
+          accessibilityLabel={isHeading ? "Subtítulo" : "Texto"}
           style={[
             isHeading ? styles.headingInput : styles.textInput,
             { color: theme.colors.onSurface },
           ]}
-          placeholder={isHeading ? "Subtítulo..." : "Escribe aquí..."}
-          placeholderTextColor={theme.colors.outline}
+          placeholder={isHeading ? "Subtítulo" : "Escribe aquí"}
+          placeholderTextColor={theme.colors.onSurfaceVariant}
+          selectionColor={theme.colors.primary}
           value={block.value}
           onChangeText={onChangeValue}
           multiline
           autoFocus={autoFocus}
           textAlignVertical="top"
         />
-        <Pressable onPress={onRemove} style={styles.blockRemoveBtn} hitSlop={8}>
+        <Pressable
+          onPress={onRemove}
+          accessibilityRole="button"
+          accessibilityLabel={isHeading ? "Quitar subtítulo" : "Quitar texto"}
+          hitSlop={10}
+          style={styles.removeButton}
+        >
           <Ionicons
             name="close-circle"
             size={18}
@@ -83,64 +106,68 @@ interface ChecklistBlockProps {
   block: NoteBlock;
   onUpdateItems: (items: ChecklistItem[]) => void;
   onRemove: () => void;
+  autoFocus?: boolean;
 }
 
+// Lista con casillas en un bloque agrupado, como las de Notas de iOS
 const ChecklistBlockEditor = React.memo<ChecklistBlockProps>(
-  ({ block, onUpdateItems, onRemove }) => {
+  ({ block, onUpdateItems, onRemove, autoFocus }) => {
     const theme = useTheme();
     const items = block.items || [];
     const [newItemText, setNewItemText] = useState("");
     const inputRef = useRef<TextInput>(null);
+    const checked = items.filter((i) => i.checked).length;
 
-    const toggleItem = useCallback(
-      (itemId: string) => {
-        Haptics.selectionAsync();
-        const updated = items.map((i) =>
-          i.id === itemId ? { ...i, checked: !i.checked } : i,
-        );
-        onUpdateItems(updated);
-      },
-      [items, onUpdateItems],
-    );
+    const toggleItem = (itemId: string) => {
+      Haptics.selectionAsync();
+      onUpdateItems(
+        items.map((i) => (i.id === itemId ? { ...i, checked: !i.checked } : i)),
+      );
+    };
 
-    const updateItemText = useCallback(
-      (itemId: string, text: string) => {
-        const updated = items.map((i) =>
-          i.id === itemId ? { ...i, text } : i,
-        );
-        onUpdateItems(updated);
-      },
-      [items, onUpdateItems],
-    );
+    const updateItemText = (itemId: string, text: string) =>
+      onUpdateItems(items.map((i) => (i.id === itemId ? { ...i, text } : i)));
 
-    const removeItem = useCallback(
-      (itemId: string) => {
-        onUpdateItems(items.filter((i) => i.id !== itemId));
-      },
-      [items, onUpdateItems],
-    );
+    const removeItem = (itemId: string) =>
+      onUpdateItems(items.filter((i) => i.id !== itemId));
 
-    const addItem = useCallback(() => {
+    const addItem = () => {
       if (!newItemText.trim()) return;
-      const newItem: ChecklistItem = {
-        id: genId(),
-        text: newItemText.trim(),
-        checked: false,
-      };
-      onUpdateItems([...items, newItem]);
+      onUpdateItems([
+        ...items,
+        { id: genId(), text: newItemText.trim(), checked: false },
+      ]);
       setNewItemText("");
       setTimeout(() => inputRef.current?.focus(), 100);
-    }, [newItemText, items, onUpdateItems]);
+    };
+
+    const separator = (
+      <View
+        style={[
+          styles.separator,
+          { backgroundColor: theme.colors.outlineVariant },
+        ]}
+      />
+    );
 
     return (
-      <View style={styles.blockContainer}>
+      <View style={styles.checklistBlock}>
         <View style={styles.checklistHeader}>
           <Text
-            style={[styles.checklistTitle, { color: theme.colors.onSurface }]}
+            style={[
+              styles.checklistTitle,
+              { color: theme.colors.onSurfaceVariant },
+            ]}
           >
             Lista
+            {items.length > 0 ? ` · ${checked} de ${items.length}` : ""}
           </Text>
-          <Pressable onPress={onRemove} hitSlop={8}>
+          <Pressable
+            onPress={onRemove}
+            accessibilityRole="button"
+            accessibilityLabel="Quitar lista"
+            hitSlop={10}
+          >
             <Ionicons
               name="close-circle"
               size={18}
@@ -149,74 +176,125 @@ const ChecklistBlockEditor = React.memo<ChecklistBlockProps>(
           </Pressable>
         </View>
 
-        {items.map((item) => (
-          <View key={item.id} style={styles.checklistItem}>
-            <Pressable
-              onPress={() => toggleItem(item.id)}
-              style={styles.checkbox}
-            >
-              <Ionicons
-                name={item.checked ? "checkbox" : "square-outline"}
-                size={22}
-                color={
-                  item.checked ? theme.colors.primary : theme.colors.outline
-                }
-              />
-            </Pressable>
-            <TextInput
-              style={[
-                styles.checklistItemInput,
-                {
-                  color: item.checked
-                    ? theme.colors.outline
-                    : theme.colors.onSurface,
-                  textDecorationLine: item.checked ? "line-through" : "none",
-                },
-              ]}
-              value={item.text}
-              onChangeText={(text) => updateItemText(item.id, text)}
-              placeholder="Elemento..."
-              placeholderTextColor={theme.colors.outline}
-            />
-            <Pressable
-              onPress={() => removeItem(item.id)}
-              hitSlop={8}
-              style={styles.checklistRemoveBtn}
-            >
-              <Ionicons
-                name="remove-circle-outline"
-                size={18}
-                color={theme.colors.outline}
-              />
-            </Pressable>
-          </View>
-        ))}
+        <SquircleView
+          style={[
+            styles.checklistCard,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.outlineVariant,
+            },
+          ]}
+          cornerSmoothing={1}
+        >
+          {items.map((item, index) => (
+            <React.Fragment key={item.id}>
+              {index > 0 && separator}
+              <View style={styles.checkRow}>
+                <Pressable
+                  onPress={() => toggleItem(item.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: item.checked }}
+                  accessibilityLabel={item.text || "Elemento sin texto"}
+                  hitSlop={10}
+                >
+                  <Ionicons
+                    name={item.checked ? "checkmark-circle" : "ellipse-outline"}
+                    size={24}
+                    color={
+                      item.checked ? theme.colors.primary : theme.colors.outline
+                    }
+                  />
+                </Pressable>
+                <TextInput
+                  accessibilityLabel="Texto del elemento"
+                  style={[
+                    styles.checkInput,
+                    {
+                      color: item.checked
+                        ? theme.colors.onSurfaceVariant
+                        : theme.colors.onSurface,
+                      textDecorationLine: item.checked
+                        ? "line-through"
+                        : "none",
+                    },
+                  ]}
+                  value={item.text}
+                  onChangeText={(text) => updateItemText(item.id, text)}
+                  placeholder="Elemento"
+                  placeholderTextColor={theme.colors.onSurfaceVariant}
+                  selectionColor={theme.colors.primary}
+                />
+                <Pressable
+                  onPress={() => removeItem(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Quitar ${item.text || "elemento"}`}
+                  hitSlop={10}
+                >
+                  <Ionicons
+                    name="close"
+                    size={18}
+                    color={theme.colors.onSurfaceVariant}
+                  />
+                </Pressable>
+              </View>
+            </React.Fragment>
+          ))}
 
-        <View style={styles.checklistAddRow}>
-          <Ionicons
-            name="add-circle-outline"
-            size={20}
-            color={theme.colors.primary}
-          />
-          <TextInput
-            ref={inputRef}
-            style={[
-              styles.checklistAddInput,
-              { color: theme.colors.onSurface },
-            ]}
-            placeholder="Añadir elemento..."
-            placeholderTextColor={theme.colors.outline}
-            value={newItemText}
-            onChangeText={setNewItemText}
-            onSubmitEditing={addItem}
-            returnKeyType="done"
-          />
-        </View>
+          {items.length > 0 && separator}
+          <View style={styles.checkRow}>
+            <Ionicons
+              name="add-circle"
+              size={24}
+              color={theme.colors.primary}
+            />
+            <TextInput
+              ref={inputRef}
+              accessibilityLabel="Añadir elemento a la lista"
+              style={[styles.checkInput, { color: theme.colors.onSurface }]}
+              placeholder="Añadir elemento"
+              placeholderTextColor={theme.colors.onSurfaceVariant}
+              selectionColor={theme.colors.primary}
+              value={newItemText}
+              onChangeText={setNewItemText}
+              onSubmitEditing={addItem}
+              submitBehavior="submit"
+              returnKeyType="done"
+              autoFocus={autoFocus}
+            />
+          </View>
+        </SquircleView>
       </View>
     );
   },
 );
 ChecklistBlockEditor.displayName = "ChecklistBlockEditor";
+
+interface ToolbarButtonProps {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+}
+
+function ToolbarButton({ icon, label, onPress }: ToolbarButtonProps) {
+  const theme = useTheme();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Añadir ${label.toLowerCase()}`}
+      style={({ pressed }) => [
+        styles.toolbarButton,
+        { opacity: pressed ? 0.55 : 1 },
+      ]}
+    >
+      <Ionicons name={icon} size={20} color={theme.colors.onSurface} />
+      <Text style={[styles.toolbarLabel, { color: theme.colors.onSurface }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 export default function NoteEditorScreen() {
   const { id, noteId, isNew } = useLocalSearchParams<{
@@ -227,15 +305,19 @@ export default function NoteEditorScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const pink = useWidgetTone("pink");
   const { showSnackbar } = useSnackbar();
   const { user } = useAuth();
   const { isAdmin } = useGroup(id);
+  const keyboardHeight = useKeyboardHeight();
+  const backgroundRef = useRef(null);
 
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState("");
   const [blocks, setBlocks] = useState<NoteBlock[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [lastFocusedBlockId, setLastFocusedBlockId] = useState<string | null>(
     null,
@@ -263,7 +345,7 @@ export default function NoteEditorScreen() {
           setBlocks(data.content);
         }
       } catch {
-        showSnackbar("Error al cargar la nota", "error");
+        showSnackbar("No se pudo cargar la nota", "error");
       } finally {
         if (mounted) setIsLoading(false);
       }
@@ -349,6 +431,7 @@ export default function NoteEditorScreen() {
 
   const removeBlock = useCallback(
     (blockId: string) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setBlocks((prev) => {
         const next = prev.filter((b) => b.id !== blockId);
         triggerSave(title, next);
@@ -379,6 +462,7 @@ export default function NoteEditorScreen() {
 
   const handleDelete = useCallback(async () => {
     if (!noteId) return;
+    setShowDeleteDialog(false);
     try {
       // Cancelar guardado pendiente
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -388,25 +472,20 @@ export default function NoteEditorScreen() {
       showSnackbar("Nota eliminada", "success");
       router.back();
     } catch {
-      showSnackbar("Error al eliminar la nota", "error");
+      showSnackbar("No se pudo eliminar la nota", "error");
     }
-    setShowDeleteDialog(false);
   }, [noteId, showSnackbar, router]);
 
   const handleTogglePin = useCallback(async () => {
     if (!note) return;
     try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       await notesService.togglePin(note.id, note.is_pinned);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setNote((prev) =>
         prev ? { ...prev, is_pinned: !prev.is_pinned } : prev,
       );
-      showSnackbar(
-        note.is_pinned ? "Nota desanclada" : "Nota anclada",
-        "success",
-      );
     } catch {
-      showSnackbar("Error al fijar la nota", "error");
+      showSnackbar("No se pudo fijar la nota", "error");
     }
   }, [note, showSnackbar]);
 
@@ -415,405 +494,383 @@ export default function NoteEditorScreen() {
     return note.created_by === user.id || isAdmin;
   }, [note, user, isAdmin]);
 
-  if (isLoading) {
+  const menuOptions: MenuOption[] = [
+    {
+      label: note?.is_pinned ? "Dejar de fijar" : "Fijar arriba",
+      icon: note?.is_pinned ? "pin-outline" : "pin",
+      action: handleTogglePin,
+    },
+    ...(canDelete
+      ? [
+          {
+            label: "Eliminar nota",
+            icon: "trash-outline" as const,
+            isDestructive: true,
+            action: () => setShowDeleteDialog(true),
+          },
+        ]
+      : []),
+  ];
+
+  const keyboardOpen = keyboardHeight > 0;
+
+  const toolbarButtons = (
+    <>
+      <ToolbarButton
+        icon="text-outline"
+        label="Texto"
+        onPress={() => addBlock("text")}
+      />
+      <ToolbarButton
+        icon="text"
+        label="Subtítulo"
+        onPress={() => addBlock("heading")}
+      />
+      <ToolbarButton
+        icon="checkbox-outline"
+        label="Lista"
+        onPress={() => addBlock("checklist")}
+      />
+    </>
+  );
+
+  const renderEditor = () => {
+    if (isLoading) {
+      const fill = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
+      return (
+        <View style={styles.skeleton}>
+          <View style={[styles.skeletonTitle, { backgroundColor: fill }]} />
+          <View style={[styles.skeletonLine, { backgroundColor: fill }]} />
+          <View
+            style={[
+              styles.skeletonLine,
+              styles.skeletonLineShort,
+              { backgroundColor: fill },
+            ]}
+          />
+        </View>
+      );
+    }
+
     return (
       <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View
-          style={[
-            styles.container,
-            { backgroundColor: theme.colors.background },
-          ]}
-        >
-          <CustomHeader title="" showBackButton={true} />
-          <View style={styles.loadingContainer}>
-            {[0, 1, 2].map((i) => (
-              <Animated.View
-                key={i}
-                entering={FadeIn.duration(400).delay(i * 80)}
-              >
-                <View
-                  style={[
-                    styles.skeletonBlock,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                />
-              </Animated.View>
-            ))}
-          </View>
-        </View>
+        {note?.is_pinned && (
+          <Animated.View
+            entering={FadeIn.duration(200)}
+            style={[styles.pinnedChip, { backgroundColor: `${pink.accent}1F` }]}
+          >
+            <Ionicons name="pin" size={13} color={pink.text} />
+            <Text style={[styles.pinnedText, { color: pink.text }]}>
+              Fijada
+            </Text>
+          </Animated.View>
+        )}
+
+        <TextInput
+          accessibilityLabel="Título de la nota"
+          style={[styles.titleInput, { color: theme.colors.onSurface }]}
+          placeholder="Título"
+          placeholderTextColor={theme.colors.onSurfaceVariant}
+          selectionColor={theme.colors.primary}
+          value={title}
+          onChangeText={handleTitleChange}
+          autoFocus={isNew === "true"}
+          multiline
+          maxLength={200}
+        />
+
+        {blocks.map((block, index) => (
+          <Animated.View
+            key={block.id}
+            entering={FadeInDown.duration(250).delay(Math.min(index, 6) * 30)}
+          >
+            {block.type === "checklist" ? (
+              <ChecklistBlockEditor
+                block={block}
+                onUpdateItems={(items) => updateBlock(block.id, { items })}
+                onRemove={() => removeBlock(block.id)}
+                autoFocus={block.id === lastFocusedBlockId}
+              />
+            ) : (
+              <TextBlockEditor
+                block={block}
+                onChangeValue={(value) => updateBlock(block.id, { value })}
+                onRemove={() => removeBlock(block.id)}
+                autoFocus={block.id === lastFocusedBlockId}
+              />
+            )}
+          </Animated.View>
+        ))}
+
+        {blocks.length === 0 && (
+          <Pressable
+            onPress={() => addBlock("text")}
+            accessibilityRole="button"
+            accessibilityLabel="Empezar a escribir"
+            style={styles.emptyHint}
+          >
+            <Text
+              style={[
+                styles.textInput,
+                { color: theme.colors.onSurfaceVariant },
+              ]}
+            >
+              Toca para escribir, o añade una lista desde la barra de abajo.
+            </Text>
+          </Pressable>
+        )}
       </>
     );
-  }
+  };
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      <View
+      <BlurTargetView
+        ref={backgroundRef}
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <CustomHeader
-          title=""
-          showBackButton={true}
-          rightAction={
-            <View style={styles.headerActions}>
-              {isSaving && (
-                <Animated.View entering={FadeIn.duration(200)}>
-                  <Text
-                    style={[styles.savingText, { color: theme.colors.outline }]}
-                  >
-                    Guardando...
-                  </Text>
-                </Animated.View>
-              )}
-
-              <Pressable onPress={handleTogglePin} hitSlop={10}>
-                <Ionicons
-                  name={note?.is_pinned ? "pin" : "pin-outline"}
-                  size={22}
-                  color={
-                    note?.is_pinned
-                      ? theme.colors.primary
-                      : theme.colors.onSurfaceVariant
-                  }
-                />
-              </Pressable>
-
-              {canDelete && (
-                <Pressable
-                  onPress={() => setShowDeleteDialog(true)}
-                  hitSlop={10}
-                >
-                  <Ionicons
-                    name="trash-outline"
-                    size={22}
-                    color={theme.colors.error}
-                  />
-                </Pressable>
-              )}
-            </View>
-          }
-        />
-
-        <KeyboardAvoidingView
-          style={styles.keyboardView}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          keyboardVerticalOffset={0}
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: insets.top + TOP_BAR_HEIGHT },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          <ScrollView
-            style={styles.scrollView}
-            contentContainerStyle={[
-              styles.editorContent,
-              { paddingBottom: 100 + insets.bottom },
-            ]}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Animated.View entering={FadeInUp.duration(400)}>
-              <TextInput
-                style={[styles.titleInput, { color: theme.colors.onSurface }]}
-                placeholder="Título de la nota"
-                placeholderTextColor={theme.colors.outline}
-                value={title}
-                onChangeText={handleTitleChange}
-                multiline
-                maxLength={200}
-              />
-            </Animated.View>
+          {renderEditor()}
+        </ScrollView>
 
-            <View
-              style={[
-                styles.titleDivider,
-                { backgroundColor: theme.colors.outlineVariant },
-              ]}
-            />
-
-            {blocks.map((block, index) => (
-              <Animated.View
-                key={block.id}
-                entering={FadeInDown.duration(300).delay(index * 40)}
-              >
-                {block.type === "checklist" ? (
-                  <SquircleView
-                    style={[
-                      styles.checklistContainer,
-                      {
-                        backgroundColor: theme.colors.surfaceVariant,
-                        borderColor: theme.colors.outlineVariant,
-                        borderWidth: 1,
-                      },
-                    ]}
-                    cornerSmoothing={1}
-                  >
-                    <ChecklistBlockEditor
-                      block={block}
-                      onUpdateItems={(items) =>
-                        updateBlock(block.id, { items })
-                      }
-                      onRemove={() => removeBlock(block.id)}
-                    />
-                  </SquircleView>
-                ) : (
-                  <TextBlockEditor
-                    block={block}
-                    onChangeValue={(value) => updateBlock(block.id, { value })}
-                    onRemove={() => removeBlock(block.id)}
-                    autoFocus={block.id === lastFocusedBlockId}
-                  />
-                )}
-              </Animated.View>
-            ))}
-
-            {blocks.length === 0 && (
-              <Animated.View
-                entering={FadeIn.duration(400).delay(200)}
-                style={styles.emptyHint}
-              >
-                <Text
-                  style={[
-                    styles.emptyHintText,
-                    { color: theme.colors.outline },
-                  ]}
-                >
-                  Usa la barra inferior para añadir contenido
-                </Text>
-              </Animated.View>
-            )}
-          </ScrollView>
-
-          <Animated.View
-            entering={FadeInDown.duration(300).delay(200)}
+        {/* Barra para añadir bloques: encima del teclado, a la altura del botón de ocultarlo */}
+        {!isLoading && (
+          <View
             style={[
-              styles.toolbar,
+              styles.toolbarWrap,
               {
-                backgroundColor: theme.colors.surface,
-                borderTopColor: theme.colors.outlineVariant,
-                paddingBottom: Math.max(insets.bottom, 12),
+                paddingBottom: keyboardOpen
+                  ? keyboardHeight + KEYBOARD_DISMISS_GAP
+                  : Math.max(insets.bottom, 12),
+                paddingRight: keyboardOpen
+                  ? KEYBOARD_DISMISS_RIGHT + KEYBOARD_DISMISS_SIZE + 10
+                  : 24,
               },
             ]}
           >
-            <ToolbarButton
-              icon="text-outline"
-              label="Texto"
-              onPress={() => addBlock("text")}
-            />
-            <ToolbarButton
-              icon="text"
-              label="Título"
-              onPress={() => addBlock("heading")}
-            />
-            <ToolbarButton
-              icon="checkbox-outline"
-              label="Lista"
-              onPress={() => addBlock("checklist")}
-            />
-          </Animated.View>
-        </KeyboardAvoidingView>
-      </View>
+            {glassAvailable ? (
+              <GlassView style={styles.toolbar} glassEffectStyle="regular">
+                {toolbarButtons}
+              </GlassView>
+            ) : (
+              <View
+                style={[
+                  styles.toolbar,
+                  styles.toolbarSolid,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.outlineVariant,
+                  },
+                ]}
+              >
+                {toolbarButtons}
+              </View>
+            )}
+          </View>
+        )}
+
+        <FloatingTopBar
+          onBack={() => router.back()}
+          center={
+            isSaving ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[
+                  styles.savingText,
+                  { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                Guardando…
+              </Text>
+            ) : undefined
+          }
+          right={
+            note ? (
+              <CircleButton
+                icon="ellipsis-horizontal"
+                label="Opciones de la nota"
+                onPress={() => setMenuVisible(true)}
+              />
+            ) : undefined
+          }
+        />
+      </BlurTargetView>
+
+      <OptionsMenu
+        visible={menuVisible}
+        title={title.trim() || "Sin título"}
+        options={menuOptions}
+        onDismiss={() => setMenuVisible(false)}
+        blurTarget={backgroundRef}
+      />
 
       <ConfirmDialog
         visible={showDeleteDialog}
         title="Eliminar nota"
-        message="¿Eliminar esta nota? Esta acción no se puede deshacer."
-        type="error"
+        message="Desaparecerá para todo el grupo y no se puede deshacer."
+        type="warning"
         confirmText="Eliminar"
+        cancelText="Cancelar"
         onConfirm={handleDelete}
         onCancel={() => setShowDeleteDialog(false)}
-        showCancel={true}
+        blurTargetRef={backgroundRef}
       />
     </>
   );
 }
 
-const ToolbarButton = React.memo(
-  ({
-    icon,
-    label,
-    onPress,
-  }: {
-    icon: string;
-    label: string;
-    onPress: () => void;
-  }) => {
-    const theme = useTheme();
-    return (
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.toolbarBtn,
-          {
-            backgroundColor: pressed
-              ? theme.colors.surfaceVariant
-              : "transparent",
-          },
-        ]}
-      >
-        <Ionicons
-          name={icon as any}
-          size={20}
-          color={theme.colors.onSurfaceVariant}
-        />
-        <Text
-          style={[
-            styles.toolbarLabel,
-            { color: theme.colors.onSurfaceVariant },
-          ]}
-        >
-          {label}
-        </Text>
-      </Pressable>
-    );
-  },
-);
-ToolbarButton.displayName = "ToolbarButton";
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  keyboardView: { flex: 1 },
-  scrollView: { flex: 1 },
-  editorContent: { paddingHorizontal: 24, paddingTop: 4 },
-
-  loadingContainer: {
-    flex: 1,
+  content: {
     paddingHorizontal: 24,
-    paddingTop: 20,
-    gap: 16,
-  },
-  skeletonBlock: {
-    height: 60,
-    borderRadius: 16,
+    paddingBottom: 24,
   },
 
-  headerActions: {
+  pinnedChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    alignSelf: "flex-start",
+    gap: 4,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    marginBottom: 6,
   },
-  savingText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 12,
-    letterSpacing: 0.2,
+  pinnedText: {
+    fontFamily: "Archivo-SemiBold",
+    fontSize: 13,
   },
 
   titleInput: {
-    fontFamily: "InstrumentSerif-Italic",
-    fontSize: 32,
-    lineHeight: 38,
-    paddingVertical: 8,
-    minHeight: 48,
-  },
-  titleDivider: {
-    height: 1,
-    marginTop: 8,
-    marginBottom: 20,
+    fontFamily: "Archivo-Bold",
+    fontSize: 28,
+    lineHeight: 34,
+    paddingVertical: 6,
+    marginBottom: 10,
   },
 
-  blockContainer: {
-    marginBottom: 16,
-    position: "relative",
+  textBlock: {
+    marginBottom: 14,
   },
-  blockRemoveBtn: {
+  textInput: {
+    fontFamily: "Archivo-Regular",
+    fontSize: 17,
+    lineHeight: 24,
+    paddingRight: 30,
+    minHeight: 32,
+  },
+  headingInput: {
+    fontFamily: "Archivo-Bold",
+    fontSize: 21,
+    lineHeight: 27,
+    paddingRight: 30,
+    minHeight: 32,
+  },
+  removeButton: {
     position: "absolute",
     top: 4,
     right: 0,
-    padding: 4,
   },
 
-  textInput: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 15,
-    lineHeight: 22,
-    paddingRight: 28,
-    minHeight: 36,
-  },
-
-  headingInput: {
-    fontFamily: "Archivo-Bold",
-    fontSize: 20,
-    lineHeight: 26,
-    paddingRight: 28,
-    minHeight: 36,
-  },
-
-  checklistContainer: {
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 16,
+  checklistBlock: {
+    marginTop: 4,
+    marginBottom: 18,
   },
   checklistHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 10,
+    justifyContent: "space-between",
+    marginBottom: 8,
+    marginHorizontal: 6,
   },
   checklistTitle: {
-    fontFamily: "Archivo-Bold",
+    fontFamily: "Archivo-SemiBold",
     fontSize: 14,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
-  checklistItem: {
+  checklistCard: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  checkRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 5,
-    gap: 10,
+    gap: 12,
+    minHeight: 50,
+    paddingHorizontal: 14,
   },
-  checkbox: {
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  checklistItemInput: {
+  checkInput: {
     flex: 1,
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    lineHeight: 20,
-    paddingVertical: 2,
+    fontFamily: "Archivo-Regular",
+    fontSize: 16,
+    paddingVertical: 12,
   },
-  checklistRemoveBtn: {
-    padding: 2,
-  },
-  checklistAddRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 6,
-    marginTop: 4,
-  },
-  checklistAddInput: {
-    flex: 1,
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    paddingVertical: 2,
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: CHECK_INSET,
   },
 
   emptyHint: {
-    alignItems: "center",
-    paddingTop: 60,
-  },
-  emptyHintText: {
-    fontFamily: "Archivo-Medium",
-    fontSize: 14,
-    textAlign: "center",
-    lineHeight: 20,
+    paddingVertical: 4,
   },
 
+  toolbarWrap: {
+    paddingLeft: 24,
+    paddingTop: 8,
+  },
   toolbar: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-around",
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    height: 44,
+    borderRadius: 22,
+    paddingHorizontal: 6,
   },
-  toolbarBtn: {
+  toolbarSolid: {
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  toolbarButton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
+    height: 44,
+    paddingHorizontal: 10,
   },
   toolbarLabel: {
     fontFamily: "Archivo-Medium",
+    fontSize: 14,
+  },
+
+  savingText: {
+    fontFamily: "Archivo-Medium",
     fontSize: 13,
-    letterSpacing: 0.2,
+    lineHeight: 44,
+  },
+
+  skeleton: {
+    gap: 14,
+  },
+  skeletonTitle: {
+    width: "60%",
+    height: 30,
+    borderRadius: 10,
+    marginBottom: 10,
+  },
+  skeletonLine: {
+    width: "90%",
+    height: 14,
+    borderRadius: 7,
+  },
+  skeletonLineShort: {
+    width: "50%",
   },
 });
