@@ -11,18 +11,15 @@ import {
 } from "expo-glass-effect";
 import { useSegments } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import React, { useEffect, useState } from "react";
-import {
-  Animated,
-  Dimensions,
-  Easing,
-  Keyboard,
-  KeyboardEvent,
-  Platform,
-  Pressable,
-  StyleSheet,
-} from "react-native";
+import React, { useState } from "react";
+import { Keyboard, Platform, Pressable, StyleSheet } from "react-native";
+import { useGenericKeyboardHandler } from "react-native-keyboard-controller";
 import { useTheme } from "react-native-paper";
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { FullWindowOverlay } from "react-native-screens";
 
 // Medidas públicas: las pantallas que anclan algo sobre el teclado las usan para dejarle hueco
@@ -30,53 +27,59 @@ export const KEYBOARD_DISMISS_SIZE = 44;
 export const KEYBOARD_DISMISS_RIGHT = 16;
 export const KEYBOARD_DISMISS_GAP = 16;
 
-// Desplazamiento inicial: el botón empieza escondido detrás del teclado y sube hasta su sitio
-const HIDDEN_OFFSET = KEYBOARD_DISMISS_SIZE + KEYBOARD_DISMISS_GAP + 8;
-
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
 export function KeyboardDismissButton() {
   const theme = useTheme();
   const segments = useSegments() as string[];
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [translateY] = useState(() => new Animated.Value(HIDDEN_OFFSET));
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const height = useSharedValue(0);
+  const progress = useSharedValue(0);
 
-  useEffect(() => {
-    if (Platform.OS !== "ios") return;
+  // Sigue al teclado fotograma a fotograma, igual que los pies de los formularios.
+  // Se monta en cuanto el teclado empieza a subir y se desmonta cuando ha terminado de bajar.
+  // No cambia el modo del teclado en Android, porque el botón solo existe en iOS.
+  useGenericKeyboardHandler(
+    {
+      onStart: (event) => {
+        "worklet";
+        if (event.height > 0) runOnJS(setKeyboardOpen)(true);
+      },
+      onMove: (event) => {
+        "worklet";
+        height.value = event.height;
+        progress.value = event.progress;
+      },
+      onInteractive: (event) => {
+        "worklet";
+        height.value = event.height;
+        progress.value = event.progress;
+      },
+      onEnd: (event) => {
+        "worklet";
+        height.value = event.height;
+        progress.value = event.progress;
+        if (event.height === 0) runOnJS(setKeyboardOpen)(false);
+      },
+    },
+    [],
+  );
 
-    // Se muestra cuando el teclado ya ha terminado de subir y se oculta en cuanto empieza a bajar
-    const onFrame = (event: KeyboardEvent) =>
-      setKeyboardHeight(
-        Math.max(
-          0,
-          Dimensions.get("window").height - event.endCoordinates.screenY,
-        ),
-      );
-
-    const subscriptions = [
-      Keyboard.addListener("keyboardDidShow", onFrame),
-      Keyboard.addListener("keyboardDidChangeFrame", onFrame),
-      Keyboard.addListener("keyboardWillHide", () => setKeyboardHeight(0)),
-    ];
-
-    return () => subscriptions.forEach((subscription) => subscription.remove());
-  }, []);
+  // Sale de detrás del teclado mientras sube y acaba a la misma altura que los pies
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY:
+          (1 - progress.value) * KEYBOARD_DISMISS_SIZE -
+          height.value -
+          KEYBOARD_DISMISS_GAP * progress.value,
+      },
+    ],
+  }));
 
   // En el chat el botón de enviar ocupa ese sitio y el teclado ya se oculta arrastrando
   const inChat = segments[segments.length - 1] === "messages";
-  const visible = Platform.OS === "ios" && keyboardHeight > 0 && !inChat;
-
-  useEffect(() => {
-    if (!visible) return;
-
-    translateY.setValue(HIDDEN_OFFSET);
-    Animated.timing(translateY, {
-      toValue: 0,
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [visible, translateY]);
+  const visible = Platform.OS === "ios" && keyboardOpen && !inChat;
 
   if (!visible) return null;
 
@@ -92,15 +95,7 @@ export function KeyboardDismissButton() {
   // El teclado queda por delante de esa capa, así que el botón parece salir de dentro de él.
   return (
     <FullWindowOverlay>
-      <Animated.View
-        style={[
-          styles.anchor,
-          {
-            bottom: keyboardHeight + KEYBOARD_DISMISS_GAP,
-            transform: [{ translateY }],
-          },
-        ]}
-      >
+      <Animated.View style={[styles.anchor, animatedStyle]}>
         {glassAvailable ? (
           <GlassView style={styles.button} isInteractive>
             <Pressable
@@ -140,6 +135,7 @@ export function KeyboardDismissButton() {
 const styles = StyleSheet.create({
   anchor: {
     position: "absolute",
+    bottom: 0,
     right: KEYBOARD_DISMISS_RIGHT,
     width: KEYBOARD_DISMISS_SIZE,
     height: KEYBOARD_DISMISS_SIZE,
