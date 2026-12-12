@@ -26,6 +26,7 @@ import Animated, {
   FadeInDown,
   FadeInUp,
   useReducedMotion,
+  ZoomIn,
 } from "react-native-reanimated";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -495,18 +496,30 @@ export default function RegisterScreen() {
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: acceptedTerms }}
                   accessibilityLabel="Acepto los términos de uso y la política de privacidad"
-                  hitSlop={10}
-                  style={styles.termsCheck}
+                  hitSlop={11}
+                  style={[
+                    styles.termsCheck,
+                    acceptedTerms
+                      ? {
+                          backgroundColor: theme.colors.primary,
+                          borderColor: theme.colors.primary,
+                        }
+                      : { borderColor: theme.colors.outline },
+                  ]}
                 >
-                  <Ionicons
-                    name={acceptedTerms ? "checkbox" : "square-outline"}
-                    size={24}
-                    color={
-                      acceptedTerms
-                        ? theme.colors.primary
-                        : theme.colors.onSurfaceVariant
-                    }
-                  />
+                  {acceptedTerms && (
+                    <Animated.View
+                      entering={
+                        reduceMotion ? undefined : ZoomIn.springify().mass(0.6)
+                      }
+                    >
+                      <Ionicons
+                        name="checkmark"
+                        size={15}
+                        color={theme.colors.onPrimary}
+                      />
+                    </Animated.View>
+                  )}
                 </Pressable>
                 <Text
                   onPress={() => setAcceptedTerms(!acceptedTerms)}
@@ -683,12 +696,20 @@ const styles = StyleSheet.create({
   termsRow: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 10,
-    marginTop: 14,
-    paddingHorizontal: 4,
+    gap: 12,
+    marginTop: 18,
+    // En iOS, alineado con los iconos de la tarjeta de campos
+    paddingHorizontal: isIOS ? 18 : 4,
   },
+  // Círculo como el resto de casillas de la app, centrado en la primera línea
   termsCheck: {
-    paddingTop: 1,
+    width: 22,
+    height: 22,
+    marginTop: -1,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
   },
   termsText: {
     flex: 1,
