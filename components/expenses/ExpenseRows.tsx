@@ -447,7 +447,11 @@ export function ExpensesEmpty({
   const green = useWidgetTone("green");
 
   return (
-    <Animated.View entering={FadeInDown.duration(350).delay(80)}>
+    // Mismo margen superior que las secciones y el esqueleto, para que no salte al cargar
+    <Animated.View
+      entering={FadeInDown.duration(350).delay(80)}
+      style={styles.section}
+    >
       <SquircleView
         style={[
           styles.group,
