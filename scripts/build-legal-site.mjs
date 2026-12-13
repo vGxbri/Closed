@@ -2,7 +2,8 @@
  * Web pública de Closed
  * Genera en docs/ las páginas de soporte, términos y privacidad que sirve
  * GitHub Pages, a partir de los mismos textos que muestra la app
- * (constants/legal.ts). Ejecutar tras cambiar esos textos:
+ * (constants/legal.ts). La versión en español va en la raíz y la inglesa en
+ * docs/en/. Ejecutar tras cambiar esos textos:
  *
  *   node scripts/build-legal-site.mjs
  *
@@ -40,23 +41,70 @@ const formatParagraph = (text) =>
       '<a href="https://www.aepd.es" rel="noopener">aepd.es</a>',
     );
 
-const PAGES = [
-  { id: "soporte", path: "", label: "Soporte" },
-  { id: "terminos", path: "terminos/", label: "Términos" },
-  { id: "privacidad", path: "privacidad/", label: "Privacidad" },
-];
+/** Textos fijos de la web en cada idioma. `dir` es la carpeta dentro de docs/. */
+const LANGUAGES = {
+  es: {
+    dir: "",
+    pages: {
+      soporte: { path: "", label: "Soporte" },
+      terminos: { path: "terminos/", label: "Términos" },
+      privacidad: { path: "privacidad/", label: "Privacidad" },
+    },
+    switchLabel: "English",
+    skip: "Saltar al contenido",
+    sectionsLabel: "Secciones",
+    updatedOn: (date) => `Actualizado el ${date}`,
+    legalDescription: (title) =>
+      `${title} de Closed, la app para grupos privados de amigos.`,
+  },
+  en: {
+    dir: "en/",
+    pages: {
+      soporte: { path: "", label: "Support" },
+      terminos: { path: "terms/", label: "Terms" },
+      privacidad: { path: "privacy/", label: "Privacy" },
+    },
+    switchLabel: "Español",
+    skip: "Skip to content",
+    sectionsLabel: "Sections",
+    updatedOn: (date) => `Updated ${date}`,
+    legalDescription: (title) =>
+      `${title} of Closed, the app for private groups of friends.`,
+  },
+};
+
+/** Enlace relativo; la raíz del sitio desde sí misma es "./". */
+const link = (root, path) => `${root}${path}` || "./";
+
+const otherLanguage = (lang) => (lang === "es" ? "en" : "es");
+
+/** Ruta de una página desde la raíz del sitio. */
+const sitePath = (lang, id) =>
+  `${LANGUAGES[lang].dir}${LANGUAGES[lang].pages[id].path}`;
 
 /** Plantilla común. `root` es la ruta relativa a la raíz del sitio. */
-function layout({ id, title, description, root, body }) {
-  const nav = PAGES.map(
-    (page) =>
-      `<a href="${root}${page.path || "./"}"${
-        page.id === id ? ' aria-current="page"' : ""
-      }>${page.label}</a>`,
-  ).join("\n        ");
+function layout({ lang, id, title, description, root, body }) {
+  const strings = LANGUAGES[lang];
+  const nav = Object.entries(strings.pages)
+    .map(
+      ([pageId, page]) =>
+        `<a href="${link(root, sitePath(lang, pageId))}"${
+          pageId === id ? ' aria-current="page"' : ""
+        }>${page.label}</a>`,
+    )
+    .join("\n        ");
+  const other = otherLanguage(lang);
+  const languageLink = `<a class="lang" href="${link(root, sitePath(other, id))}" hreflang="${other}" lang="${other}">${strings.switchLabel}</a>`;
+  const alternates = Object.keys(LANGUAGES)
+    .map(
+      (code) =>
+        `<link rel="alternate" hreflang="${code}" href="${link(root, sitePath(code, id))}" />`,
+    )
+    .join("\n    ");
+  const home = `${root}${strings.dir}` || "./";
 
   return `<!DOCTYPE html>
-<html lang="es">
+<html lang="${lang}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -66,19 +114,21 @@ function layout({ id, title, description, root, body }) {
     <link rel="icon" type="image/png" href="${root}img/favicon.png" />
     <link rel="apple-touch-icon" href="${root}img/icon.png" />
     <link rel="stylesheet" href="${root}styles.css" />
+    ${alternates}
   </head>
   <body>
-    <a class="skip" href="#contenido">Saltar al contenido</a>
+    <a class="skip" href="#contenido">${strings.skip}</a>
     <header class="top">
-      <a class="brand" href="${root || "./"}">
+      <a class="brand" href="${home}">
         <picture>
           <source srcset="${root}img/logo-on-dark.png" media="(prefers-color-scheme: dark)" />
           <img src="${root}img/logo-on-light.png" alt="Closed" width="105" height="24" />
         </picture>
       </a>
-      <nav aria-label="Secciones">
+      <nav aria-label="${strings.sectionsLabel}">
         ${nav}
       </nav>
+      ${languageLink}
     </header>
     <main id="contenido">
 ${body}
@@ -103,8 +153,9 @@ const pageTitle = (main, accent, subtitle) => `      <h1 class="title">
           : ""
       }`;
 
-function legalPage(id) {
-  const document = LEGAL_DOCUMENTS[id];
+function legalPage(lang, id) {
+  const strings = LANGUAGES[lang];
+  const document = LEGAL_DOCUMENTS[lang][id];
   const sections = document.sections
     .map(
       (section) => `      <section>
@@ -118,72 +169,130 @@ ${section.paragraphs
 
   const fullTitle = `${document.main} ${document.accent}`;
   return layout({
+    lang,
     id,
     title: `${fullTitle} · Closed`,
-    description: `${fullTitle} de Closed, la app para grupos privados de amigos.`,
-    root: "../",
+    description: strings.legalDescription(fullTitle),
+    root: lang === "es" ? "../" : "../../",
     body: `${pageTitle(
       document.main,
       document.accent,
-      `Actualizado el ${LEGAL_UPDATED_AT}`,
+      strings.updatedOn(LEGAL_UPDATED_AT[lang]),
     )}
 ${sections}`,
   });
 }
 
-const FAQ = [
-  {
-    question: "¿Cómo elimino mi cuenta?",
-    answer:
-      "En la app, abre el menú de Tus grupos y toca Eliminar cuenta. Se borran tu perfil y el contenido que hayas creado o subido. Los grupos de los que eras propietario pasan a otro miembro, o se borran si no queda nadie. Si ya no tienes la app, pídelo escribiendo al correo de soporte desde la dirección de tu cuenta.",
-  },
-  {
-    question: "¿Cómo reporto un contenido o bloqueo a alguien?",
-    answer:
-      "Desde las opciones de cualquier mensaje o foto puedes reportarlo o bloquear a quien lo publicó. Revisamos los reportes en un plazo máximo de 24 horas.",
-  },
-  {
-    question: "¿Cómo entro en un grupo?",
-    answer:
-      "Los grupos son privados: necesitas el código o el enlace de invitación que te pase alguien del grupo.",
-  },
-  {
-    question: "¿Qué hacéis con mis datos?",
-    answer:
-      "Solo los usamos para que la app funcione: no hay publicidad, no hacemos seguimiento entre apps y no vendemos tus datos. Lo tienes todo en la política de privacidad.",
-  },
-];
-
-function supportPage() {
-  const faq = FAQ.map(
-    (item) => `        <div class="faq-item">
-          <h3>${escapeHtml(item.question)}</h3>
-          <p>${formatParagraph(item.answer)}</p>
-        </div>`,
-  ).join("\n");
-
-  return layout({
-    id: "soporte",
+const SUPPORT = {
+  es: {
     title: "Soporte · Closed",
     description:
       "Ayuda y contacto de Closed, la app para grupos privados de amigos.",
-    root: "",
-    body: `${pageTitle("Ayuda y", "soporte")}
-      <p class="lead">Closed es una app para grupos privados de amigos: cada grupo es un espacio cerrado donde chatear y organizar planes, gastos, fotos y más.</p>
+    main: "Ayuda y",
+    accent: "soporte",
+    lead: "Closed es una app para grupos privados de amigos: cada grupo es un espacio cerrado donde chatear y organizar planes, gastos, fotos y más.",
+    writeTitle: "Escríbenos",
+    writeText:
+      "Para cualquier duda o problema, o para avisar de un contenido, escribe a:",
+    faqTitle: "Preguntas frecuentes",
+    legalTitle: "Textos legales",
+    termsLink: "Términos de uso",
+    privacyLink: "Política de privacidad",
+    faq: [
+      {
+        question: "¿Cómo elimino mi cuenta?",
+        answer:
+          "En la app, abre el menú de Tus grupos y toca Eliminar cuenta. Se borran tu perfil y el contenido que hayas creado o subido. Los grupos de los que eras propietario pasan a otro miembro, o se borran si no queda nadie. Si ya no tienes la app, pídelo escribiendo al correo de soporte desde la dirección de tu cuenta.",
+      },
+      {
+        question: "¿Cómo reporto un contenido o bloqueo a alguien?",
+        answer:
+          "Desde las opciones de cualquier mensaje o foto puedes reportarlo o bloquear a quien lo publicó. Revisamos los reportes en un plazo máximo de 24 horas.",
+      },
+      {
+        question: "¿Cómo entro en un grupo?",
+        answer:
+          "Los grupos son privados: necesitas el código o el enlace de invitación que te pase alguien del grupo.",
+      },
+      {
+        question: "¿Qué hacéis con mis datos?",
+        answer:
+          "Solo los usamos para que la app funcione: no hay publicidad, no hacemos seguimiento entre apps y no vendemos tus datos. Lo tienes todo en la política de privacidad.",
+      },
+    ],
+  },
+  en: {
+    title: "Support · Closed",
+    description:
+      "Help and contact for Closed, the app for private groups of friends.",
+    main: "Help and",
+    accent: "support",
+    lead: "Closed is an app for private groups of friends: each group is a closed space to chat and organize plans, expenses, photos and more.",
+    writeTitle: "Write to us",
+    writeText: "For any question or problem, or to report content, write to:",
+    faqTitle: "Frequently asked questions",
+    legalTitle: "Legal",
+    termsLink: "Terms of use",
+    privacyLink: "Privacy policy",
+    faq: [
+      {
+        question: "How do I delete my account?",
+        answer:
+          "In the app, open the Your groups menu and tap Delete account. Your profile and the content you created or uploaded are deleted. Groups you owned pass to another member, or are deleted if nobody is left. If you no longer have the app, ask for it by writing to the support email from your account's address.",
+      },
+      {
+        question: "How do I report content or block someone?",
+        answer:
+          "From the options of any message or photo you can report it or block whoever posted it. We review reports within 24 hours at most.",
+      },
+      {
+        question: "How do I join a group?",
+        answer:
+          "Groups are private: you need the invite code or link that someone in the group gives you.",
+      },
+      {
+        question: "What do you do with my data?",
+        answer:
+          "We only use it so the app works: there's no advertising, we don't track you across apps and we don't sell your data. You'll find everything in the privacy policy.",
+      },
+    ],
+  },
+};
+
+function supportPage(lang) {
+  const text = SUPPORT[lang];
+  const pages = LANGUAGES[lang].pages;
+  const faq = text.faq
+    .map(
+      (item) => `        <div class="faq-item">
+          <h3>${escapeHtml(item.question)}</h3>
+          <p>${formatParagraph(item.answer)}</p>
+        </div>`,
+    )
+    .join("\n");
+
+  return layout({
+    lang,
+    id: "soporte",
+    title: text.title,
+    description: text.description,
+    root: lang === "es" ? "" : "../",
+    body: `${pageTitle(text.main, text.accent)}
+      <p class="lead">${escapeHtml(text.lead)}</p>
       <section class="card">
-        <h2>Escríbenos</h2>
-        <p>Para cualquier duda o problema, o para avisar de un contenido, escribe a:</p>
+        <h2>${escapeHtml(text.writeTitle)}</h2>
+        <p>${escapeHtml(text.writeText)}</p>
         <a class="cta" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>
       </section>
       <section>
-        <h2>Preguntas frecuentes</h2>
+        <h2>${escapeHtml(text.faqTitle)}</h2>
 ${faq}
       </section>
       <section class="card">
-        <h2>Textos legales</h2>
+        <h2>${escapeHtml(text.legalTitle)}</h2>
         <ul class="links">
-          <li><a href="terminos/">Términos de uso</a></li>
-          <li><a href="privacidad/">Política de privacidad</a></li>
+          <li><a href="${pages.terminos.path}">${escapeHtml(text.termsLink)}</a></li>
+          <li><a href="${pages.privacidad.path}">${escapeHtml(text.privacyLink)}</a></li>
         </ul>
       </section>`,
   });
@@ -196,6 +305,9 @@ function write(relativePath, html) {
   console.log(`docs/${relativePath.replaceAll("\\", "/")}`);
 }
 
-write("index.html", supportPage());
-write(join("terminos", "index.html"), legalPage("terminos"));
-write(join("privacidad", "index.html"), legalPage("privacidad"));
+for (const lang of Object.keys(LANGUAGES)) {
+  for (const id of ["soporte", "terminos", "privacidad"]) {
+    const html = id === "soporte" ? supportPage(lang) : legalPage(lang, id);
+    write(join(sitePath(lang, id), "index.html"), html);
+  }
+}

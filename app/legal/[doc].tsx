@@ -14,7 +14,9 @@ import {
   LEGAL_DOCUMENTS,
   LEGAL_UPDATED_AT,
   LegalDocumentId,
+  LegalLanguage,
 } from "@/constants/legal";
+import i18n, { t } from "@/lib/i18n";
 
 export default function LegalScreen() {
   const { doc } = useLocalSearchParams<{ doc: string }>();
@@ -22,8 +24,10 @@ export default function LegalScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
-  const document =
-    LEGAL_DOCUMENTS[doc as LegalDocumentId] ?? LEGAL_DOCUMENTS.terminos;
+  // Versión en el idioma de la app; la española es la que vale legalmente
+  const language: LegalLanguage = i18n.language === "es" ? "es" : "en";
+  const documents = LEGAL_DOCUMENTS[language];
+  const document = documents[doc as LegalDocumentId] ?? documents.terminos;
 
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/");
@@ -45,7 +49,7 @@ export default function LegalScreen() {
         <StepTitle
           main={document.main}
           accent={document.accent}
-          subtitle={`Actualizado el ${LEGAL_UPDATED_AT}`}
+          subtitle={t("legal.updatedOn", { date: LEGAL_UPDATED_AT[language] })}
         />
 
         {document.sections.map((section) => (

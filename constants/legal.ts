@@ -2,6 +2,8 @@
  * Textos legales
  * Términos de uso y política de privacidad de Closed, y datos de contacto de soporte.
  * BORRADOR: revisar antes de publicar y completar los datos entre corchetes.
+ * Hay versión en español y en inglés; la española es la que vale legalmente y la
+ * inglesa lo dice al principio. Si se cambia una, cambiar también la otra.
  * La web pública (docs/) se genera desde aquí: tras cambiarlos, ejecutar
  * `node scripts/build-legal-site.mjs`.
  */
@@ -12,7 +14,12 @@ export const SUPPORT_EMAIL = "soporte.closed@gmail.com";
 /** Persona responsable de la app y del tratamiento de datos. */
 export const LEGAL_OWNER = "Gabriel Francisque Almarcha Martínez";
 
-export const LEGAL_UPDATED_AT = "7 de diciembre de 2026";
+export type LegalLanguage = "es" | "en";
+
+export const LEGAL_UPDATED_AT: Record<LegalLanguage, string> = {
+  es: "7 de diciembre de 2026",
+  en: "December 7, 2026",
+};
 
 export interface LegalSection {
   title: string;
@@ -135,7 +142,128 @@ const PRIVACY: LegalDocument = {
   ],
 };
 
-export const LEGAL_DOCUMENTS: Record<LegalDocumentId, LegalDocument> = {
-  terminos: TERMS,
-  privacidad: PRIVACY,
+/** Aviso al principio de la versión inglesa: manda la española. */
+const TRANSLATION_NOTICE: LegalSection = {
+  title: "About this translation",
+  paragraphs: [
+    "This English version is provided for convenience. The Spanish version is the legally binding one: if the two differ, the Spanish version prevails.",
+  ],
+};
+
+const TERMS_EN: LegalDocument = {
+  main: "Terms",
+  accent: "of use",
+  sections: [
+    TRANSLATION_NOTICE,
+    {
+      title: "What Closed is",
+      paragraphs: [
+        `Closed is an app for private groups of friends, provided by ${LEGAL_OWNER}. By creating an account or continuing to use the app you accept these terms. If you don't agree, don't use Closed.`,
+        "You must be at least 16 years old to use the app.",
+      ],
+    },
+    {
+      title: "Your account",
+      paragraphs: [
+        "You're responsible for what's done with your account and for keeping your password safe. You can delete your account whenever you want from the Your groups menu.",
+      ],
+    },
+    {
+      title: "What you post",
+      paragraphs: [
+        "You own the messages, photos, videos and other content you share. You give us permission to store it and show it to the members of the groups where you post it, only so the app can work.",
+        "Only share content you have the right to share and that doesn't infringe other people's rights, such as their image or their privacy.",
+      ],
+    },
+    {
+      title: "Zero tolerance for objectionable content",
+      paragraphs: [
+        "Abusive content and behavior are not allowed on Closed. It's forbidden to post content that is sexually explicit, violent, that incites hatred or discrimination, that harasses, threatens or intimidates other people, that is illegal or that shows someone without their consent. Spam and impersonating other people are not allowed either.",
+        "You can report any message, photo or user and block anyone you want. We review reports within 24 hours at most. If content breaks these rules we remove it, and we may suspend or delete the account of whoever posted it.",
+      ],
+    },
+    {
+      title: "Groups",
+      paragraphs: [
+        "The owners and admins of each group can manage its members, its permissions and its content. Closed is not responsible for how each group is run, but will act on any content that breaks these terms.",
+      ],
+    },
+    {
+      title: "The service",
+      paragraphs: [
+        "Closed is provided as is, with no guarantee that it will always work without interruptions or errors. We may change or stop offering features, and change these terms; if the change is important, we'll let you know in the app.",
+        "To the extent permitted by law, we are not liable for indirect damages arising from the use of the app or from content posted by other users.",
+      ],
+    },
+    {
+      title: "Governing law and contact",
+      paragraphs: [
+        "These terms are governed by Spanish law, without prejudice to the rights granted to you by the law of your country of residence.",
+        `For any questions or to report content, write to ${SUPPORT_EMAIL}.`,
+      ],
+    },
+  ],
+};
+
+const PRIVACY_EN: LegalDocument = {
+  main: "Privacy",
+  accent: "policy",
+  sections: [
+    TRANSLATION_NOTICE,
+    {
+      title: "Controller",
+      paragraphs: [
+        `The controller of your data is ${LEGAL_OWNER}. You can get in touch at ${SUPPORT_EMAIL}.`,
+      ],
+    },
+    {
+      title: "What data we process",
+      paragraphs: [
+        "Account data: your email, your name and your profile photo. If you sign in with Google, we receive your name, email and photo from Google. If you sign in with Apple, we receive your name and email from Apple, which may be a private relay address if you choose so.",
+        "Content you share in your groups: messages, photos and videos, events, expenses, notes, lists, votes and the name and photo you use in each group.",
+        "Reports and blocks you make, so we can review and apply them.",
+        "We don't use advertising, we don't track you across apps and we don't sell your data.",
+      ],
+    },
+    {
+      title: "Why and on what basis",
+      paragraphs: [
+        "We use your data to provide the service: creating your account, showing your content to the members of your groups and keeping the app safe, which includes reviewing reports. The legal basis is the contract you accept with the terms of use and our legitimate interest in preventing abuse.",
+      ],
+    },
+    {
+      title: "Who can see it",
+      paragraphs: [
+        "What you post in a group is only seen by the members of that group. Your name and profile photo can be seen by users who share a group with you.",
+        "Data is stored with Supabase, our database and storage provider, on servers in the European Union (Ireland). Sign-in with Google or Apple is handled by Google and Apple.",
+      ],
+    },
+    {
+      title: "How long we keep it",
+      paragraphs: [
+        "For as long as you have an account. If you delete your account from the app, we delete your profile and the content you created or uploaded. Groups you owned pass to another member, or are deleted if nobody is left.",
+        "Reports may be kept for a limited time afterwards to handle possible claims.",
+      ],
+    },
+    {
+      title: "Your rights",
+      paragraphs: [
+        `You can access, correct or delete your data, object to or restrict its use, or ask for a copy by writing to ${SUPPORT_EMAIL}. If you think we're not handling it properly, you can complain to the Spanish Data Protection Agency (aepd.es).`,
+      ],
+    },
+    {
+      title: "Children",
+      paragraphs: [
+        "Closed is not intended for children under 16. If we learn that an account belongs to someone under that age, we'll delete it.",
+      ],
+    },
+  ],
+};
+
+export const LEGAL_DOCUMENTS: Record<
+  LegalLanguage,
+  Record<LegalDocumentId, LegalDocument>
+> = {
+  es: { terminos: TERMS, privacidad: PRIVACY },
+  en: { terminos: TERMS_EN, privacidad: PRIVACY_EN },
 };
