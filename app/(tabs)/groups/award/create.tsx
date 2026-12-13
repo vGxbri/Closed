@@ -29,6 +29,8 @@ import { defaultAwardIcon, IconName } from "@/constants/icons";
 import { useAuth, useGroup } from "@/hooks";
 import { awardsService } from "@/services";
 import { VoteType } from "@/types/database";
+import { getErrorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
 export default function CreateAwardScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
@@ -94,14 +96,10 @@ export default function CreateAwardScreen() {
       });
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSnackbar("Premio creado", "success");
+      showSnackbar(t("award.created"), "success");
       router.back();
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Revisa la conexión e inténtalo de nuevo.",
-      );
+      setErrorMessage(getErrorMessage(err, t("errors.checkConnection")));
     } finally {
       setLoading(false);
     }
@@ -148,16 +146,16 @@ export default function CreateAwardScreen() {
         <StatusView
           icon={!group ? "alert-circle-outline" : "lock-closed"}
           color={theme.colors.onSurfaceVariant}
-          title={!group ? "Grupo no encontrado" : "Sin permiso"}
+          title={!group ? t("home.notFound.title") : t("common.noPermission")}
           message={
             !group
-              ? "No hemos podido cargar este grupo."
-              : "En este grupo solo los administradores pueden crear premios."
+              ? t("award.create.groupLoadFailed")
+              : t("award.create.onlyAdmins")
           }
           onClose={() => router.back()}
         >
           <CTAButton
-            title="Volver"
+            title={t("common.goBack")}
             iconName="arrow-back"
             onPress={() => router.back()}
           />
@@ -179,7 +177,10 @@ export default function CreateAwardScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleWrapper}>
-            <StepTitle main="Nuevo" accent="premio" />
+            <StepTitle
+              main={t("award.create.titleMain")}
+              accent={t("award.titleAccent")}
+            />
           </View>
 
           <AwardIdentityFields
@@ -221,8 +222,8 @@ export default function CreateAwardScreen() {
         {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
         <KeyboardFooter aboveSafeArea={false}>
           <CTAButton
-            title="Crear premio"
-            loadingText="Creando..."
+            title={t("award.create.submit")}
+            loadingText={t("common.creating")}
             iconName="checkmark"
             onPress={handleCreate}
             loading={loading}
@@ -241,7 +242,7 @@ export default function CreateAwardScreen() {
 
       <ConfirmDialog
         visible={!!errorMessage}
-        title="No se pudo crear"
+        title={t("award.create.failed")}
         message={errorMessage ?? ""}
         type="error"
         confirmText="OK"

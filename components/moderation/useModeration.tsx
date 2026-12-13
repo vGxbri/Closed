@@ -18,6 +18,7 @@ import {
   ReportContentType,
   ReportReason,
 } from "@/services/moderation.service";
+import { t } from "@/lib/i18n";
 
 export interface ReportTarget {
   contentType: ReportContentType;
@@ -27,11 +28,12 @@ export interface ReportTarget {
   groupId: string;
 }
 
-const REPORT_TITLES: Record<ReportContentType, string> = {
-  message: "Reportar mensaje",
-  gallery_image: "Reportar foto",
-  user: "Reportar usuario",
-};
+const reportTitle = (type: ReportContentType) =>
+  ({
+    message: t("moderation.reportMessage"),
+    gallery_image: t("moderation.reportPhoto"),
+    user: t("moderation.reportUser"),
+  })[type];
 
 export function useModeration(blurTarget?: React.RefObject<any>) {
   const theme = useTheme();
@@ -64,9 +66,9 @@ export function useModeration(blurTarget?: React.RefObject<any>) {
         groupId: target.groupId,
         reason,
       });
-      showSnackbar("Gracias por avisar. Lo revisaremos en 24 horas", "success");
+      showSnackbar(t("moderation.reportThanks"), "success");
     } catch {
-      showSnackbar("No se pudo enviar el reporte", "error");
+      showSnackbar(t("moderation.reportFailed"), "error");
     }
   };
 
@@ -75,9 +77,9 @@ export function useModeration(blurTarget?: React.RefObject<any>) {
     const { id, name } = blockTarget;
     try {
       await block(id);
-      showSnackbar(`Has bloqueado a ${name}`, "success");
+      showSnackbar(t("moderation.blocked", { name }), "success");
     } catch {
-      showSnackbar("No se pudo bloquear al usuario", "error");
+      showSnackbar(t("moderation.blockFailed"), "error");
     }
   };
 
@@ -85,7 +87,7 @@ export function useModeration(blurTarget?: React.RefObject<any>) {
     <>
       <OptionsMenu
         visible={reportVisible}
-        title={reportTarget ? REPORT_TITLES[reportTarget.contentType] : ""}
+        title={reportTarget ? reportTitle(reportTarget.contentType) : ""}
         header={
           <Text
             style={[
@@ -93,13 +95,13 @@ export function useModeration(blurTarget?: React.RefObject<any>) {
               { color: theme.colors.onSurfaceVariant },
             ]}
           >
-            ¿Por qué lo reportas? Lo revisaremos en menos de 24 horas y{" "}
-            {reportTarget?.userName ?? "la otra persona"} no sabrá que has sido
-            tú.
+            {t("moderation.reportNote", {
+              name: reportTarget?.userName ?? t("moderation.otherPerson"),
+            })}
           </Text>
         }
         options={REPORT_REASONS.map((reason) => ({
-          label: reason.label,
+          label: t(`moderation.reasons.${reason.value}`),
           action: () => {
             if (reportTarget) submitReport(reportTarget, reason.value);
           },
@@ -110,11 +112,11 @@ export function useModeration(blurTarget?: React.RefObject<any>) {
 
       <ConfirmDialog
         visible={!!blockTarget}
-        title={`¿Bloquear a ${blockTarget?.name ?? ""}?`}
-        message="Dejarás de ver sus mensajes y sus fotos en todos los grupos, y no se le avisará. Puedes desbloquearle desde «Usuarios bloqueados», en el menú de Tus grupos."
+        title={t("moderation.blockConfirm", { name: blockTarget?.name ?? "" })}
+        message={t("moderation.blockMessage")}
         type="error"
-        confirmText="Bloquear"
-        cancelText="Cancelar"
+        confirmText={t("moderation.block")}
+        cancelText={t("common.cancel")}
         onConfirm={handleBlock}
         onCancel={() => setBlockTarget(null)}
         blurTargetRef={blurTarget}

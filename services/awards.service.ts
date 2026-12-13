@@ -16,6 +16,7 @@ import {
   NomineeWithProfile,
   UpdateAwardInput,
 } from '../types/database';
+import { t } from '@/lib/i18n';
 
 export const awardsService = {
   async getVotingPermissionContext(awardId: string) {
@@ -51,7 +52,7 @@ export const awardsService = {
     const isAdmin = membership.role === 'owner' || membership.role === 'admin';
     const allowMemberVoting = !!group.settings?.allow_member_voting;
     if (!isAdmin && !allowMemberVoting) {
-      throw new Error('La votación para miembros está desactivada en este grupo.');
+      throw new Error(t('award.errors.memberVotingDisabled'));
     }
 
     return { user, award };
@@ -256,11 +257,11 @@ export const awardsService = {
 
       if (userNominee) {
         if (!votingSettings.nominees_can_vote) {
-          throw new Error('No puedes votar en este premio porque estás nominado.');
+          throw new Error(t('award.errors.nomineeCannotVote'));
         }
 
         if (nomineeId === userNominee.id && !votingSettings.allow_self_vote) {
-          throw new Error('No puedes votarte a ti mismo.');
+          throw new Error(t('award.errors.cannotVoteSelf'));
         }
       }
     }
@@ -289,7 +290,7 @@ export const awardsService = {
       if (existingVoteError) throw existingVoteError;
 
       if (existingVote) {
-        throw new Error('Ya has votado para este premio.');
+        throw new Error(t('award.errors.alreadyVoted'));
       }
 
       const { error } = await supabase
@@ -303,7 +304,7 @@ export const awardsService = {
 
       if (error) {
         if (error.code === '23505') {
-          throw new Error('Ya has votado para este premio.');
+          throw new Error(t('award.errors.alreadyVoted'));
         }
         throw error;
       }
@@ -316,7 +317,7 @@ export const awardsService = {
     const votingSettings = award.voting_settings || {};
 
     if (!votingSettings.allow_vote_change) {
-      throw new Error('No se permite cambiar o retirar el voto en este premio.');
+      throw new Error(t('award.errors.cannotChangeVote'));
     }
 
     const { error } = await supabase
@@ -356,7 +357,7 @@ export const awardsService = {
     if (nomineesError) throw nomineesError;
 
     if (!nominees || nominees.length === 0) {
-      throw new Error('No se han encontrado nominados.');
+      throw new Error(t('award.errors.noNominees'));
     }
 
     const maxVotes = Math.max(...nominees.map(n => Number(n.vote_count) || 0));

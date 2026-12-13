@@ -31,23 +31,21 @@ import { useGroup, useGroupAwards } from "@/hooks";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { realtimeChannel } from "@/lib/realtime";
 import { Award, AwardStatus } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 type TabKey = "active" | "completed";
 
-const TABS: { value: TabKey; label: string }[] = [
-  { value: "active", label: "Activos" },
-  { value: "completed", label: "Completados" },
+const tabs = (): { value: TabKey; label: string }[] => [
+  { value: "active", label: t("award.list.tabActive") },
+  { value: "completed", label: t("award.list.tabCompleted") },
 ];
 
 // Bloques de la pestaña de activos, primero lo que pide hacer algo
-const ACTIVE_SECTIONS: { status: AwardStatus; title: string }[] = [
-  { status: "voting", title: "En votación" },
-  { status: "nominations", title: "Nominaciones" },
-  { status: "draft", title: "Borradores" },
+const activeSections = (): { status: AwardStatus; title: string }[] => [
+  { status: "voting", title: t("home.premios.voting") },
+  { status: "nominations", title: t("award.list.nominations") },
+  { status: "draft", title: t("award.list.drafts") },
 ];
-
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
 
 const endTime = (date: string | null) =>
   date ? new Date(date).getTime() : Infinity;
@@ -146,12 +144,12 @@ export default function AwardsListScreen() {
       return (
         <AwardsEmpty
           icon="trophy-outline"
-          title="Sin premios activos"
-          message="Cread un premio, nominad a los candidatos y que vote todo el grupo."
+          title={t("award.list.noActive")}
+          message={t("award.list.noActiveMessage")}
         >
           {canCreate && (
             <CTAButton
-              title="Crear premio"
+              title={t("award.create.submit")}
               iconName="add"
               onPress={handleCreatePress}
             />
@@ -160,7 +158,7 @@ export default function AwardsListScreen() {
       );
     }
 
-    return ACTIVE_SECTIONS.map(({ status, title }, sectionIndex) => {
+    return activeSections().map(({ status, title }, sectionIndex) => {
       const list =
         status === "voting"
           ? votingAwards
@@ -179,8 +177,8 @@ export default function AwardsListScreen() {
       return (
         <AwardsEmpty
           icon="ribbon-outline"
-          title="Sin premios completados"
-          message="Cuando termine una votación, el premio aparecerá aquí con su ganador."
+          title={t("award.list.noCompleted")}
+          message={t("award.list.noCompletedMessage")}
         />
       );
     }
@@ -193,22 +191,21 @@ export default function AwardsListScreen() {
   const others = votingAwards.length - 1;
   const summary = current
     ? {
-        label: "En votación",
+        label: t("home.premios.voting"),
         value: current.name,
         detail: [
-          formatTimeLeft(current.voting_end_at) ?? "Votación abierta",
-          others > 0 ? `${others} más` : null,
+          formatTimeLeft(current.voting_end_at) ?? t("time.votingOpen"),
+          others > 0 ? t("award.list.more", { count: others }) : null,
         ]
           .filter(Boolean)
           .join(" · "),
       }
     : {
-        label: "Premios",
+        label: t("widgets.premios.name"),
         value: String(awards.length),
-        detail: `${plural(activeAwards.length, "activo", "activos")} · ${plural(
-          completedAwards.length,
-          "completado",
-          "completados",
+        detail: `${t("award.list.activeCount", { count: activeAwards.length })} · ${t(
+          "award.list.completedCount",
+          { count: completedAwards.length },
         )}`,
       };
 
@@ -270,7 +267,10 @@ export default function AwardsListScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.titleWrapper}>
-          <StepTitle main="Premios del" accent="grupo" />
+          <StepTitle
+            main={t("award.list.titleMain")}
+            accent={t("award.list.titleAccent")}
+          />
         </View>
 
         {!isLoading && awards.length > 0 && (
@@ -280,7 +280,7 @@ export default function AwardsListScreen() {
                 onPress={() => handleAwardPress(current)}
                 accessibilityRole="button"
                 accessibilityLabel={`${summary.label}: ${summary.value}. ${summary.detail}`}
-                accessibilityHint="Abre el premio para votar"
+                accessibilityHint={t("award.list.openToVote")}
                 style={({ pressed }) => ({
                   transform: [{ scale: pressed ? 0.98 : 1 }],
                 })}
@@ -303,7 +303,7 @@ export default function AwardsListScreen() {
           style={styles.tabs}
         >
           <SegmentedControl
-            options={TABS}
+            options={tabs()}
             value={activeTab}
             onChange={setActiveTab}
           />
@@ -325,7 +325,7 @@ export default function AwardsListScreen() {
           canCreate ? (
             <CircleButton
               icon="add"
-              label="Crear premio"
+              label={t("award.create.submit")}
               onPress={handleCreatePress}
             />
           ) : undefined

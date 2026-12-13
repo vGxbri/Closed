@@ -40,34 +40,40 @@ import {
 } from "react-native-safe-area-context";
 import { ParallaxCarousel } from "@/components/premade/molecules/parallax-carousel";
 import { groupsService } from "@/services";
+import { t } from "@/lib/i18n";
 
 const { width } = Dimensions.get("window");
 
 // Liquid Glass solo existe en iOS 26+; en el resto los controles son superficies opacas.
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
+// category es el valor que se guarda en la base de datos; el texto visible sale de las traducciones
 const ITEMS = [
   {
+    key: "standard",
+    category: "Estándar",
     image: require("../assets/images/groups/standart.jpg"),
-    title: "Estándar",
-    description: "Para cualquier ocasión",
   },
   {
+    key: "trip",
+    category: "Viaje",
     image: require("../assets/images/groups/trip.jpg"),
-    title: "Viaje",
-    description: "Aventuras compartidas",
   },
   {
+    key: "party",
+    category: "Fiesta",
     image: require("../assets/images/groups/party.jpg"),
-    title: "Fiesta",
-    description: "Eventos y celebraciones",
   },
   {
+    key: "couple",
+    category: "Pareja",
     image: require("../assets/images/groups/pair.jpg"),
-    title: "Pareja",
-    description: "Gastos de dos",
   },
-];
+] as const;
+
+type GroupTypeKey = (typeof ITEMS)[number]["key"];
+
+const typeTitle = (key: GroupTypeKey) => t(`createGroup.types.${key}.title`);
 
 const TOTAL_STEPS = 3;
 
@@ -77,7 +83,7 @@ export default function CreateGroupScreen() {
   const { showSnackbar } = useSnackbar();
 
   const [step, setStep] = useState(1);
-  const [selectedType, setSelectedType] = useState("");
+  const [selectedType, setSelectedType] = useState<GroupTypeKey>("standard");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -128,7 +134,7 @@ export default function CreateGroupScreen() {
   );
 
   const handleTypeSelect = useCallback(
-    (type: string) => {
+    (type: GroupTypeKey) => {
       setSelectedType(type);
       changeStep(2, "forward");
     },
@@ -166,21 +172,23 @@ export default function CreateGroupScreen() {
     if (!name.trim() || loading) return;
 
     setLoading(true);
-    const groupType = selectedType || "Estándar";
+    const groupType =
+      ITEMS.find((item) => item.key === selectedType) ?? ITEMS[0];
 
     let newGroup;
     try {
       newGroup = await groupsService.createGroup({
         name: name.trim(),
-        description: description.trim() || `Un grupo de tipo ${groupType}`,
-        category: groupType,
+        description:
+          description.trim() ||
+          t("createGroup.defaultDescription", {
+            type: typeTitle(groupType.key),
+          }),
+        category: groupType.category,
       });
     } catch (err) {
       console.warn("[createGroup] Error al crear el grupo:", err);
-      showSnackbar(
-        "No se pudo crear el grupo. Comprueba tu conexión e inténtalo de nuevo.",
-        "error",
-      );
+      showSnackbar(t("createGroup.createFailed"), "error");
       setLoading(false);
       return;
     }
@@ -197,10 +205,7 @@ export default function CreateGroupScreen() {
         });
       } catch (err) {
         console.warn("[createGroup] Error al subir la foto:", err);
-        showSnackbar(
-          "Grupo creado, pero no se pudo subir la foto. Puedes cambiarla en los ajustes del grupo.",
-          "error",
-        );
+        showSnackbar(t("createGroup.photoFailed"), "error");
       }
     }
 
@@ -227,7 +232,10 @@ export default function CreateGroupScreen() {
       style={StyleSheet.absoluteFill}
     >
       <View style={styles.stepContainer}>
-        <StepTitle main="Elige tu" accent="tipo de grupo" />
+        <StepTitle
+          main={t("createGroup.step1.main")}
+          accent={t("createGroup.step1.accent")}
+        />
 
         <View
           style={styles.carouselContainer}
@@ -240,7 +248,7 @@ export default function CreateGroupScreen() {
               data={ITEMS}
               renderItem={({ item, index }) => (
                 <Pressable
-                  onPress={() => handleTypeSelect(item.title)}
+                  onPress={() => handleTypeSelect(item.key)}
                   style={StyleSheet.absoluteFill}
                 >
                   <View
@@ -275,7 +283,7 @@ export default function CreateGroupScreen() {
                         { color: theme.colors.onPrimary },
                       ]}
                     >
-                      {item.title}
+                      {typeTitle(item.key)}
                     </Text>
                     <Text
                       style={[
@@ -283,7 +291,7 @@ export default function CreateGroupScreen() {
                         { color: theme.colors.onPrimary },
                       ]}
                     >
-                      {item.description}
+                      {t(`createGroup.types.${item.key}.description`)}
                     </Text>
                     {glassAvailable ? (
                       <GlassView
@@ -340,9 +348,11 @@ export default function CreateGroupScreen() {
           contentContainerStyle={styles.formScrollContent}
         >
           <StepTitle
-            main="Dale un"
-            accent="nombre"
-            subtitle={`Has elegido "${selectedType}". Ahora ponle un nombre único a tu grupo.`}
+            main={t("createGroup.step2.main")}
+            accent={t("createGroup.step2.accent")}
+            subtitle={t("createGroup.step2.subtitle", {
+              type: typeTitle(selectedType),
+            })}
           />
 
           <View style={styles.form}>
@@ -357,7 +367,7 @@ export default function CreateGroupScreen() {
               cornerSmoothing={1}
             >
               <TextInput
-                placeholder="Nombre del grupo"
+                placeholder={t("groupSettings.name")}
                 placeholderTextColor={theme.colors.onSurfaceVariant}
                 value={name}
                 onChangeText={setName}
@@ -375,7 +385,7 @@ export default function CreateGroupScreen() {
               />
               <TextInput
                 ref={descriptionRef}
-                placeholder="Descripción (opcional)"
+                placeholder={t("award.form.descriptionPlaceholder")}
                 placeholderTextColor={theme.colors.onSurfaceVariant}
                 value={description}
                 onChangeText={setDescription}
@@ -401,7 +411,7 @@ export default function CreateGroupScreen() {
         {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
         <KeyboardFooter>
           <CTAButton
-            title="Continuar"
+            title={t("common.continue")}
             onPress={() => {
               if (name.trim()) changeStep(3, "forward");
             }}
@@ -432,16 +442,20 @@ export default function CreateGroupScreen() {
     >
       <View style={styles.stepContainer}>
         <StepTitle
-          main="Ponle una"
-          accent="foto"
-          subtitle={`Una imagen para identificar "${name}" al instante.`}
+          main={t("createGroup.step3.main")}
+          accent={t("createGroup.step3.accent")}
+          subtitle={t("createGroup.step3.subtitle", { name })}
         />
 
         <View style={styles.photoContainer}>
           <Pressable
             onPress={handlePickPhoto}
             accessibilityRole="button"
-            accessibilityLabel={photoUri ? "Cambiar foto" : "Elegir foto"}
+            accessibilityLabel={
+              photoUri
+                ? t("planes.form.changePhoto")
+                : t("createGroup.choosePhoto")
+            }
             style={({ pressed }) => [
               styles.photoPicker,
               { transform: [{ scale: pressed ? 0.97 : 1 }] },
@@ -478,7 +492,7 @@ export default function CreateGroupScreen() {
                       { color: theme.colors.onSurfaceVariant },
                     ]}
                   >
-                    Toca para elegir
+                    {t("createGroup.tapToChoose")}
                   </Text>
                 </View>
               )}
@@ -516,7 +530,7 @@ export default function CreateGroupScreen() {
 
         <View style={styles.footerActions}>
           <CTAButton
-            title="Crear grupo"
+            title={t("createGroup.create")}
             loadingText="Creando..."
             iconName="checkmark"
             onPress={handleCreate}
@@ -529,7 +543,7 @@ export default function CreateGroupScreen() {
                 { color: theme.colors.onSurfaceVariant },
               ]}
             >
-              Saltar por ahora
+              {t("createGroup.skip")}
             </Text>
           </Pressable>
         </View>
@@ -545,7 +559,7 @@ export default function CreateGroupScreen() {
         <View style={styles.topBar}>
           <CircleButton
             icon={step === 1 ? "close" : "chevron-back"}
-            label={step === 1 ? "Cerrar" : "Atrás"}
+            label={step === 1 ? t("common.close") : t("common.back")}
             onPress={handleBack}
           />
 
@@ -568,7 +582,7 @@ export default function CreateGroupScreen() {
 
           <CircleButton
             icon="chevron-forward"
-            label="Siguiente"
+            label={t("common.next")}
             onPress={handleForward}
             hidden={step >= maxStepReached}
           />

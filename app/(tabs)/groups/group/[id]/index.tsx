@@ -18,7 +18,15 @@ import { StatusView } from "@/components/ui/StatusView";
 import { useAuth, useGroup } from "@/hooks";
 import { useGroupRouteId } from "@/hooks/useGroupRouteId";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
+import {
+  capitalize,
+  formatDate,
+  formatMonthShort,
+  formatTime,
+} from "@/lib/format";
+import { getFormatLocale, t } from "@/lib/i18n";
 import { useCachedState } from "@/lib/queryCache";
+import { widgetName, widgetSubtitle } from "@/lib/widgetText";
 import { realtimeChannel } from "@/lib/realtime";
 import { computeBalances, formatCents } from "@/lib/sharedExpenses";
 import { getOptimizedMediaUrl } from "@/lib/storage";
@@ -99,8 +107,6 @@ const formatBytes = (bytes: number): string => {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 };
 
-const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
 const startOfDay = (date: Date): number =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
@@ -112,51 +118,26 @@ const formatEventWhen = (event: CalendarEvent): string => {
   );
   const day =
     days === 0
-      ? "Hoy"
+      ? t("dates.today")
       : days === 1
-        ? "Mañana"
-        : `${WEEKDAYS_SHORT[date.getDay()]} ${date.getDate()}`;
+        ? t("dates.tomorrow")
+        : capitalize(formatDate(date, { weekday: "short", day: "numeric" }));
 
-  return `${day} · ${event.is_all_day ? "Todo el día" : formatTime(date)}`;
+  return `${day} · ${event.is_all_day ? t("dates.allDay") : formatTime(date)}`;
 };
 
 const formatTimeLeft = (endsAt: string | null): string => {
-  if (!endsAt) return "Votación abierta";
+  if (!endsAt) return t("time.votingOpen");
 
   const hours = Math.floor(
     (new Date(endsAt).getTime() - Date.now()) / (60 * 60 * 1000),
   );
-  if (hours < 0) return "Votación cerrándose";
-  if (hours < 1) return "Queda menos de 1 hora";
-  if (hours < 24) return `${plural(hours, "Queda", "Quedan")} ${hours} h`;
+  if (hours < 0) return t("time.votingClosing");
+  if (hours < 1) return t("time.lessThanHourLeft");
+  if (hours < 24) return t("time.hoursLeft", { count: hours });
 
-  const days = Math.floor(hours / 24);
-  return `${plural(days, "Queda", "Quedan")} ${days} ${plural(days, "día", "días")}`;
+  return t("time.daysLeft", { count: Math.floor(hours / 24) });
 };
-
-const MONTHS_SHORT = [
-  "Ene",
-  "Feb",
-  "Mar",
-  "Abr",
-  "May",
-  "Jun",
-  "Jul",
-  "Ago",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dic",
-];
-
-const formatTime = (date: Date): string =>
-  `${date.getHours().toString().padStart(2, "0")}:${date
-    .getMinutes()
-    .toString()
-    .padStart(2, "0")}`;
-
-const plural = (count: number, singular: string, pluralForm: string) =>
-  count === 1 ? singular : pluralForm;
 
 interface WidgetShellProps {
   index: number;
@@ -356,8 +337,8 @@ const ArchivoWidgetCard = React.memo<WidgetCardProps>(
     const storageLabel = `${formatBytes(storageUsed)} / 1 GB`;
     const photosLabel =
       imageCount > 0
-        ? `${imageCount} ${plural(imageCount, "foto", "fotos")}`
-        : "Galería compartida";
+        ? t("home.archivo.photos", { count: imageCount })
+        : t("home.archivo.empty");
 
     // Mosaico: la última foto en grande y las dos anteriores apiladas a su lado
     const [mainPhoto, ...sidePhotos] = photos;
@@ -372,7 +353,7 @@ const ArchivoWidgetCard = React.memo<WidgetCardProps>(
         <Pressable
           onPress={() => onPress(widget)}
           accessibilityRole="button"
-          accessibilityLabel={`Archivo. ${photosLabel}. ${storageLabel}`}
+          accessibilityLabel={`${t("widgets.archivo.name")}. ${photosLabel}. ${storageLabel}`}
           style={({ pressed }) => [
             {
               opacity: pressed ? 0.92 : 1,
@@ -474,7 +455,7 @@ const ArchivoWidgetCard = React.memo<WidgetCardProps>(
                     ]}
                     numberOfLines={1}
                   >
-                    Archivo
+                    {t("widgets.archivo.name")}
                   </Text>
                   <WidgetValue color={onPhoto ? "#FFFFFF" : undefined}>
                     {photosLabel}
@@ -519,17 +500,17 @@ const GenericWidgetCard = React.memo<WidgetCardProps>(
           (widget.widget.icon as keyof typeof Ionicons.glyphMap) ||
           "grid-outline"
         }
-        name={widget.widget.name}
+        name={widgetName(widget.widget)}
         tone="pink"
-        summary={widget.widget.subtitle ?? undefined}
+        summary={widgetSubtitle(widget.widget) || undefined}
         onPress={() => onPress(widget)}
       >
-        {!!widget.widget.subtitle && (
+        {!!widgetSubtitle(widget.widget) && (
           <Text
             style={[styles.widgetEmpty, { color: palette.strong }]}
             numberOfLines={2}
           >
-            {widget.widget.subtitle}
+            {widgetSubtitle(widget.widget)}
           </Text>
         )}
       </WidgetShell>
@@ -575,10 +556,12 @@ const BlocWidgetCard = React.memo<WidgetCardProps>(
       }, [groupId, setNoteCount, setTopNote]),
     );
 
-    const countLabel = `${noteCount} ${plural(noteCount, "nota", "notas")}`;
-    const noteTitle = topNote?.title.trim() || "Sin título";
-    const noteDetail = topNote?.pinned ? "nota fijada" : "última nota";
-    const emptyText = widget.widget.subtitle || "Listas colaborativas";
+    const countLabel = t("home.bloc.notes", { count: noteCount });
+    const noteTitle = topNote?.title.trim() || t("common.untitled");
+    const noteDetail = topNote?.pinned
+      ? t("home.bloc.pinned")
+      : t("home.bloc.latest");
+    const emptyText = widgetSubtitle(widget.widget);
 
     return (
       <WidgetShell
@@ -587,9 +570,9 @@ const BlocWidgetCard = React.memo<WidgetCardProps>(
           (widget.widget.icon as keyof typeof Ionicons.glyphMap) ||
           "checkbox-outline"
         }
-        name={widget.widget.name}
+        name={widgetName(widget.widget)}
         tone="pink"
-        label={topNote ? countLabel : widget.widget.name}
+        label={topNote ? countLabel : widgetName(widget.widget)}
         summary={
           topNote ? `${countLabel}. ${noteDetail}: ${noteTitle}` : emptyText
         }
@@ -675,14 +658,14 @@ const AgendaWidgetCard = React.memo<WidgetCardProps>(
     const anchor = events[0] ? new Date(events[0].starts_at) : new Date();
     const emptyDetail =
       monthCount > 0
-        ? `${monthCount} ${plural(monthCount, "evento", "eventos")} este mes`
-        : "Toca para añadir uno";
+        ? t("home.agenda.thisMonth", { count: monthCount })
+        : t("home.agenda.tapToAdd");
 
     return (
       <WidgetShell
         index={index}
         icon="calendar-outline"
-        name="Agenda"
+        name={t("widgets.agenda.name")}
         tone="coral"
         wide
         summary={
@@ -690,14 +673,14 @@ const AgendaWidgetCard = React.memo<WidgetCardProps>(
             ? events
                 .map((event) => `${event.title}, ${formatEventWhen(event)}`)
                 .join(". ")
-            : `Sin eventos próximos. ${emptyDetail}`
+            : `${t("home.agenda.empty")}. ${emptyDetail}`
         }
         onPress={() => onPress(widget)}
       >
         <View style={styles.agendaRow}>
           <View style={styles.agendaDateBlock}>
             <Text style={[styles.agendaMonth, { color: palette.text }]}>
-              {MONTHS_SHORT[anchor.getMonth()].toUpperCase()}
+              {formatMonthShort(anchor).toLocaleUpperCase(getFormatLocale())}
             </Text>
             <Text
               maxFontSizeMultiplier={1.2}
@@ -728,7 +711,7 @@ const AgendaWidgetCard = React.memo<WidgetCardProps>(
                   style={[styles.agendaEventTitle, { color: palette.strong }]}
                   numberOfLines={1}
                 >
-                  Sin eventos próximos
+                  {t("home.agenda.empty")}
                 </Text>
                 <WidgetDetail color={palette.soft}>{emptyDetail}</WidgetDetail>
               </View>
@@ -801,9 +784,11 @@ const PlanesWidgetCard = React.memo<WidgetCardProps>(
     );
 
     const total = pendingCount + completedCount;
-    const progressLabel = `${completedCount} de ${total} ${plural(completedCount, "hecho", "hechos")}`;
-    const emptyText =
-      widget.widget.subtitle || "Cosas que queréis hacer juntos";
+    const progressLabel = t("home.planes.progress", {
+      count: completedCount,
+      total,
+    });
+    const emptyText = widgetSubtitle(widget.widget);
 
     return (
       <WidgetShell
@@ -812,12 +797,12 @@ const PlanesWidgetCard = React.memo<WidgetCardProps>(
           (widget.widget.icon as keyof typeof Ionicons.glyphMap) ||
           "compass-outline"
         }
-        name={widget.widget.name}
+        name={widgetName(widget.widget)}
         tone="blue"
-        label={total > 0 ? progressLabel : widget.widget.name}
+        label={total > 0 ? progressLabel : widgetName(widget.widget)}
         summary={
           total > 0
-            ? `${progressLabel}. ${nextPlan ? `Siguiente: ${nextPlan}` : "Todo hecho"}`
+            ? `${progressLabel}. ${nextPlan ? t("home.planes.next", { plan: nextPlan }) : t("home.planes.allDoneShort")}`
             : emptyText
         }
         onPress={() => onPress(widget)}
@@ -841,10 +826,12 @@ const PlanesWidgetCard = React.memo<WidgetCardProps>(
               style={[styles.widgetTitle, { color: palette.strong }]}
               numberOfLines={2}
             >
-              {nextPlan ?? "¡Todo hecho!"}
+              {nextPlan ?? t("home.planes.allDone")}
             </Text>
             <WidgetDetail color={palette.soft}>
-              {nextPlan ? "siguiente plan" : "no queda nada pendiente"}
+              {nextPlan
+                ? t("home.planes.nextLabel")
+                : t("home.planes.nothingLeft")}
             </WidgetDetail>
           </>
         ) : (
@@ -947,22 +934,32 @@ const GastosWidgetCard = React.memo<WidgetCardProps>(
     );
 
     const balanceLabel =
-      myBalance > 0 ? "Te deben" : myBalance < 0 ? "Debes" : "Tu saldo";
+      myBalance > 0
+        ? t("home.gastos.owedToYou")
+        : myBalance < 0
+          ? t("home.gastos.youOwe")
+          : t("home.gastos.yourBalance");
     const balanceValue =
-      myBalance === 0 ? "Al día" : formatCents(Math.abs(myBalance));
-    const totalLabel = `${expenseCount} ${plural(expenseCount, "gasto", "gastos")} · ${formatCents(totalSpent)}`;
-    const emptyText = widget.widget.subtitle || "Gastos compartidos del viaje";
+      myBalance === 0
+        ? t("home.gastos.settled")
+        : formatCents(Math.abs(myBalance));
+    const totalLabel = `${t("home.gastos.count", { count: expenseCount })} · ${formatCents(totalSpent)}`;
+    const emptyText = widgetSubtitle(widget.widget);
 
     return (
       <WidgetShell
         index={index}
         icon="wallet-outline"
-        name={widget.widget.name}
+        name={widgetName(widget.widget)}
         tone="green"
-        label={expenseCount > 0 ? balanceLabel : widget.widget.name}
+        label={expenseCount > 0 ? balanceLabel : widgetName(widget.widget)}
         summary={
           expenseCount > 0
-            ? `${balanceLabel}: ${balanceValue}. ${totalLabel} en total`
+            ? t("home.gastos.summary", {
+                label: balanceLabel,
+                value: balanceValue,
+                total: totalLabel,
+              })
             : emptyText
         }
         onPress={() => onPress(widget)}
@@ -1051,8 +1048,8 @@ const PremiosWidgetCard = React.memo<WidgetCardProps>(
     const current = votingAwards[0];
     const others = votingAwards.length - 1;
     const timeLeft = current ? formatTimeLeft(current.voting_end_at) : "";
-    const totalLabel = plural(total, "premio", "premios");
-    const emptyText = widget.widget.subtitle || "Premios del grupo";
+    const totalLabel = t("home.premios.count", { count: total });
+    const emptyText = widgetSubtitle(widget.widget);
 
     return (
       <WidgetShell
@@ -1061,13 +1058,13 @@ const PremiosWidgetCard = React.memo<WidgetCardProps>(
           (widget.widget.icon as keyof typeof Ionicons.glyphMap) ||
           "trophy-outline"
         }
-        name={widget.widget.name}
+        name={widgetName(widget.widget)}
         tone="amber"
-        label={current ? "En votación" : widget.widget.name}
+        label={current ? t("home.premios.voting") : widgetName(widget.widget)}
         labelAccent={!!current}
         summary={
           current
-            ? `En votación: ${current.name}. ${timeLeft}`
+            ? t("home.premios.votingSummary", { name: current.name, timeLeft })
             : total > 0
               ? `${total} ${totalLabel}`
               : emptyText
@@ -1107,11 +1104,19 @@ const PremiosWidgetCard = React.memo<WidgetCardProps>(
 PremiosWidgetCard.displayName = "PremiosWidgetCard";
 
 // Los estados sin etiqueta propia se muestran con el nombre del widget
-const FLASHBACK_LABELS: Partial<Record<FlashbackPartyStatus, string>> = {
-  scheduled: "Próxima fiesta",
-  active: "En directo",
-  film_used: "Carrete agotado",
-  revealing: "¡Fotos listas!",
+const flashbackLabel = (status: FlashbackPartyStatus): string | undefined => {
+  switch (status) {
+    case "scheduled":
+      return t("home.flashback.scheduled");
+    case "active":
+      return t("home.flashback.active");
+    case "film_used":
+      return t("home.flashback.filmUsed");
+    case "revealing":
+      return t("home.flashback.revealing");
+    default:
+      return undefined;
+  }
 };
 
 const FlashbackWidgetCard = React.memo<WidgetCardProps>(
@@ -1177,30 +1182,34 @@ const FlashbackWidgetCard = React.memo<WidgetCardProps>(
         case "scheduled": {
           if (startsAt) {
             const date = new Date(startsAt);
-            return `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} · ${formatTime(date)}`;
+            return `${formatDate(date, { day: "numeric", month: "short" })} · ${formatTime(date)}`;
           }
-          return "Empieza pronto...";
+          return t("home.flashback.startsSoon");
         }
         case "active":
-          return `${photosTaken} de ${photoLimit} disparos`;
+          return t("home.flashback.shots", {
+            count: photosTaken,
+            total: photoLimit,
+          });
         case "film_used":
-          return "Revelando pronto...";
+          return t("home.flashback.revealingSoon");
         case "revealing":
-          return "Toca para verlas";
+          return t("home.flashback.tapToSee");
         default:
-          return "Crear fiesta";
+          return t("home.flashback.create");
       }
     };
 
     const statusText = getStatusText();
-    const statusLabel = (status && FLASHBACK_LABELS[status]) || "Flashback";
+    const statusLabel =
+      (status && flashbackLabel(status)) || t("widgets.flashback.name");
     const hasParty = status !== null && !!partyName;
 
     return (
       <WidgetShell
         index={index}
         icon="camera-outline"
-        name="Flashback"
+        name={t("widgets.flashback.name")}
         tone="purple"
         label={statusLabel}
         labelAccent={isLive || isRevealing}
@@ -1423,7 +1432,7 @@ function InviteButton({ onPress }: InviteButtonProps) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Invitar al grupo"
+      accessibilityLabel={t("home.invite")}
       hitSlop={6}
       style={styles.inviteButtonContent}
     >
@@ -1431,7 +1440,7 @@ function InviteButton({ onPress }: InviteButtonProps) {
       <Text
         style={[styles.inviteButtonText, { color: theme.colors.onPrimary }]}
       >
-        Invitar
+        {t("home.inviteShort")}
       </Text>
     </Pressable>
   );
@@ -1476,7 +1485,7 @@ function ExploreWidgetsButton({ onPress }: ExploreWidgetsButtonProps) {
       <Text
         style={[styles.exploreButtonText, { color: theme.colors.onSurface }]}
       >
-        Explorar widgets
+        {t("home.exploreWidgets")}
       </Text>
     </Pressable>
   );
@@ -1733,14 +1742,14 @@ export default function GroupDetailScreen() {
         } as any);
         return;
       }
-      showSnackbar("Próximamente", "info");
+      showSnackbar(t("common.comingSoon"), "info");
     },
     [router, id, showSnackbar],
   );
 
   const handleAddWidget = useCallback(() => {
     if (!canManageWidgets) {
-      showSnackbar("Solo los administradores pueden gestionar widgets", "info");
+      showSnackbar(t("home.onlyAdminsWidgets"), "info");
       return;
     }
     router.push({
@@ -1790,16 +1799,14 @@ export default function GroupDetailScreen() {
         <StatusView
           icon="warning-outline"
           color={theme.colors.onSurfaceVariant}
-          title={error ? "Error al cargar" : "Grupo no encontrado"}
+          title={error ? t("home.loadError.title") : t("home.notFound.title")}
           message={
-            error
-              ? "No se pudo cargar el grupo. Inténtalo de nuevo."
-              : "Este grupo ya no existe o no tienes acceso."
+            error ? t("home.loadError.message") : t("home.notFound.message")
           }
           onClose={() => router.back()}
         >
           <CTAButton
-            title="Volver"
+            title={t("common.goBack")}
             iconName="arrow-back"
             onPress={() => router.back()}
           />
@@ -1875,8 +1882,7 @@ export default function GroupDetailScreen() {
                 ]}
                 numberOfLines={2}
               >
-                {group.description ||
-                  "Tu espacio privado para organizaros juntos."}
+                {group.description || t("home.defaultDescription")}
               </Text>
             </Animated.View>
 
@@ -1978,7 +1984,7 @@ export default function GroupDetailScreen() {
                       { color: theme.colors.onSurface },
                     ]}
                   >
-                    Personaliza tu grupo
+                    {t("home.noWidgets.title")}
                   </Text>
                   <Text
                     style={[
@@ -1987,8 +1993,8 @@ export default function GroupDetailScreen() {
                     ]}
                   >
                     {canManageWidgets
-                      ? "Añade widgets para organizar tu grupo a tu manera. Gastos, galería, tareas y mucho más."
-                      : "El administrador del grupo aún no ha añadido widgets."}
+                      ? t("home.noWidgets.admin")
+                      : t("home.noWidgets.member")}
                   </Text>
 
                   {canManageWidgets && (
@@ -2020,7 +2026,7 @@ export default function GroupDetailScreen() {
                             { color: theme.colors.onPrimary },
                           ]}
                         >
-                          Explorar widgets
+                          {t("home.exploreWidgets")}
                         </Text>
                       </SquircleView>
                     </Pressable>
@@ -2036,7 +2042,7 @@ export default function GroupDetailScreen() {
               isAdmin && (
                 <CircleButton
                   icon="settings-outline"
-                  label="Ajustes del grupo"
+                  label={t("home.groupSettings")}
                   onPress={() =>
                     router.push({
                       pathname: "/groups/group/settings",

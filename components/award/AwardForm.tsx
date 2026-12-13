@@ -22,44 +22,45 @@ import {
 } from "@/constants/icons";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { GroupMemberView, VoteType } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 // Separador de las filas con icono suelto: margen + icono + hueco
 const ICON_ROW_INSET = 16 + 22 + 14;
 
-export const VOTE_TYPE_OPTIONS: {
+export const voteTypeOptions = (): {
   value: VoteType;
   label: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
-}[] = [
+}[] => [
   {
     value: "person",
-    label: "Personas",
-    description: "Se vota a miembros del grupo",
+    label: t("award.voteTypes.person.label"),
+    description: t("award.voteTypes.person.description"),
     icon: "people-outline",
   },
   {
     value: "photo",
-    label: "Fotos",
-    description: "Se vota la mejor foto",
+    label: t("award.voteTypes.photo.label"),
+    description: t("award.voteTypes.photo.description"),
     icon: "image-outline",
   },
   {
     value: "video",
-    label: "Vídeos",
-    description: "Se vota el mejor vídeo",
+    label: t("award.voteTypes.video.label"),
+    description: t("award.voteTypes.video.description"),
     icon: "videocam-outline",
   },
   {
     value: "audio",
-    label: "Audios",
-    description: "Se vota el mejor audio",
+    label: t("award.voteTypes.audio.label"),
+    description: t("award.voteTypes.audio.description"),
     icon: "musical-notes-outline",
   },
   {
     value: "text",
-    label: "Textos",
-    description: "Frases o textos cortos",
+    label: t("award.voteTypes.text.label"),
+    description: t("award.voteTypes.text.description"),
     icon: "document-text-outline",
   },
 ];
@@ -108,8 +109,8 @@ export function AwardIdentityFields({
             {getIconComponent(icon, 22, amber.text)}
           </SquircleView>
           <TextInput
-            accessibilityLabel="Nombre del premio"
-            placeholder="Nombre del premio"
+            accessibilityLabel={t("award.form.name")}
+            placeholder={t("award.form.name")}
             placeholderTextColor={theme.colors.onSurfaceVariant}
             value={name}
             onChangeText={onChangeName}
@@ -125,8 +126,8 @@ export function AwardIdentityFields({
         <AwardRowSeparator inset={16} />
         <TextInput
           ref={descriptionRef}
-          accessibilityLabel="Descripción del premio"
-          placeholder="Descripción (opcional)"
+          accessibilityLabel={t("award.form.descriptionLabel")}
+          placeholder={t("award.form.descriptionPlaceholder")}
           placeholderTextColor={theme.colors.onSurfaceVariant}
           value={description}
           onChangeText={onChangeDescription}
@@ -152,7 +153,7 @@ export function AwardIconPicker({ value, onChange }: IconPickerProps) {
   const neutral = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
 
   return (
-    <AwardSection title="Icono" delay={80}>
+    <AwardSection title={t("award.form.icon")} delay={80}>
       <View style={styles.iconGrid} accessibilityRole="radiogroup">
         {awardIconOptions.map((iconName) => {
           const selected = value === iconName;
@@ -165,7 +166,9 @@ export function AwardIconPicker({ value, onChange }: IconPickerProps) {
                   onChange(iconName);
                 }}
                 accessibilityRole="radio"
-                accessibilityLabel={`Icono ${iconName}`}
+                accessibilityLabel={t("award.form.iconLabel", {
+                  name: iconName,
+                })}
                 accessibilityState={{ checked: selected }}
                 style={({ pressed }) => ({
                   transform: [{ scale: pressed ? 0.94 : 1 }],
@@ -201,25 +204,17 @@ interface VoteTypePickerProps {
   onChange: (type: VoteType) => void;
 }
 
-const VOTE_TYPE_FOOTERS: Record<VoteType, string> = {
-  person: "Elegirás a los nominados justo debajo.",
-  photo: "Las fotos se suben desde el premio antes de abrir la votación.",
-  video: "Los vídeos se suben desde el premio antes de abrir la votación.",
-  audio: "Los audios se suben desde el premio antes de abrir la votación.",
-  text: "Los textos se añaden desde el premio antes de abrir la votación.",
-};
-
 // Lista de una sola elección, con la marca a la derecha como en Ajustes de iOS
 export function VoteTypePicker({ value, onChange }: VoteTypePickerProps) {
   const theme = useTheme();
 
   return (
     <AwardSection
-      title="Qué se vota"
-      footer={VOTE_TYPE_FOOTERS[value]}
+      title={t("award.form.voteType")}
+      footer={t(`award.voteTypes.${value}.footer`)}
       delay={120}
     >
-      {VOTE_TYPE_OPTIONS.map((option, index) => {
+      {voteTypeOptions().map((option, index) => {
         const selected = value === option.value;
         return (
           <React.Fragment key={option.value}>
@@ -280,13 +275,13 @@ export function VoteTypePicker({ value, onChange }: VoteTypePickerProps) {
 /** Tipo de voto ya fijado, para editar: se muestra pero no se cambia. */
 export function VoteTypeSummary({ value }: { value: VoteType }) {
   const theme = useTheme();
-  const option =
-    VOTE_TYPE_OPTIONS.find((o) => o.value === value) ?? VOTE_TYPE_OPTIONS[0];
+  const options = voteTypeOptions();
+  const option = options.find((o) => o.value === value) ?? options[0];
 
   return (
     <AwardSection
-      title="Qué se vota"
-      footer="El tipo de voto no se puede cambiar una vez creado el premio."
+      title={t("award.form.voteType")}
+      footer={t("award.form.voteTypeLocked")}
       delay={120}
     >
       <View style={styles.row} accessible>
@@ -331,12 +326,15 @@ export function NomineePicker({
 
   return (
     <AwardSection
-      title="Nominados"
-      aside={`${selected.length} de ${members.length}`}
+      title={t("award.nominees")}
+      aside={t("award.form.selectedOf", {
+        count: selected.length,
+        total: members.length,
+      })}
       footer={
         selected.length < 2
-          ? "Elige al menos 2 personas."
-          : "Podrás cambiarlos mientras el premio esté en borrador."
+          ? t("award.form.chooseTwo")
+          : t("award.form.canChangeNominees")
       }
       delay={160}
     >
@@ -344,7 +342,7 @@ export function NomineePicker({
         const isSelected = selected.includes(member.user_id);
         const label =
           member.user_id === currentUserId
-            ? `${getMemberDisplayName(member)} (tú)`
+            ? t("award.form.memberYou", { name: getMemberDisplayName(member) })
             : getMemberDisplayName(member);
         return (
           <React.Fragment key={member.user_id}>
@@ -465,11 +463,11 @@ export function VotingOptions({
   const isPerson = voteType === "person";
 
   return (
-    <AwardSection title="Votación" delay={delay}>
+    <AwardSection title={t("award.form.voting")} delay={delay}>
       <ToggleRow
         icon="sync-outline"
-        title="Cambiar el voto"
-        description="Se puede cambiar hasta que cierre la votación"
+        title={t("award.form.changeVote")}
+        description={t("award.form.changeVoteDescription")}
         value={allowVoteChange}
         onToggle={onAllowVoteChange}
       />
@@ -478,8 +476,8 @@ export function VotingOptions({
           <AwardRowSeparator inset={ICON_ROW_INSET} />
           <ToggleRow
             icon="hand-right-outline"
-            title="Votan los nominados"
-            description="Los nominados también pueden votar"
+            title={t("award.form.nomineesVote")}
+            description={t("award.form.nomineesVoteDescription")}
             value={nomineesCanVote}
             onToggle={(value) => {
               onNomineesCanVote(value);
@@ -491,8 +489,8 @@ export function VotingOptions({
               <AwardRowSeparator inset={ICON_ROW_INSET} />
               <ToggleRow
                 icon="person-outline"
-                title="Votarse a sí mismo"
-                description="Cada nominado puede votarse"
+                title={t("award.form.selfVote")}
+                description={t("award.form.selfVoteDescription")}
                 value={allowSelfVote}
                 onToggle={onAllowSelfVote}
               />

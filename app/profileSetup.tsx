@@ -36,6 +36,8 @@ import { StepTitle } from "@/components/ui/StepTitle";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import { getErrorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
 const AVATAR_SIZE = 132;
 
@@ -111,7 +113,7 @@ export default function ProfileSetup() {
       const { data } = supabase.storage.from("avatars").getPublicUrl(filePath);
       setImage(data.publicUrl);
     } catch (error) {
-      showDialog("Error al subir imagen", (error as Error).message);
+      showDialog(t("profileSetup.uploadFailed"), getErrorMessage(error));
     } finally {
       setIsUploading(false);
     }
@@ -120,8 +122,8 @@ export default function ProfileSetup() {
   const handleContinue = async () => {
     if (!displayName.trim()) {
       showDialog(
-        "Nombre requerido",
-        "Por favor, ingresa un nombre o apodo.",
+        t("profileSetup.nameRequired.title"),
+        t("profileSetup.nameRequired.message"),
         "warning",
       );
       return;
@@ -134,7 +136,7 @@ export default function ProfileSetup() {
       });
       router.replace("/");
     } catch (error) {
-      showDialog("Error al actualizar el perfil", (error as Error).message);
+      showDialog(t("profileSetup.updateFailed"), getErrorMessage(error));
     }
   };
 
@@ -143,7 +145,7 @@ export default function ProfileSetup() {
 
   // Lo que comparten el campo de iOS y el de Android
   const nameField = {
-    accessibilityLabel: "Nombre o apodo",
+    accessibilityLabel: t("profileSetup.nameLabel"),
     value: displayName,
     onChangeText: setDisplayName,
     autoCapitalize: "words",
@@ -172,9 +174,9 @@ export default function ProfileSetup() {
               contentContainerStyle={styles.scrollContent}
             >
               <StepTitle
-                main="¿Cómo te"
-                accent="llamas?"
-                subtitle="Elige el nombre y la foto con los que te verán en tus grupos."
+                main={t("profileSetup.titleMain")}
+                accent={t("profileSetup.titleAccent")}
+                subtitle={t("profileSetup.subtitle")}
               />
 
               <View style={styles.avatarSection}>
@@ -183,7 +185,9 @@ export default function ProfileSetup() {
                   disabled={isUploading}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    image ? "Cambiar foto de perfil" : "Elegir foto de perfil"
+                    image
+                      ? t("profileSetup.changePhoto")
+                      : t("profileSetup.choosePhoto")
                   }
                   accessibilityState={{ busy: isUploading }}
                   style={({ pressed }) => [
@@ -228,8 +232,8 @@ export default function ProfileSetup() {
                   ]}
                 >
                   {image
-                    ? "Toca para cambiar tu foto"
-                    : "Toca para añadir tu foto"}
+                    ? t("profileSetup.tapToChange")
+                    : t("profileSetup.tapToAdd")}
                 </Text>
               </View>
 
@@ -238,13 +242,13 @@ export default function ProfileSetup() {
                   <GroupedFields>
                     <GroupedField
                       icon="person"
-                      placeholder="Nombre o apodo"
+                      placeholder={t("profileSetup.nameLabel")}
                       {...nameField}
                     />
                   </GroupedFields>
                 ) : (
                   <TextInput
-                    label="Nombre o apodo"
+                    label={t("profileSetup.nameLabel")}
                     placeholder="Ej: Gabri"
                     {...nameField}
                     mode="outlined"
@@ -263,8 +267,10 @@ export default function ProfileSetup() {
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
             <KeyboardFooter>
               <CTAButton
-                title="Continuar"
-                loadingText={isUploading ? "Subiendo foto..." : "Guardando..."}
+                title={t("common.continue")}
+                loadingText={
+                  isUploading ? t("profileSetup.uploading") : "Guardando..."
+                }
                 onPress={handleContinue}
                 disabled={!displayName.trim()}
                 loading={isBusy}
@@ -293,7 +299,7 @@ export default function ProfileSetup() {
           type={dialogConfig.type}
           onConfirm={hideDialog}
           onCancel={hideDialog}
-          confirmText="Entendido"
+          confirmText={t("common.gotIt")}
           showCancel={false}
           blurTargetRef={backgroundRef}
         />

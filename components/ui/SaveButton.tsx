@@ -11,6 +11,7 @@ import {
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text, useTheme } from "react-native-paper";
+import { t } from "@/lib/i18n";
 
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
@@ -27,7 +28,7 @@ export function SaveButton({ onPress, saving }: SaveButtonProps) {
       onPress={onPress}
       disabled={saving}
       accessibilityRole="button"
-      accessibilityLabel="Guardar cambios"
+      accessibilityLabel={t("common.saveChanges")}
       accessibilityState={{ busy: saving }}
       hitSlop={6}
       style={styles.content}
@@ -36,7 +37,7 @@ export function SaveButton({ onPress, saving }: SaveButtonProps) {
         <ActivityIndicator size="small" color={theme.colors.onPrimary} />
       ) : (
         <Text style={[styles.text, { color: theme.colors.onPrimary }]}>
-          Guardar
+          {t("common.save")}
         </Text>
       )}
     </Pressable>

@@ -15,17 +15,50 @@ import { Text, useTheme } from "react-native-paper";
 import { LIST_ICON_SIZE } from "@/components/ui/ListSection";
 import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { BucketListCategory, BucketListItem } from "@/types/database";
+import { formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 export const PLAN_CATEGORIES: {
   key: BucketListCategory;
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { key: "restaurants", label: "Restaurantes", icon: "restaurant-outline" },
-  { key: "travel", label: "Viajes", icon: "airplane-outline" },
-  { key: "movies", label: "Pelis y series", icon: "film-outline" },
-  { key: "gifts", label: "Regalos", icon: "gift-outline" },
-  { key: "other", label: "Ideas", icon: "bulb-outline" },
+  // La etiqueta se lee al pintar, en el idioma del momento
+  {
+    key: "restaurants",
+    get label() {
+      return t("planes.categories.restaurants");
+    },
+    icon: "restaurant-outline",
+  },
+  {
+    key: "travel",
+    get label() {
+      return t("planes.categories.travel");
+    },
+    icon: "airplane-outline",
+  },
+  {
+    key: "movies",
+    get label() {
+      return t("planes.categories.movies");
+    },
+    icon: "film-outline",
+  },
+  {
+    key: "gifts",
+    get label() {
+      return t("planes.categories.gifts");
+    },
+    icon: "gift-outline",
+  },
+  {
+    key: "other",
+    get label() {
+      return t("planes.categories.other");
+    },
+    icon: "bulb-outline",
+  },
 ];
 
 export const planCategory = (key: BucketListCategory) =>
@@ -47,11 +80,14 @@ export function PlanesSummary({ pending, completed }: SummaryProps) {
   const total = pending + completed;
   const detail =
     completed === 0
-      ? "Ninguno hecho todavía"
-      : `${completed} de ${total} ${total === 1 ? "hecho" : "hechos"}`;
+      ? t("planes.summary.noneDone")
+      : t("planes.summary.doneOf", { count: total, completed });
 
   return (
-    <View accessible accessibilityLabel={`Por hacer: ${pending}. ${detail}`}>
+    <View
+      accessible
+      accessibilityLabel={`${t("planes.pending")}: ${pending}. ${detail}`}
+    >
       <SquircleView
         style={[
           styles.summary,
@@ -74,7 +110,7 @@ export function PlanesSummary({ pending, completed }: SummaryProps) {
             { color: theme.colors.onSurfaceVariant },
           ]}
         >
-          {pending === 0 ? "Todo hecho" : "Por hacer"}
+          {pending === 0 ? t("planes.summary.allDone") : t("planes.pending")}
         </Text>
         <Text style={[styles.summaryValue, { color: theme.colors.onSurface }]}>
           {pending}
@@ -118,7 +154,7 @@ export function PlanCategoryFilter({ value, onChange }: CategoryFilterProps) {
     key: BucketListCategory | null;
     label: string;
     icon?: keyof typeof Ionicons.glyphMap;
-  }[] = [{ key: null, label: "Todos" }, ...PLAN_CATEGORIES];
+  }[] = [{ key: null, label: t("planes.all") }, ...PLAN_CATEGORIES];
 
   return (
     <ScrollView
@@ -188,7 +224,7 @@ interface PlanRowProps {
 }
 
 const formatDoneDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("es-ES", {
+  formatDate(iso, {
     day: "numeric",
     month: "short",
   });
@@ -203,7 +239,7 @@ export const PlanRow = React.memo<PlanRowProps>(
 
     const subtitle = [
       done && item.completed_at
-        ? `Hecho el ${formatDoneDate(item.completed_at)}`
+        ? t("planes.row.doneOn", { date: formatDoneDate(item.completed_at) })
         : null,
       item.description?.trim() || (done ? null : category.label),
     ]
@@ -220,8 +256,10 @@ export const PlanRow = React.memo<PlanRowProps>(
         accessibilityLabel={`${item.title}. ${category.label}${
           subtitle ? `. ${subtitle}` : ""
         }`}
-        accessibilityHint="Mantén pulsado para más opciones"
-        accessibilityActions={[{ name: "longpress", label: "Más opciones" }]}
+        accessibilityHint={t("planes.row.longPressHint")}
+        accessibilityActions={[
+          { name: "longpress", label: t("common.moreOptions") },
+        ]}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === "longpress") onLongPress(item);
         }}

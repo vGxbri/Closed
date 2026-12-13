@@ -14,39 +14,13 @@ import { LIST_ICON_SIZE } from "@/components/ui/ListSection";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useWidgetTone } from "@/components/widgets/visuals";
 import { getEventScheduleCompact } from "@/lib/eventSchedule";
+import { capitalize, formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import {
   CalendarEventWithDetails,
   EventParticipantWithProfile,
   RsvpStatus,
 } from "@/types/database";
-
-const MONTHS = [
-  "enero",
-  "febrero",
-  "marzo",
-  "abril",
-  "mayo",
-  "junio",
-  "julio",
-  "agosto",
-  "septiembre",
-  "octubre",
-  "noviembre",
-  "diciembre",
-];
-
-const WEEKDAYS = [
-  "Domingo",
-  "Lunes",
-  "Martes",
-  "Miércoles",
-  "Jueves",
-  "Viernes",
-  "Sábado",
-];
-
-export const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
@@ -62,20 +36,25 @@ export function formatDayTitle(date: Date): string {
     return d;
   };
 
-  if (sameDay(date, today)) return "Hoy";
-  if (sameDay(date, offset(1))) return "Mañana";
-  if (sameDay(date, offset(-1))) return "Ayer";
+  if (sameDay(date, today)) return t("dates.today");
+  if (sameDay(date, offset(1))) return t("dates.tomorrow");
+  if (sameDay(date, offset(-1))) return t("dates.yesterday");
 
-  const year =
-    date.getFullYear() !== today.getFullYear()
-      ? ` de ${date.getFullYear()}`
-      : "";
-  return `${WEEKDAYS[date.getDay()]} ${date.getDate()} de ${MONTHS[date.getMonth()]}${year}`;
+  return capitalize(
+    formatDate(date, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      ...(date.getFullYear() !== today.getFullYear()
+        ? { year: "numeric" as const }
+        : {}),
+    }),
+  );
 }
 
 /** Nombre del día para lectores de pantalla: «lunes 5 de diciembre». */
 export function formatDayForReader(date: Date): string {
-  return `${WEEKDAYS[date.getDay()].toLowerCase()} ${date.getDate()} de ${MONTHS[date.getMonth()]}`;
+  return formatDate(date, { weekday: "long", day: "numeric", month: "long" });
 }
 
 /** Respuestas que se pueden dar a un evento, en el orden de los botones. */
@@ -98,26 +77,26 @@ export function useRsvpStyles(): Record<RsvpStatus, RsvpStyle> {
 
   return {
     accepted: {
-      label: "Voy",
-      status: "Va",
+      label: t("agenda.rsvp.accepted"),
+      status: t("agenda.rsvp.acceptedStatus"),
       icon: "checkmark-circle",
       color: green.text,
     },
     maybe: {
-      label: "Quizás",
-      status: "Quizás",
+      label: t("agenda.rsvp.maybe"),
+      status: t("agenda.rsvp.maybe"),
       icon: "help-circle",
       color: amber.text,
     },
     declined: {
-      label: "No voy",
-      status: "No va",
+      label: t("agenda.rsvp.declined"),
+      status: t("agenda.rsvp.declinedStatus"),
       icon: "close-circle",
       color: theme.colors.error,
     },
     pending: {
-      label: "Sin responder",
-      status: "Sin responder",
+      label: t("agenda.rsvp.pending"),
+      status: t("agenda.rsvp.pending"),
       icon: "ellipse-outline",
       color: theme.colors.onSurfaceVariant,
     },
@@ -189,7 +168,9 @@ export const EventRow = React.memo<EventRowProps>(({ event, onPress }) => {
   const meta = [
     getEventScheduleCompact(event),
     event.location,
-    event.participants.length > 0 ? plural(going, "va", "van") : null,
+    event.participants.length > 0
+      ? t("agenda.goingCount", { count: going })
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -199,7 +180,7 @@ export const EventRow = React.memo<EventRowProps>(({ event, onPress }) => {
       onPress={() => onPress(event)}
       accessibilityRole="button"
       accessibilityLabel={`${event.title}. ${meta}`}
-      accessibilityHint="Abre el evento"
+      accessibilityHint={t("agenda.openEvent")}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}
     >
       <EventChip color={event.color} />
@@ -278,13 +259,13 @@ interface ParticipantRowProps {
 export const ParticipantRow = React.memo<ParticipantRowProps>(
   ({ participant, groupId, isMe, rsvp }) => {
     const theme = useTheme();
-    const name = participant.user?.display_name || "Alguien";
+    const name = participant.user?.display_name || t("common.someone");
 
     return (
       <View
         style={styles.row}
         accessible
-        accessibilityLabel={`${name}${isMe ? " (tú)" : ""}: ${rsvp.status}`}
+        accessibilityLabel={`${name}${isMe ? ` ${t("common.youParenthesis")}` : ""}: ${rsvp.status}`}
       >
         <UserAvatar
           uri={participant.user?.avatar_url ?? null}
@@ -301,7 +282,7 @@ export const ParticipantRow = React.memo<ParticipantRowProps>(
           numberOfLines={1}
         >
           {name}
-          {isMe ? " (tú)" : ""}
+          {isMe ? ` ${t("common.youParenthesis")}` : ""}
         </Text>
         <View style={styles.status}>
           <Ionicons name={rsvp.icon} size={16} color={rsvp.color} />

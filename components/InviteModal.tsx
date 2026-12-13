@@ -24,6 +24,7 @@ import {
   normalizeInviteCode,
 } from "@/lib/inviteLink";
 import { BottomSheetModal } from "./ui/BottomSheetModal";
+import { t } from "@/lib/i18n";
 
 interface InviteModalProps {
   visible: boolean;
@@ -60,7 +61,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({
   const handleCopyCode = async () => {
     await Clipboard.setStringAsync(inviteCodeNormalized);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    AccessibilityInfo.announceForAccessibility("Código copiado");
+    AccessibilityInfo.announceForAccessibility(t("invite.copied"));
     setCopied(true);
   };
 
@@ -68,7 +69,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({
     try {
       await Share.share({
         message: getInviteShareMessage(groupName, inviteCodeNormalized),
-        title: `Únete a ${groupName} en Closed`,
+        title: t("invite.shareTitle", { name: groupName }),
         url: appLink,
       });
     } catch {}
@@ -91,10 +92,10 @@ export const InviteModal: React.FC<InviteModalProps> = ({
       <View
         accessible
         accessibilityRole="header"
-        accessibilityLabel={`Invita a gente a ${groupName}`}
+        accessibilityLabel={`${t("invite.titleLead")} ${groupName}`}
       >
         <Text style={[styles.titleLead, { color: theme.colors.onSurface }]}>
-          Invita a gente a
+          {t("invite.titleLead")}
         </Text>
         <Text
           style={[styles.titleGroup, { color: theme.colors.primary }]}
@@ -107,14 +108,14 @@ export const InviteModal: React.FC<InviteModalProps> = ({
       </View>
 
       <Text style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>
-        Pásales este código o comparte la invitación para que se unan.
+        {t("invite.subtitle")}
       </Text>
 
       <Pressable
         onPress={handleCopyCode}
         accessibilityRole="button"
-        accessibilityLabel={`Código ${characters.join(" ")}`}
-        accessibilityHint="Copia el código"
+        accessibilityLabel={t("join.codeLabel", { code: characters.join(" ") })}
+        accessibilityHint={t("invite.copyHint")}
         style={({ pressed }) => [
           styles.codeBlock,
           { transform: [{ scale: pressed ? 0.98 : 1 }] },
@@ -148,13 +149,13 @@ export const InviteModal: React.FC<InviteModalProps> = ({
             color={hintColor}
           />
           <Text style={[styles.copyHintText, { color: hintColor }]}>
-            {copied ? "Código copiado" : "Toca para copiar"}
+            {copied ? t("invite.copied") : t("invite.tapToCopy")}
           </Text>
         </View>
       </Pressable>
 
       <CTAButton
-        title="Compartir invitación"
+        title={t("invite.share")}
         iconName="share-outline"
         onPress={handleShare}
       />

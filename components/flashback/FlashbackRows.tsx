@@ -13,6 +13,8 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { FlashbackPartyWithDetails } from "@/types/database";
+import { formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 const ICON_SIZE = 36;
 // El separador nace tras el icono: margen de la fila + icono + hueco
@@ -22,18 +24,15 @@ export const INFO_SEPARATOR_INSET = 16 + 22 + 14;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
-
 export const formatPartyDate = (date: string) =>
-  new Date(date).toLocaleDateString("es-ES", {
+  formatDate(date, {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
 
 export const formatPartyDateTime = (date: string) =>
-  new Date(date).toLocaleString("es-ES", {
+  formatDate(date, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -316,10 +315,11 @@ export function FlashbackPartyRow({
 }: PartyRowProps) {
   const theme = useTheme();
   const purple = useWidgetTone("purple");
-  const meta = `${formatPartyDate(party.starts_at)} · ${plural(
-    party.photos_count,
-    "foto",
-    "fotos",
+  const meta = `${formatPartyDate(party.starts_at)} · ${t(
+    "flashback.photoCount",
+    {
+      count: party.photos_count,
+    },
   )}`;
 
   return (

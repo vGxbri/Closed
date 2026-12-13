@@ -35,17 +35,16 @@ import { useAuth, useGroup } from "@/hooks";
 import { useSharedExpenses } from "@/hooks/useSharedExpenses";
 import { DebtTransfer, formatCents } from "@/lib/sharedExpenses";
 import { GroupMemberView, SharedExpenseWithDetails } from "@/types/database";
+import { capitalize, formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 type TabKey = "expenses" | "balances" | "settle";
 
-const TABS: { value: TabKey; label: string }[] = [
-  { value: "expenses", label: "Gastos" },
-  { value: "balances", label: "Saldos" },
-  { value: "settle", label: "Pagos" },
+const tabs = (): { value: TabKey; label: string }[] => [
+  { value: "expenses", label: t("expenses.tabs.expenses") },
+  { value: "balances", label: t("expenses.tabs.balances") },
+  { value: "settle", label: t("expenses.tabs.settle") },
 ];
-
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
 
 // Clave del día de un gasto en hora local, para agruparlos
 const dayKey = (iso: string) => {
@@ -59,10 +58,11 @@ function dayLabel(iso: string): string {
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
 
-  if (dayKey(iso) === dayKey(today.toISOString())) return "Hoy";
-  if (dayKey(iso) === dayKey(yesterday.toISOString())) return "Ayer";
+  if (dayKey(iso) === dayKey(today.toISOString())) return t("dates.today");
+  if (dayKey(iso) === dayKey(yesterday.toISOString()))
+    return t("dates.yesterday");
 
-  const label = date.toLocaleDateString("es-ES", {
+  const label = formatDate(date, {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -70,7 +70,7 @@ function dayLabel(iso: string): string {
       ? { year: "numeric" as const }
       : {}),
   });
-  return label.charAt(0).toUpperCase() + label.slice(1);
+  return capitalize(label);
 }
 
 interface DayGroup {
@@ -172,18 +172,15 @@ export default function SharedExpensesScreen() {
     try {
       await deleteExpense(target.id);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      showSnackbar("Gasto eliminado", "success");
+      showSnackbar(t("expenses.deleted"), "success");
     } catch {
-      showSnackbar("No se pudo eliminar el gasto", "error");
+      showSnackbar(t("expenses.deleteFailed"), "error");
     }
   }, [deleteTarget, deleteExpense, showSnackbar]);
 
   const handleCreatePress = useCallback(() => {
     if (!canCreateExpenses) {
-      showSnackbar(
-        "Solo los administradores pueden crear gastos en este grupo",
-        "info",
-      );
+      showSnackbar(t("expenses.onlyAdmins"), "info");
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -202,9 +199,9 @@ export default function SharedExpensesScreen() {
     try {
       await settleDebt(debt.fromUserId, debt.toUserId, debt.amountCents);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSnackbar("Pago marcado como hecho", "success");
+      showSnackbar(t("expenses.settled"), "success");
     } catch {
-      showSnackbar("No se pudo marcar el pago", "error");
+      showSnackbar(t("expenses.settleFailed"), "error");
     } finally {
       setSettlingDebt(null);
     }
@@ -213,7 +210,7 @@ export default function SharedExpensesScreen() {
   const expenseOptions: MenuOption[] = selectedExpense
     ? [
         {
-          label: "Eliminar gasto",
+          label: t("expenses.delete"),
           icon: "trash-outline",
           isDestructive: true,
           action: () => setDeleteTarget(selectedExpense),
@@ -228,11 +225,11 @@ export default function SharedExpensesScreen() {
     const to = memberName(activeMembers, settleTarget.toUserId, user?.id);
     const sentence =
       settleTarget.fromUserId === user?.id
-        ? `Has pagado ${amount} a ${to}.`
+        ? t("expenses.settleConfirm.youPaid", { amount, to })
         : settleTarget.toUserId === user?.id
-          ? `${from} te ha pagado ${amount}.`
-          : `${from} ha pagado ${amount} a ${to}.`;
-    return `${sentence} Los saldos se actualizarán para todo el grupo.`;
+          ? t("expenses.settleConfirm.paidYou", { amount, from })
+          : t("expenses.settleConfirm.paid", { amount, from, to });
+    return `${sentence} ${t("expenses.settleConfirm.footer")}`;
   })();
 
   const renderExpensesTab = () => {
@@ -240,12 +237,12 @@ export default function SharedExpensesScreen() {
       return (
         <ExpensesEmpty
           icon="wallet-outline"
-          title="Sin gastos todavía"
-          message="Apuntad lo que paga cada uno y Closed calcula quién debe a quién."
+          title={t("expenses.empty.title")}
+          message={t("expenses.empty.message")}
         >
           {canCreateExpenses && (
             <CTAButton
-              title="Añadir gasto"
+              title={t("expenses.add")}
               iconName="add"
               onPress={handleCreatePress}
             />
@@ -281,14 +278,14 @@ export default function SharedExpensesScreen() {
       return (
         <ExpensesEmpty
           icon="stats-chart-outline"
-          title="Sin saldos"
-          message="Cuando haya gastos, aquí veréis cuánto ha puesto cada uno."
+          title={t("expenses.noBalances.title")}
+          message={t("expenses.noBalances.message")}
         />
       );
     }
 
     return (
-      <ExpenseSection footer="Lo que cada uno ha pagado menos lo que le toca, contando los pagos ya hechos.">
+      <ExpenseSection footer={t("expenses.balancesFooter")}>
         {sortedMembers.map((member, index) => (
           <React.Fragment key={member.user_id}>
             {index > 0 && <RowSeparator />}
@@ -308,11 +305,15 @@ export default function SharedExpensesScreen() {
       return (
         <ExpensesEmpty
           icon="checkmark-done-outline"
-          title={expenses.length === 0 ? "Nada que pagar" : "Todo cuadrado"}
+          title={
+            expenses.length === 0
+              ? t("expenses.nothingToPay")
+              : t("expenses.allSquare")
+          }
           message={
             expenses.length === 0
-              ? "Cuando registréis gastos, aquí veréis cómo dejar las cuentas a cero."
-              : "Nadie debe nada a nadie."
+              ? t("expenses.settleEmpty")
+              : t("expenses.nobodyOwes")
           }
         />
       );
@@ -322,8 +323,8 @@ export default function SharedExpensesScreen() {
       <ExpenseSection
         footer={
           canSettleExpenses
-            ? "Es la forma de dejar las cuentas a cero con menos pagos. Márcalo como pagado cuando el dinero haya llegado."
-            : "Es la forma de dejar las cuentas a cero con menos pagos. Solo los administradores pueden marcar pagos en este grupo."
+            ? t("expenses.settleFooter")
+            : t("expenses.settleFooterAdminsOnly")
         }
       >
         {debts.map((debt, index) => {
@@ -348,10 +349,19 @@ export default function SharedExpensesScreen() {
   };
 
   const balanceLabel =
-    myBalance > 0 ? "Te deben" : myBalance < 0 ? "Debes" : "Tu saldo";
+    myBalance > 0
+      ? t("expenses.youAreOwed")
+      : myBalance < 0
+        ? t("expenses.youOwe")
+        : t("expenses.yourBalance");
   const balanceValue =
-    myBalance === 0 ? "Al día" : formatCents(Math.abs(myBalance));
-  const totalLabel = `${plural(expenses.length, "gasto", "gastos")} · ${formatCents(totalSpent)} en total`;
+    myBalance === 0
+      ? t("expenses.settledUp")
+      : formatCents(Math.abs(myBalance));
+  const totalLabel = t("expenses.totalLabel", {
+    count: expenses.length,
+    total: formatCents(totalSpent),
+  });
 
   return (
     <>
@@ -370,7 +380,10 @@ export default function SharedExpensesScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleWrapper}>
-            <StepTitle main="Gastos" accent="compartidos" />
+            <StepTitle
+              main={t("expenses.titleMain")}
+              accent={t("expenses.titleAccent")}
+            />
           </View>
 
           {/* Resumen: tu saldo, como en la tarjeta del widget en el inicio del grupo */}
@@ -436,7 +449,7 @@ export default function SharedExpensesScreen() {
             style={styles.tabs}
           >
             <SegmentedControl
-              options={TABS}
+              options={tabs()}
               value={activeTab}
               onChange={setActiveTab}
             />
@@ -459,7 +472,7 @@ export default function SharedExpensesScreen() {
             canCreateExpenses ? (
               <CircleButton
                 icon="add"
-                label="Añadir gasto"
+                label={t("expenses.add")}
                 onPress={handleCreatePress}
               />
             ) : undefined
@@ -477,11 +490,13 @@ export default function SharedExpensesScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Eliminar gasto"
-        message={`¿Eliminar «${deleteTarget?.description}»? Los saldos se recalcularán y no se puede deshacer.`}
+        title={t("expenses.delete")}
+        message={t("expenses.deleteConfirm", {
+          title: deleteTarget?.description ?? "",
+        })}
         type="warning"
-        confirmText="Eliminar"
-        cancelText="Cancelar"
+        confirmText={t("common.delete")}
+        cancelText={t("common.cancel")}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
         blurTargetRef={backgroundRef}
@@ -489,11 +504,11 @@ export default function SharedExpensesScreen() {
 
       <ConfirmDialog
         visible={!!settleTarget}
-        title="Marcar como pagado"
+        title={t("expenses.markAsPaid")}
         message={settleMessage}
         type="info"
-        confirmText="Marcar pagado"
-        cancelText="Cancelar"
+        confirmText={t("expenses.markPaid")}
+        cancelText={t("common.cancel")}
         onConfirm={handleSettleConfirm}
         onCancel={() => setSettleTarget(null)}
         blurTargetRef={backgroundRef}

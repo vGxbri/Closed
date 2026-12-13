@@ -22,6 +22,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { t } from "@/lib/i18n";
 
 type AnimatedIconProps = {
   focused: boolean;
@@ -219,17 +220,19 @@ function NativeGroupTabs() {
     <NativeTabs tintColor={theme.colors.primary}>
       <NativeTabs.Trigger
         name="index"
-        accessibilityLabel="Feed"
+        accessibilityLabel={t("tabs.feed")}
         disableAutomaticContentInsets
       >
         <NativeTabs.Trigger.Icon
           sf={{ default: "house", selected: "house.fill" }}
         />
-        <NativeTabs.Trigger.Label hidden>Feed</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>
+          {t("tabs.feed")}
+        </NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="messages"
-        accessibilityLabel="Mensajes"
+        accessibilityLabel={t("tabs.messages")}
         disableAutomaticContentInsets
       >
         <NativeTabs.Trigger.Icon
@@ -238,17 +241,21 @@ function NativeGroupTabs() {
             selected: "bubble.left.and.bubble.right.fill",
           }}
         />
-        <NativeTabs.Trigger.Label hidden>Mensajes</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>
+          {t("tabs.messages")}
+        </NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="profile"
-        accessibilityLabel="Perfil"
+        accessibilityLabel={t("tabs.profile")}
         disableAutomaticContentInsets
       >
         <NativeTabs.Trigger.Icon
           sf={{ default: "person", selected: "person.fill" }}
         />
-        <NativeTabs.Trigger.Label hidden>Perfil</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>
+          {t("tabs.profile")}
+        </NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -272,7 +279,7 @@ export default function GroupTabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Feed",
+          title: t("tabs.feed"),
           tabBarIcon: ({ focused, color }) => (
             <AnimatedTabIcon
               focused={focused}
@@ -286,7 +293,7 @@ export default function GroupTabLayout() {
       <Tabs.Screen
         name="messages"
         options={{
-          title: "Mensajes",
+          title: t("tabs.messages"),
           tabBarIcon: ({ focused, color }) => (
             <AnimatedTabIcon
               focused={focused}
@@ -300,7 +307,7 @@ export default function GroupTabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Perfil",
+          title: t("tabs.profile"),
           tabBarIcon: ({ focused, color }) => (
             <AnimatedTabIcon
               focused={focused}

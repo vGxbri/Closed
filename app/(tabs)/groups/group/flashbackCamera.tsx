@@ -29,15 +29,16 @@ import { ViewerButton, ViewerGlass } from "@/components/ui/ViewerGlass";
 import { useWidgetTone } from "@/components/widgets/visuals";
 import { realtimeChannel } from "@/lib/realtime";
 import { flashbackService } from "@/services/flashback.service";
+import { t } from "@/lib/i18n";
 
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "ahora";
-  if (mins < 60) return `hace ${mins} min`;
+  if (mins < 1) return t("dates.now").toLowerCase();
+  if (mins < 60) return t("dates.minutesAgo", { count: mins }).toLowerCase();
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `hace ${hours}h`;
-  return `hace ${Math.floor(hours / 24)}d`;
+  if (hours < 24) return t("dates.hoursAgo", { count: hours }).toLowerCase();
+  return t("dates.daysAgo", { count: Math.floor(hours / 24) }).toLowerCase();
 }
 
 export default function FlashbackCameraScreen() {
@@ -195,13 +196,13 @@ export default function FlashbackCameraScreen() {
         photo = await camera.takePictureAsync({ quality: 0.7 });
       } catch {
         if (mountedRef.current)
-          showSnackbar("Error al capturar la foto", "error");
+          showSnackbar(t("flashback.camera.captureError"), "error");
         return;
       }
 
       if (!photo?.uri) {
         if (mountedRef.current)
-          showSnackbar("No se pudo capturar la foto", "error");
+          showSnackbar(t("flashback.camera.captureFailed"), "error");
         return;
       }
 
@@ -215,14 +216,14 @@ export default function FlashbackCameraScreen() {
       } catch (uploadError: any) {
         if (!mountedRef.current) return;
 
-        let msg = "Error al subir la foto";
+        let msg = t("flashback.camera.uploadFailed");
         let shouldRedirect = false;
 
         if (uploadError?.message?.includes("Film is used up")) {
-          msg = "Se ha terminado el carrete";
+          msg = t("flashback.camera.rollFinished");
           shouldRedirect = true;
         } else if (uploadError?.message?.includes("Party is not active")) {
-          msg = "La fiesta ha terminado";
+          msg = t("flashback.camera.partyOver");
           shouldRedirect = true;
         }
 
@@ -254,7 +255,7 @@ export default function FlashbackCameraScreen() {
         } as any);
       }
     } catch {
-      if (mountedRef.current) showSnackbar("Error inesperado", "error");
+      if (mountedRef.current) showSnackbar(t("errors.unexpected"), "error");
     } finally {
       isTakingRef.current = false;
       if (mountedRef.current) setIsTaking(false);
@@ -271,23 +272,23 @@ export default function FlashbackCameraScreen() {
         <StatusView
           icon="camera-outline"
           color={purple.accent}
-          title="Acceso a la cámara"
+          title={t("flashback.camera.access")}
           message={
             permission && !permission.canAskAgain
-              ? "Activa la cámara para Closed en Ajustes y vuelve para sacar fotos del flashback."
-              : "Hace falta la cámara para sacar fotos del flashback."
+              ? t("flashback.camera.enableInSettings")
+              : t("flashback.camera.needed")
           }
           onClose={() => router.back()}
         >
           {permission && !permission.canAskAgain ? (
             <CTAButton
-              title="Abrir Ajustes"
+              title={t("flashback.camera.openSettings")}
               iconName="settings-outline"
               onPress={() => Linking.openSettings()}
             />
           ) : (
             <CTAButton
-              title="Permitir cámara"
+              title={t("flashback.camera.allow")}
               iconName="camera"
               onPress={requestPermission}
             />
@@ -322,7 +323,7 @@ export default function FlashbackCameraScreen() {
         <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
           <ViewerButton
             icon="chevron-back"
-            label="Volver"
+            label={t("common.goBack")}
             onPress={() => router.back()}
           />
 
@@ -333,7 +334,11 @@ export default function FlashbackCameraScreen() {
             >
               <View
                 accessible
-                accessibilityLabel={`${shotsTaken} de ${photoLimit} fotos. Quedan ${remaining}.`}
+                accessibilityLabel={t("flashback.camera.counter", {
+                  taken: shotsTaken,
+                  limit: photoLimit,
+                  remaining,
+                })}
                 style={styles.counterContent}
               >
                 <Text style={styles.counterValue}>
@@ -346,7 +351,11 @@ export default function FlashbackCameraScreen() {
 
           <ViewerButton
             icon={flashEnabled ? "flash" : "flash-off"}
-            label={flashEnabled ? "Desactivar flash" : "Activar flash"}
+            label={
+              flashEnabled
+                ? t("flashback.camera.flashOff")
+                : t("flashback.camera.flashOn")
+            }
             color={flashEnabled ? "#FFD60A" : "#FFFFFF"}
             onPress={() => {
               setFlashEnabled((prev) => !prev);
@@ -368,7 +377,7 @@ export default function FlashbackCameraScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.feedContainer}
               style={styles.feedScroll}
-              accessibilityLabel="Últimas fotos del grupo"
+              accessibilityLabel={t("flashback.camera.latest")}
             >
               {activityFeed.slice(0, 10).map((item, index) => (
                 <Animated.View
@@ -424,7 +433,7 @@ export default function FlashbackCameraScreen() {
               onPress={handleTakePhoto}
               disabled={isTaking || remaining <= 0}
               accessibilityRole="button"
-              accessibilityLabel="Hacer foto"
+              accessibilityLabel={t("flashback.camera.shoot")}
               accessibilityState={{ disabled: isTaking || remaining <= 0 }}
               style={({ pressed }) => [
                 styles.shutterButton,
@@ -442,8 +451,8 @@ export default function FlashbackCameraScreen() {
                 icon="camera-reverse-outline"
                 label={
                   facing === "back"
-                    ? "Usar la cámara delantera"
-                    : "Usar la cámara trasera"
+                    ? t("flashback.camera.front")
+                    : t("flashback.camera.back")
                 }
                 onPress={() => {
                   setFacing((prev) => (prev === "back" ? "front" : "back"));

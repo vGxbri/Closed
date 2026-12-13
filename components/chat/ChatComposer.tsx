@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { t } from "@/lib/i18n";
 
 // Liquid Glass solo existe en iOS 26+; en el resto la barra es una superficie opaca.
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
@@ -76,7 +77,9 @@ export function ChatComposer({
               style={[styles.contextLabel, { color: theme.colors.primary }]}
               numberOfLines={1}
             >
-              {isEdit ? "Editando mensaje" : `Respondiendo a ${context.name}`}
+              {isEdit
+                ? t("chat.editing")
+                : t("chat.replyingTo", { name: context.name })}
             </Text>
             <Text
               style={[
@@ -92,7 +95,7 @@ export function ChatComposer({
             onPress={onCancelContext}
             accessibilityRole="button"
             accessibilityLabel={
-              isEdit ? "Cancelar la edición" : "Cancelar la respuesta"
+              isEdit ? t("chat.cancelEdit") : t("chat.cancelReply")
             }
             hitSlop={10}
             style={({ pressed }) => [
@@ -109,9 +112,9 @@ export function ChatComposer({
         <TextInput
           ref={ref}
           style={[styles.input, { color: theme.colors.onSurface }]}
-          placeholder="Mensaje"
+          placeholder={t("chat.placeholder")}
           placeholderTextColor={theme.colors.onSurfaceVariant}
-          accessibilityLabel="Mensaje"
+          accessibilityLabel={t("chat.placeholder")}
           value={value}
           onChangeText={onChangeText}
           selectionColor={theme.colors.primary}
@@ -123,7 +126,7 @@ export function ChatComposer({
           onPress={onSend}
           disabled={!canSend}
           accessibilityRole="button"
-          accessibilityLabel={isEdit ? "Guardar cambios" : "Enviar mensaje"}
+          accessibilityLabel={isEdit ? t("common.saveChanges") : t("chat.send")}
           accessibilityState={{ disabled: !canSend, busy }}
           hitSlop={6}
           style={({ pressed }) => [

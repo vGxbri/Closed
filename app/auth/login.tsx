@@ -18,6 +18,7 @@ import {
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import {
   Platform,
   Pressable,
@@ -39,6 +40,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { GrainyGradient } from "@/components/premade/organisms/grainy-gradient";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { useAuth } from "@/hooks";
+import { getErrorMessage } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 
 // En iOS los campos van en una tarjeta agrupada y el botón de Google es de cristal (iOS 26+)
@@ -69,6 +71,7 @@ export default function LoginScreen() {
   const theme = useTheme();
   const { signIn, updateProfile } = useAuth();
   const { showSnackbar } = useSnackbar();
+  const { t } = useTranslation();
 
   const postLoginPath = Array.isArray(returnTo) ? returnTo[0] : returnTo;
   const navigateAfterLogin = () => {
@@ -108,10 +111,7 @@ export default function LoginScreen() {
 
   const handleGoogleLogin = async () => {
     if (!googleConfigOk) {
-      showSnackbar(
-        "El inicio de sesión con Google no está disponible ahora mismo",
-        "error",
-      );
+      showSnackbar(t("auth.login.googleUnavailable"), "error");
       return;
     }
     try {
@@ -133,16 +133,19 @@ export default function LoginScreen() {
         if (error) throw error;
         navigateAfterLogin();
       } else {
-        throw new Error("No token found");
+        throw new Error(t("auth.login.googleFailed"));
       }
     } catch (error: any) {
       if (error.code === statusCodes.SIGN_IN_CANCELLED) {
         return;
       }
       if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-        showSnackbar("Google Play Services no disponible", "error");
+        showSnackbar(t("auth.login.playServicesUnavailable"), "error");
       } else {
-        showSnackbar(error.message || "Error Google Login", "error");
+        showSnackbar(
+          getErrorMessage(error, t("auth.login.googleFailed")),
+          "error",
+        );
       }
     } finally {
       setLoading(false);
@@ -160,7 +163,7 @@ export default function LoginScreen() {
       });
 
       if (!credential.identityToken) {
-        throw new Error("Apple no ha devuelto el token de acceso");
+        throw new Error(t("auth.appleNoToken"));
       }
 
       const { data, error } = await supabase.auth.signInWithIdToken({
@@ -194,7 +197,7 @@ export default function LoginScreen() {
       if (error?.code === "ERR_REQUEST_CANCELED") {
         return;
       }
-      showSnackbar("No se ha podido iniciar sesión con Apple", "error");
+      showSnackbar(t("auth.login.appleFailed"), "error");
     } finally {
       setLoading(false);
     }
@@ -202,7 +205,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
-      showSnackbar("Por favor ingresa email y contraseña", "error");
+      showSnackbar(t("auth.login.missingFields"), "error");
       return;
     }
 
@@ -210,34 +213,8 @@ export default function LoginScreen() {
       setLoading(true);
       await signIn(email.trim(), password);
       navigateAfterLogin();
-    } catch (err: any) {
-      let friendlyMessage = "Error al iniciar sesión";
-      const errorMessage = err?.message || "";
-      const errorMsgLower = errorMessage.toLowerCase();
-
-      if (
-        errorMsgLower.includes("invalid login credentials") ||
-        errorMsgLower.includes("invalid email or password") ||
-        errorMsgLower.includes("invalid credentials")
-      ) {
-        friendlyMessage = "Correo o contraseña incorrectos";
-      } else if (errorMsgLower.includes("email not confirmed")) {
-        friendlyMessage = "Debes confirmar tu correo antes de iniciar sesión";
-      } else if (
-        errorMsgLower.includes("user not found") ||
-        errorMsgLower.includes("no user with that email")
-      ) {
-        friendlyMessage = "No existe una cuenta con este correo";
-      } else if (
-        errorMsgLower.includes("network") ||
-        errorMsgLower.includes("fetch")
-      ) {
-        friendlyMessage = "Error de conexión. Verifica tu internet.";
-      } else if (errorMessage) {
-        friendlyMessage = errorMessage;
-      }
-
-      showSnackbar(friendlyMessage, "error");
+    } catch (err) {
+      showSnackbar(getErrorMessage(err, t("auth.login.failed")), "error");
     } finally {
       setLoading(false);
     }
@@ -247,7 +224,7 @@ export default function LoginScreen() {
 
   // Lo que comparten los campos de iOS y los de Android
   const emailField = {
-    accessibilityLabel: "Correo electrónico",
+    accessibilityLabel: t("auth.email"),
     value: email,
     onChangeText: setEmail,
     keyboardType: "email-address",
@@ -262,7 +239,7 @@ export default function LoginScreen() {
   } satisfies TextInputProps;
 
   const passwordField = {
-    accessibilityLabel: "Contraseña",
+    accessibilityLabel: t("auth.password"),
     value: password,
     onChangeText: setPassword,
     autoCapitalize: "none",
@@ -341,7 +318,7 @@ export default function LoginScreen() {
                 maxFontSizeMultiplier={1.4}
                 style={[styles.title, { color: theme.colors.primary }]}
               >
-                ¡Hola de nuevo!
+                {t("auth.login.title")}
               </Text>
               <View
                 style={[
@@ -355,7 +332,7 @@ export default function LoginScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Inicia sesión para continuar
+                {t("auth.login.subtitle")}
               </Text>
             </Animated.View>
 
@@ -367,13 +344,13 @@ export default function LoginScreen() {
                 <GroupedFields>
                   <GroupedField
                     icon="envelope"
-                    placeholder="Correo electrónico"
+                    placeholder={t("auth.email")}
                     {...emailField}
                   />
                   <GroupedField
                     ref={passwordRef}
                     icon="lock"
-                    placeholder="Contraseña"
+                    placeholder={t("auth.password")}
                     secure
                     {...passwordField}
                   />
@@ -381,8 +358,8 @@ export default function LoginScreen() {
               ) : (
                 <>
                   <TextInput
-                    label="Correo electrónico"
-                    placeholder="tu@email.com"
+                    label={t("auth.email")}
+                    placeholder={t("auth.emailPlaceholder")}
                     {...emailField}
                     mode="outlined"
                     left={
@@ -402,7 +379,7 @@ export default function LoginScreen() {
 
                   <TextInput
                     ref={passwordRef}
-                    label="Contraseña"
+                    label={t("auth.password")}
                     placeholder="••••••••"
                     {...passwordField}
                     secureTextEntry={!showPassword}
@@ -420,8 +397,8 @@ export default function LoginScreen() {
                         forceTextInputFocus={false}
                         accessibilityLabel={
                           showPassword
-                            ? "Ocultar contraseña"
-                            : "Mostrar contraseña"
+                            ? t("auth.hidePassword")
+                            : t("auth.showPassword")
                         }
                       />
                     }
@@ -437,8 +414,8 @@ export default function LoginScreen() {
               )}
 
               <CTAButton
-                title="Iniciar Sesión"
-                loadingText="Iniciando..."
+                title={t("auth.login.submit")}
+                loadingText={t("auth.login.submitting")}
                 onPress={handleLogin}
                 disabled={!isFormValid}
                 loading={loading}
@@ -458,7 +435,7 @@ export default function LoginScreen() {
                     { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  o continúa con
+                  {t("auth.orContinueWith")}
                 </Text>
                 <View
                   style={[
@@ -471,14 +448,14 @@ export default function LoginScreen() {
               {appleAvailable && (
                 <SocialButton
                   icon="logo-apple"
-                  label="Continuar con Apple"
+                  label={t("auth.continueWithApple")}
                   onPress={handleAppleLogin}
                   disabled={loading}
                 />
               )}
               <SocialButton
                 icon="logo-google"
-                label="Continuar con Google"
+                label={t("auth.continueWithGoogle")}
                 onPress={handleGoogleLogin}
                 disabled={loading}
               />
@@ -489,22 +466,37 @@ export default function LoginScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Al continuar aceptas los{" "}
-                <Text
-                  accessibilityRole="link"
-                  onPress={() => router.push("/legal/terminos" as never)}
-                  style={[styles.legalLink, { color: theme.colors.primary }]}
-                >
-                  Términos de uso
-                </Text>{" "}
-                y la{" "}
-                <Text
-                  accessibilityRole="link"
-                  onPress={() => router.push("/legal/privacidad" as never)}
-                  style={[styles.legalLink, { color: theme.colors.primary }]}
-                >
-                  Política de privacidad
-                </Text>
+                <Trans
+                  i18nKey="auth.login.legal"
+                  components={{
+                    terms: (
+                      <Text
+                        accessibilityRole="link"
+                        onPress={() => router.push("/legal/terminos" as never)}
+                        style={[
+                          styles.legalLink,
+                          { color: theme.colors.primary },
+                        ]}
+                      >
+                        {t("auth.terms")}
+                      </Text>
+                    ),
+                    privacy: (
+                      <Text
+                        accessibilityRole="link"
+                        onPress={() =>
+                          router.push("/legal/privacidad" as never)
+                        }
+                        style={[
+                          styles.legalLink,
+                          { color: theme.colors.primary },
+                        ]}
+                      >
+                        {t("auth.privacy")}
+                      </Text>
+                    ),
+                  }}
+                />
               </Text>
             </Animated.View>
 
@@ -514,7 +506,7 @@ export default function LoginScreen() {
               renderToHardwareTextureAndroid={true}
             >
               <Text style={{ color: theme.colors.onSurfaceVariant }}>
-                ¿No tienes cuenta?
+                {t("auth.login.noAccount")}
               </Text>
               <TouchableOpacity
                 onPress={() => router.push("/auth/register")}
@@ -522,7 +514,7 @@ export default function LoginScreen() {
                 hitSlop={LINK_HIT_SLOP}
               >
                 <Text style={[styles.registerLink, { color: linkColor }]}>
-                  Regístrate
+                  {t("auth.login.register")}
                 </Text>
               </TouchableOpacity>
             </Animated.View>

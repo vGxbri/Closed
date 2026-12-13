@@ -15,6 +15,7 @@ import { ActivityIndicator, Text, useTheme } from "react-native-paper";
 import { useSharedValue } from "react-native-reanimated";
 import { MemberAvatar } from "../MemberAvatar";
 import { BottomSheetModal } from "./BottomSheetModal";
+import { t } from "@/lib/i18n";
 
 export interface SelectableMember {
   id?: string;
@@ -48,7 +49,7 @@ export const MemberSelectMenu: React.FC<MemberSelectMenuProps> = ({
   onSelectionChange,
   onConfirm,
   onDismiss,
-  confirmText = "Guardar",
+  confirmText = t("common.save"),
   loading = false,
   minSelection = 0,
 }) => {
@@ -131,7 +132,7 @@ export const MemberSelectMenu: React.FC<MemberSelectMenuProps> = ({
               textAlign: "center",
             }}
           >
-            No hay miembros disponibles para seleccionar.
+            {t("memberSelect.empty")}
           </Text>
         </View>
       ) : (
@@ -210,7 +211,7 @@ export const MemberSelectMenu: React.FC<MemberSelectMenuProps> = ({
               fontWeight: "600",
             }}
           >
-            Cancelar
+            {t("common.cancel")}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity

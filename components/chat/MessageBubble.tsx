@@ -25,12 +25,11 @@ import {
   UserAvatar,
 } from "@/components/ui/UserAvatar";
 import { MessageView } from "@/types/database";
+import { formatTime } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 export const formatMessageTime = (dateStr: string): string =>
-  new Date(dateStr).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  formatTime(dateStr);
 
 // El nombre toma el tono del blob del avatar: claro en modo oscuro y oscuro en modo claro, para que se lea
 const nameColorFromHue = (hue: number, dark: boolean): string =>
@@ -105,15 +104,15 @@ const ReplyQuote = React.memo(
       : theme.colors.onSurfaceVariant;
 
     const preview = (content || "").trim() || "...";
-    const name = senderName || "Usuario";
+    const name = senderName || t("common.user");
 
     return (
       <Pressable
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole="button"
-        accessibilityLabel={`En respuesta a ${name}: ${preview}`}
-        accessibilityHint="Va al mensaje original"
+        accessibilityLabel={t("chat.inReplyTo", { name, preview })}
+        accessibilityHint={t("chat.goToOriginal")}
         style={({ pressed }) => [
           s.replyQuote,
           { backgroundColor: bgColor, opacity: pressed ? 0.6 : 1 },
@@ -291,7 +290,7 @@ const MessageBubble = React.memo(
             <View
               style={[s.deletedBubble, { borderColor: theme.colors.outline }]}
               accessible
-              accessibilityLabel={`${isMine ? "Tú" : message.sender_name}: mensaje eliminado`}
+              accessibilityLabel={`${isMine ? t("common.you") : message.sender_name}: mensaje eliminado`}
             >
               <Ionicons
                 name="ban-outline"
@@ -304,7 +303,7 @@ const MessageBubble = React.memo(
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Mensaje eliminado
+                {t("chat.deleted")}
               </Text>
             </View>
             {footer}
@@ -341,9 +340,9 @@ const MessageBubble = React.memo(
         };
 
     const label = [
-      `${isMine ? "Tú" : message.sender_name}: ${message.content}`,
-      message.is_edited ? "editado" : null,
-      isSending ? "enviando" : time,
+      `${isMine ? t("common.you") : message.sender_name}: ${message.content}`,
+      message.is_edited ? t("chat.edited") : null,
+      isSending ? t("chat.sending") : time,
     ]
       .filter(Boolean)
       .join(", ");
@@ -400,10 +399,10 @@ const MessageBubble = React.memo(
                 onLongPress={handleLongPress}
                 delayLongPress={350}
                 accessibilityLabel={label}
-                accessibilityHint="Mantén pulsado para ver las opciones"
+                accessibilityHint={t("chat.longPressHint")}
                 accessibilityActions={[
-                  { name: "longpress", label: "Opciones" },
-                  { name: "reply", label: "Responder" },
+                  { name: "longpress", label: t("common.options") },
+                  { name: "reply", label: t("chat.reply") },
                 ]}
                 onAccessibilityAction={(e) => {
                   if (e.nativeEvent.actionName === "reply") onReply(message);
@@ -437,7 +436,7 @@ const MessageBubble = React.memo(
                       {message.content}
                       {message.is_edited && (
                         <Text style={[s.editedLabel, { color: metaColor }]}>
-                          {"  editado"}
+                          {`  ${t("chat.edited")}`}
                         </Text>
                       )}
                     </Text>

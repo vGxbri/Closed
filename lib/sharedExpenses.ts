@@ -3,7 +3,10 @@
  * Cálculo de saldos netos y simplificación de deudas entre miembros del grupo.
  */
 
-import { SharedExpenseWithDetails, SharedExpenseSettlement } from '../types/database';
+import {
+  SharedExpenseWithDetails,
+  SharedExpenseSettlement,
+} from "../types/database";
 
 export interface MemberBalance {
   userId: string;
@@ -20,7 +23,7 @@ export interface DebtTransfer {
 
 export function computeBalances(
   expenses: SharedExpenseWithDetails[],
-  settlements: SharedExpenseSettlement[]
+  settlements: SharedExpenseSettlement[],
 ): Map<string, MemberBalance> {
   const balances = new Map<string, MemberBalance>();
 
@@ -66,7 +69,9 @@ export function computeBalances(
   return balances;
 }
 
-export function simplifyDebts(balances: Map<string, MemberBalance>): DebtTransfer[] {
+export function simplifyDebts(
+  balances: Map<string, MemberBalance>,
+): DebtTransfer[] {
   const creditors: { userId: string; amount: number }[] = [];
   const debtors: { userId: string; amount: number }[] = [];
 
@@ -103,11 +108,4 @@ export function simplifyDebts(balances: Map<string, MemberBalance>): DebtTransfe
   return transfers;
 }
 
-export function formatCents(cents: number): string {
-  const euros = Math.abs(cents) / 100;
-  const formatted = euros.toLocaleString('es-ES', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${cents < 0 ? '-' : ''}${formatted} €`;
-}
+export { formatCents } from "@/lib/format";

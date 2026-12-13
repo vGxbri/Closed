@@ -5,6 +5,7 @@
 
 import { supabase } from "../lib/supabase";
 import { Profile } from "../types/database";
+import { t } from "@/lib/i18n";
 
 export interface SignUpCredentials {
   email: string;
@@ -57,7 +58,7 @@ export const authService = {
       method: "POST",
     });
     if (error) throw error;
-    if (!data?.ok) throw new Error("No se pudo eliminar la cuenta");
+    if (!data?.ok) throw new Error(t("account.deleteFailed.title"));
 
     // El usuario ya no existe en el servidor: basta con olvidar la sesión
     await supabase.auth.signOut({ scope: "local" });

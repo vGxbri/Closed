@@ -42,6 +42,7 @@ import { StepTitle } from "@/components/ui/StepTitle";
 import { useWidgetTone } from "@/components/widgets/visuals";
 import { bucketListService } from "@/services/bucketList.service";
 import { BucketListCategory } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 export default function CreateBucketItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -101,10 +102,10 @@ export default function CreateBucketItemScreen() {
       });
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSnackbar("Plan añadido", "success");
+      showSnackbar(t("planes.form.added"), "success");
       router.back();
     } catch {
-      setErrorMessage("Revisa la conexión e inténtalo de nuevo.");
+      setErrorMessage(t("errors.checkConnection"));
     } finally {
       setIsSaving(false);
     }
@@ -130,7 +131,7 @@ export default function CreateBucketItemScreen() {
           <View style={styles.topBar}>
             <CircleButton
               icon="close"
-              label="Cerrar"
+              label={t("common.close")}
               onPress={() => router.back()}
             />
           </View>
@@ -144,7 +145,10 @@ export default function CreateBucketItemScreen() {
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.titleWrapper}>
-                <StepTitle main="Nuevo" accent="plan" />
+                <StepTitle
+                  main={t("award.create.titleMain")}
+                  accent={t("planes.form.titleAccent")}
+                />
               </View>
 
               {/* Título con la ficha de la categoría elegida, y notas */}
@@ -174,8 +178,8 @@ export default function CreateBucketItemScreen() {
                       />
                     </SquircleView>
                     <TextInput
-                      accessibilityLabel="Qué queréis hacer"
-                      placeholder="¿Qué queréis hacer?"
+                      accessibilityLabel={t("planes.form.titleLabel")}
+                      placeholder={t("planes.form.titlePlaceholder")}
                       placeholderTextColor={theme.colors.onSurfaceVariant}
                       value={title}
                       onChangeText={setTitle}
@@ -201,8 +205,8 @@ export default function CreateBucketItemScreen() {
                     />
                     <TextInput
                       ref={notesRef}
-                      accessibilityLabel="Notas"
-                      placeholder="Notas: dónde, cuándo, un enlace… (opcional)"
+                      accessibilityLabel={t("agenda.event.notes")}
+                      placeholder={t("planes.form.notesPlaceholder")}
                       placeholderTextColor={theme.colors.onSurfaceVariant}
                       value={description}
                       onChangeText={setDescription}
@@ -219,7 +223,7 @@ export default function CreateBucketItemScreen() {
                 </SquircleView>
               </Animated.View>
 
-              <ListSection title="Categoría" delay={80}>
+              <ListSection title={t("planes.form.category")} delay={80}>
                 <View accessibilityRole="radiogroup">
                   {PLAN_CATEGORIES.map((option, index) => {
                     const selected = category === option.key;
@@ -278,8 +282,8 @@ export default function CreateBucketItemScreen() {
               </ListSection>
 
               <ListSection
-                title="Foto"
-                footer="Opcional. Sale junto al plan en la lista."
+                title={t("media.photo")}
+                footer={t("planes.form.photoFooter")}
                 delay={120}
               >
                 {imageUri ? (
@@ -289,7 +293,7 @@ export default function CreateBucketItemScreen() {
                       style={styles.preview}
                       contentFit="cover"
                       accessibilityIgnoresInvertColors
-                      accessibilityLabel="Foto del plan"
+                      accessibilityLabel={t("planes.form.photoLabel")}
                     />
                     <Pressable
                       onPress={handlePickImage}
@@ -310,7 +314,7 @@ export default function CreateBucketItemScreen() {
                           { color: theme.colors.primary },
                         ]}
                       >
-                        Cambiar foto
+                        {t("planes.form.changePhoto")}
                       </Text>
                     </Pressable>
                     <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
@@ -336,7 +340,7 @@ export default function CreateBucketItemScreen() {
                           { color: theme.colors.error },
                         ]}
                       >
-                        Quitar foto
+                        {t("profile.removePhoto")}
                       </Text>
                     </Pressable>
                   </>
@@ -360,7 +364,7 @@ export default function CreateBucketItemScreen() {
                         { color: theme.colors.primary },
                       ]}
                     >
-                      Añadir foto
+                      {t("planes.form.addPhoto")}
                     </Text>
                   </Pressable>
                 )}
@@ -370,7 +374,7 @@ export default function CreateBucketItemScreen() {
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
             <KeyboardFooter>
               <CTAButton
-                title="Añadir plan"
+                title={t("planes.add")}
                 loadingText={imageUri ? "Subiendo..." : "Guardando..."}
                 iconName="checkmark"
                 onPress={handleSave}
@@ -392,10 +396,10 @@ export default function CreateBucketItemScreen() {
 
       <ConfirmDialog
         visible={!!errorMessage}
-        title="No se pudo guardar"
+        title={t("expenses.form.saveFailed")}
         message={errorMessage ?? ""}
         type="error"
-        confirmText="OK"
+        confirmText={t("common.okUpper")}
         showCancel={false}
         onConfirm={() => setErrorMessage(null)}
         onCancel={() => setErrorMessage(null)}

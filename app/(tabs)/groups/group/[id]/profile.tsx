@@ -42,37 +42,34 @@ import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
 import { useGroupRouteId } from "@/hooks/useGroupRouteId";
-import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
+import {
+  getMemberAvatarUrl,
+  getMemberDisplayName,
+  roleLabel,
+} from "@/lib/memberProfile";
 import { groupsService, widgetsService } from "@/services";
 import { GroupMemberView } from "@/types/database";
+import { formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 // Liquid Glass solo existe en iOS 26+; en el resto los controles son superficies opacas.
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
-
-const ROLE_LABELS: Record<string, string> = {
-  owner: "Propietario",
-  admin: "Administrador",
-  member: "Miembro",
-};
 
 function formatTimeSince(dateString: string): string {
   const diffMs = Date.now() - new Date(dateString).getTime();
 
   const totalDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (totalDays < 1) return "Hoy";
-  if (totalDays === 1) return "1 día";
-  if (totalDays < 30) return `${totalDays} días`;
+  if (totalDays < 1) return t("dates.today");
+  if (totalDays < 30) return t("dates.dayCount", { count: totalDays });
 
   const months = Math.floor(totalDays / 30);
-  if (months === 1) return "1 mes";
-  if (months < 12) return `${months} meses`;
+  if (months < 12) return t("dates.monthCount", { count: months });
 
-  const years = Math.floor(months / 12);
-  return years === 1 ? "1 año" : `${years} años`;
+  return t("dates.yearCount", { count: Math.floor(months / 12) });
 }
 
 function formatJoinedDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString("es-ES", {
+  return formatDate(dateString, {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -300,9 +297,12 @@ export default function ProfileScreen() {
       // Sin alias se vuelve a usar el nombre del perfil
       await updateMyMembership({ group_display_name: next || null });
       setAliasDraft(null);
-      showSnackbar(next ? "Alias guardado" : "Alias quitado", "success");
+      showSnackbar(
+        next ? t("profile.aliasSaved") : t("profile.aliasRemoved"),
+        "success",
+      );
     } catch {
-      showSnackbar("No se pudo guardar el alias", "error");
+      showSnackbar(t("profile.aliasSaveFailed"), "error");
     } finally {
       setIsSavingAlias(false);
     }
@@ -315,7 +315,7 @@ export default function ProfileScreen() {
         await updateMyMembership({ group_avatar_url: value });
         showSnackbar(success, "success");
       } catch {
-        showSnackbar("No se pudo cambiar la foto", "error");
+        showSnackbar(t("profile.photoChangeFailed"), "error");
       } finally {
         setIsUploadingPhoto(false);
       }
@@ -336,9 +336,9 @@ export default function ProfileScreen() {
       setIsUploadingPhoto(true);
       const publicUrl = await uploadMemberAvatar(result.assets[0].uri);
       await updateMyMembership({ group_avatar_url: publicUrl });
-      showSnackbar("Foto actualizada", "success");
+      showSnackbar(t("profile.photoUpdated"), "success");
     } catch {
-      showSnackbar("No se pudo subir la foto", "error");
+      showSnackbar(t("profile.photoUploadFailed"), "error");
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -352,7 +352,7 @@ export default function ProfileScreen() {
       router.replace("/(tabs)/groups");
     } catch {
       setShowLeaveDialog(false);
-      showSnackbar("No se pudo abandonar el grupo", "error");
+      showSnackbar(t("profile.leaveFailed"), "error");
     } finally {
       setIsLeaving(false);
     }
@@ -364,11 +364,11 @@ export default function ProfileScreen() {
       setIsTransferring(true);
       await transferOwnership(transferTarget.user_id);
       showSnackbar(
-        `${getMemberDisplayName(transferTarget)} es el nuevo propietario`,
+        t("profile.newOwner", { name: getMemberDisplayName(transferTarget) }),
         "success",
       );
     } catch {
-      showSnackbar("No se pudo transferir la propiedad", "error");
+      showSnackbar(t("profile.transferFailed"), "error");
     } finally {
       setIsTransferring(false);
       setTransferTarget(null);
@@ -399,75 +399,73 @@ export default function ProfileScreen() {
 
   const displayName = myMembership
     ? getMemberDisplayName(myMembership)
-    : profile?.display_name || "Usuario";
+    : profile?.display_name || t("common.user");
   const avatarUrl = myMembership
     ? getMemberAvatarUrl(myMembership)
     : (profile?.avatar_url ?? null);
-  const roleName = ROLE_LABELS[myMembership?.role ?? "member"] ?? "Miembro";
+  const roleName = roleLabel(myMembership?.role);
 
   // group_avatar_url: null usa la foto del perfil, "" no muestra ninguna y una URL es la propia del grupo
   const groupAvatar = myMembership?.group_avatar_url;
   const hasCustomPhoto = !!groupAvatar;
   const usesProfilePhoto = groupAvatar == null && !!profile?.avatar_url;
   const photoStatus = hasCustomPhoto
-    ? "Solo de este grupo"
+    ? t("profile.photoGroupOnly")
     : usesProfilePhoto
-      ? "La de tu perfil"
-      : "Sin foto";
+      ? t("profile.photoFromProfile")
+      : t("profile.noPhoto");
 
   const photoOptions: MenuOption[] = [
     {
-      label: hasCustomPhoto ? "Elegir otra foto" : "Elegir de la galería",
+      label: hasCustomPhoto
+        ? t("profile.chooseAnotherPhoto")
+        : t("profile.chooseFromLibrary"),
       icon: "images-outline",
       action: pickPhoto,
     },
     ...(profile?.avatar_url && groupAvatar != null
       ? [
           {
-            label: "Usar la foto de mi perfil",
+            label: t("profile.useProfilePhoto"),
             icon: "person-circle-outline" as const,
-            action: () =>
-              setGroupAvatar(null, "Ahora usas la foto de tu perfil"),
+            action: () => setGroupAvatar(null, t("profile.usingProfilePhoto")),
           },
         ]
       : []),
     ...(avatarUrl
       ? [
           {
-            label: "Quitar foto",
+            label: t("profile.removePhoto"),
             icon: "trash-outline" as const,
             isDestructive: true,
-            action: () => setGroupAvatar("", "Foto quitada"),
+            action: () => setGroupAvatar("", t("profile.photoRemoved")),
           },
         ]
       : []),
   ];
 
   const joinedAt = myMembership?.joined_at;
-  const plural = (n: number, one: string, many: string) =>
-    n === 1 ? one : many;
-
   // Resumen de tu paso por el grupo en una línea: cifra destacada y texto en gris
   const timeInGroup = joinedAt ? formatTimeSince(joinedAt) : null;
   const summary: { value: string; text: string }[] = [
     ...(timeInGroup
       ? [
-          timeInGroup === "Hoy"
-            ? { value: "Desde hoy", text: "" }
-            : { value: timeInGroup, text: " en el grupo" },
+          timeInGroup === t("dates.today")
+            ? { value: t("profile.sinceToday"), text: "" }
+            : { value: timeInGroup, text: ` ${t("profile.inTheGroup")}` },
         ]
       : []),
     ...(activity
       ? [
           {
             value: String(activity.messages),
-            text: ` ${plural(activity.messages, "mensaje", "mensajes")}`,
+            text: ` ${t("profile.messagesWord", { count: activity.messages })}`,
           },
           ...(hasGallery
             ? [
                 {
                   value: String(activity.photos),
-                  text: ` ${plural(activity.photos, "foto", "fotos")}`,
+                  text: ` ${t("profile.photosWord", { count: activity.photos })}`,
                 },
               ]
             : []),
@@ -475,7 +473,9 @@ export default function ProfileScreen() {
       : []),
   ];
   const summaryLabel = [
-    joinedAt ? `Miembro desde el ${formatJoinedDate(joinedAt)}` : null,
+    joinedAt
+      ? t("profile.memberSince", { date: formatJoinedDate(joinedAt) })
+      : null,
     ...summary.slice(timeInGroup ? 1 : 0).map((item) => item.value + item.text),
   ]
     .filter(Boolean)
@@ -516,7 +516,7 @@ export default function ProfileScreen() {
               onPress={() => setShowPhotoMenu(true)}
               disabled={isUploadingPhoto}
               accessibilityRole="button"
-              accessibilityLabel="Cambiar tu foto en este grupo"
+              accessibilityLabel={t("profile.changePhotoInGroup")}
               style={({ pressed }) => ({
                 transform: [{ scale: pressed ? 0.97 : 1 }],
               })}
@@ -592,8 +592,8 @@ export default function ProfileScreen() {
           </Animated.View>
 
           <Section
-            title="Tu identidad aquí"
-            footer={`Solo la ven los miembros de ${group.name}. Tu perfil general no cambia.`}
+            title={t("profile.identityHere")}
+            footer={t("profile.identityFooter", { group: group.name })}
             delay={140}
           >
             <View style={styles.row}>
@@ -603,10 +603,10 @@ export default function ProfileScreen() {
                 color={theme.colors.primary}
               />
               <TextInput
-                accessibilityLabel="Alias en este grupo"
-                accessibilityHint="Déjalo vacío para usar el nombre de tu perfil"
+                accessibilityLabel={t("profile.aliasInGroup")}
+                accessibilityHint={t("profile.aliasHint")}
                 // Sin alias se muestra el nombre del perfil, que es el que verán los demás
-                placeholder={profile?.display_name || "Alias"}
+                placeholder={profile?.display_name || t("profile.alias")}
                 placeholderTextColor={theme.colors.onSurfaceVariant}
                 value={aliasValue}
                 onChangeText={setAliasDraft}
@@ -625,7 +625,7 @@ export default function ProfileScreen() {
                 <Pressable
                   onPress={() => setAliasDraft("")}
                   accessibilityRole="button"
-                  accessibilityLabel="Borrar el alias"
+                  accessibilityLabel={t("profile.clearAlias")}
                   hitSlop={10}
                   style={({ pressed }) => [
                     styles.clearButton,
@@ -646,7 +646,7 @@ export default function ProfileScreen() {
             <Separator />
             <ActionRow
               icon="camera-outline"
-              title="Foto"
+              title={t("media.photo")}
               value={photoStatus}
               onPress={() => setShowPhotoMenu(true)}
               disabled={isUploadingPhoto}
@@ -654,31 +654,24 @@ export default function ProfileScreen() {
           </Section>
 
           <Section
-            title="Tu sitio en el grupo"
-            footer={
-              isOwner
-                ? "Para salir del grupo, antes tienes que pasar la propiedad a otro miembro. Tú seguirás como administrador."
-                : undefined
-            }
+            title={t("profile.yourPlace")}
+            footer={isOwner ? t("profile.ownerLeaveFooter") : undefined}
             delay={200}
           >
             {isOwner ? (
               <ActionRow
                 icon="swap-horizontal-outline"
-                title="Transferir propiedad"
+                title={t("profile.transferOwnership")}
                 onPress={() =>
                   transferableMembers.length === 0
-                    ? showSnackbar(
-                        "Aún no hay otros miembros a quien pasarla",
-                        "info",
-                      )
+                    ? showSnackbar(t("profile.noOneToTransfer"), "info")
                     : setShowTransferSheet(true)
                 }
               />
             ) : (
               <ActionRow
                 icon="log-out-outline"
-                title="Abandonar grupo"
+                title={t("profile.leaveGroup")}
                 destructive
                 onPress={() => setShowLeaveDialog(true)}
               />
@@ -705,7 +698,7 @@ export default function ProfileScreen() {
             accessibilityRole="header"
             style={[styles.sheetTitle, { color: theme.colors.onSurface }]}
           >
-            Transferir propiedad
+            {t("profile.transferOwnership")}
           </Text>
           <Text
             style={[
@@ -713,7 +706,7 @@ export default function ProfileScreen() {
               { color: theme.colors.onSurfaceVariant },
             ]}
           >
-            Elige quién será el nuevo propietario.
+            {t("profile.chooseNewOwner")}
           </Text>
 
           <ScrollView
@@ -733,7 +726,7 @@ export default function ProfileScreen() {
                         setTimeout(() => setTransferTarget(member), 300);
                       }}
                       accessibilityRole="button"
-                      accessibilityLabel={`${memberName}, ${ROLE_LABELS[member.role] ?? "Miembro"}`}
+                      accessibilityLabel={`${memberName}, ${roleLabel(member.role)}`}
                       style={({ pressed }) => [
                         styles.row,
                         { opacity: pressed ? 0.55 : 1 },
@@ -761,7 +754,7 @@ export default function ProfileScreen() {
                           { color: theme.colors.onSurfaceVariant },
                         ]}
                       >
-                        {ROLE_LABELS[member.role] ?? "Miembro"}
+                        {roleLabel(member.role)}
                       </Text>
                     </Pressable>
                   </React.Fragment>
@@ -774,7 +767,7 @@ export default function ProfileScreen() {
 
       <OptionsMenu
         visible={showPhotoMenu}
-        title="Tu foto en este grupo"
+        title={t("profile.yourPhotoInGroup")}
         options={photoOptions}
         onDismiss={() => setShowPhotoMenu(false)}
         blurTarget={backgroundRef}
@@ -782,15 +775,20 @@ export default function ProfileScreen() {
 
       <ConfirmDialog
         visible={!!transferTarget}
-        title="Transferir propiedad"
+        title={t("profile.transferOwnership")}
         message={
           transferTarget
-            ? `${getMemberDisplayName(transferTarget)} será el nuevo propietario de ${group.name}. Tú pasarás a ser administrador.`
+            ? t("profile.transferConfirm", {
+                name: getMemberDisplayName(transferTarget),
+                group: group.name,
+              })
             : ""
         }
         type="warning"
-        confirmText={isTransferring ? "Transfiriendo..." : "Transferir"}
-        cancelText="Cancelar"
+        confirmText={
+          isTransferring ? "Transfiriendo..." : t("profile.transfer")
+        }
+        cancelText={t("common.cancel")}
         onConfirm={handleTransfer}
         onCancel={() => setTransferTarget(null)}
         showCancel
@@ -799,11 +797,13 @@ export default function ProfileScreen() {
 
       <ConfirmDialog
         visible={showLeaveDialog}
-        title="¿Abandonar el grupo?"
-        message={`Dejarás de ver el contenido de ${group.name}. Podrás volver a unirte con una invitación.`}
+        title={t("profile.leaveConfirm.title")}
+        message={t("profile.leaveConfirm.message", { group: group.name })}
         type="error"
-        confirmText={isLeaving ? "Saliendo..." : "Abandonar"}
-        cancelText="Cancelar"
+        confirmText={
+          isLeaving ? t("profile.leaving") : t("profile.leaveConfirm.confirm")
+        }
+        cancelText={t("common.cancel")}
         onConfirm={handleLeave}
         onCancel={() => setShowLeaveDialog(false)}
         showCancel

@@ -13,6 +13,8 @@ import React, { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { formatDate } from "@/lib/format";
+import { getFormatLocale, t } from "@/lib/i18n";
 
 interface DateTimeRowProps {
   icon?: keyof typeof Ionicons.glyphMap;
@@ -28,15 +30,15 @@ interface DateTimeRowProps {
 }
 
 const formatDateTime = (date: Date) =>
-  date.toLocaleString("es-ES", {
+  formatDate(date, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
 
-const formatDate = (date: Date) =>
-  date.toLocaleDateString("es-ES", {
+const formatDay = (date: Date) =>
+  formatDate(date, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -101,7 +103,7 @@ export function DateTimeRow({
 }: DateTimeRowProps) {
   const theme = useTheme();
   const dateOnly = mode === "date";
-  const formatted = dateOnly ? formatDate(value) : formatDateTime(value);
+  const formatted = dateOnly ? formatDay(value) : formatDateTime(value);
   const [localExpanded, setLocalExpanded] = useState(false);
   const isExpanded = expanded ?? localExpanded;
   const neutralFill = theme.dark
@@ -134,11 +136,11 @@ export function DateTimeRow({
           accessibilityHint={
             isExpanded
               ? dateOnly
-                ? "Oculta el selector de fecha"
-                : "Oculta el selector de fecha y hora"
+                ? t("dateTime.hideDate")
+                : t("dateTime.hideDateTime")
               : dateOnly
-                ? "Muestra el selector de fecha"
-                : "Muestra el selector de fecha y hora"
+                ? t("dateTime.showDate")
+                : t("dateTime.showDateTime")
           }
           accessibilityState={{ expanded: isExpanded }}
           style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}
@@ -178,7 +180,7 @@ export function DateTimeRow({
                 if (date) onChange(date);
               }}
               minimumDate={minimumDate}
-              locale="es-ES"
+              locale={getFormatLocale()}
               textColor={theme.colors.onSurface}
               themeVariant={theme.dark ? "dark" : "light"}
               accessibilityLabel={label}

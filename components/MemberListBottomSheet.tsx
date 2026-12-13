@@ -11,12 +11,15 @@ import { getMemberDisplayName } from "../lib/memberProfile";
 import { GroupMemberView } from "../types/database";
 import { MemberAvatar } from "./MemberAvatar";
 import { BottomSheetModal } from "./ui/BottomSheetModal";
+import { t } from "@/lib/i18n";
 
 // Solo los roles con permisos llevan etiqueta; "miembro" es lo normal y no hace falta decirlo
-const ROLE_LABELS: Record<string, string> = {
-  owner: "Propietario",
-  admin: "Admin",
-};
+const roleTag = (role: string) =>
+  role === "owner"
+    ? t("roles.owner")
+    : role === "admin"
+      ? t("roles.adminShort")
+      : undefined;
 
 interface MemberRowProps {
   member: GroupMemberView;
@@ -26,7 +29,7 @@ interface MemberRowProps {
 const MemberRow = React.memo<MemberRowProps>(({ member, isLast }) => {
   const theme = useTheme();
   const name = getMemberDisplayName(member);
-  const roleLabel = ROLE_LABELS[member.role];
+  const roleLabel = roleTag(member.role);
 
   return (
     <View
@@ -75,7 +78,7 @@ export const MemberListBottomSheet: React.FC<MemberListBottomSheetProps> = ({
   visible,
   onDismiss,
   members,
-  title = "Participantes",
+  title = t("agenda.event.participants"),
 }) => {
   const theme = useTheme();
   const scrollRef = useRef<ScrollView>(null);

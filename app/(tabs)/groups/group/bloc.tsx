@@ -33,9 +33,7 @@ import { useAuth, useGroup } from "@/hooks";
 import { isCached, useCachedState } from "@/lib/queryCache";
 import { notesService } from "@/services/notes.service";
 import { Note } from "@/types/database";
-
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
+import { t } from "@/lib/i18n";
 
 // Todo el texto de una nota, para buscar también dentro de ella
 const searchableText = (note: Note) =>
@@ -80,7 +78,7 @@ export default function BlocScreen() {
       const data = await notesService.getNotes(id);
       setNotes(data);
     } catch {
-      showSnackbar("No se pudieron cargar las notas", "error");
+      showSnackbar(t("bloc.loadFailed"), "error");
     } finally {
       setIsLoading(false);
     }
@@ -95,10 +93,7 @@ export default function BlocScreen() {
   const handleCreateNote = useCallback(async () => {
     if (!id || isCreating) return;
     if (!canCreateNotes) {
-      showSnackbar(
-        "Solo los administradores pueden crear notas en este grupo",
-        "info",
-      );
+      showSnackbar(t("bloc.onlyAdmins"), "info");
       return;
     }
     try {
@@ -110,7 +105,7 @@ export default function BlocScreen() {
         params: { id, noteId: note.id, isNew: "true" },
       } as any);
     } catch {
-      showSnackbar("No se pudo crear la nota", "error");
+      showSnackbar(t("bloc.createFailed"), "error");
     } finally {
       setIsCreating(false);
     }
@@ -143,7 +138,7 @@ export default function BlocScreen() {
         );
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       } catch {
-        showSnackbar("No se pudo fijar la nota", "error");
+        showSnackbar(t("bloc.pinFailed"), "error");
       }
     },
     [setNotes, showSnackbar],
@@ -157,9 +152,9 @@ export default function BlocScreen() {
       await notesService.deleteNote(target.id);
       setNotes((prev) => prev.filter((n) => n.id !== target.id));
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      showSnackbar("Nota eliminada", "success");
+      showSnackbar(t("bloc.deleted"), "success");
     } catch {
-      showSnackbar("No se pudo eliminar la nota", "error");
+      showSnackbar(t("bloc.deleteFailed"), "error");
     }
   }, [deleteTarget, setNotes, showSnackbar]);
 
@@ -175,14 +170,14 @@ export default function BlocScreen() {
   const menuOptions: MenuOption[] = menuNote
     ? [
         {
-          label: menuNote.is_pinned ? "Dejar de fijar" : "Fijar arriba",
+          label: menuNote.is_pinned ? t("bloc.unpin") : t("bloc.pin"),
           icon: menuNote.is_pinned ? "pin-outline" : "pin",
           action: () => handleTogglePin(menuNote),
         },
         ...(menuNote.created_by === user?.id || isAdmin
           ? [
               {
-                label: "Eliminar nota",
+                label: t("bloc.delete"),
                 icon: "trash-outline" as const,
                 isDestructive: true,
                 action: () => setDeleteTarget(menuNote),
@@ -212,12 +207,12 @@ export default function BlocScreen() {
         <ListEmpty
           icon="document-text-outline"
           tone="pink"
-          title="Sin notas todavía"
-          message="Listas de la compra, ideas para el viaje o lo que tengáis que recordar entre todos."
+          title={t("bloc.empty.title")}
+          message={t("bloc.empty.message")}
         >
           {canCreateNotes && (
             <CTAButton
-              title="Crear nota"
+              title={t("bloc.create")}
               iconName="add"
               onPress={handleCreateNote}
               loading={isCreating}
@@ -253,19 +248,21 @@ export default function BlocScreen() {
     return (
       <>
         {pinned.length > 0 && (
-          <ListSection title="Fijadas" aside={String(pinned.length)} delay={60}>
+          <ListSection
+            title={t("bloc.pinned")}
+            aside={String(pinned.length)}
+            delay={60}
+          >
             {renderNotes(pinned)}
           </ListSection>
         )}
         {others.length > 0 && (
           <ListSection
-            title={pinned.length > 0 ? "Notas" : "Todas"}
+            title={pinned.length > 0 ? t("bloc.notes") : t("bloc.all")}
             aside={String(others.length)}
             delay={pinned.length > 0 ? 100 : 60}
             footer={
-              pinned.length === 0 && !searchQuery
-                ? "Mantén pulsada una nota para fijarla arriba o eliminarla."
-                : undefined
+              pinned.length === 0 && !searchQuery ? t("bloc.footer") : undefined
             }
           >
             {renderNotes(others)}
@@ -295,11 +292,11 @@ export default function BlocScreen() {
         >
           <View style={styles.titleWrapper}>
             <StepTitle
-              main="Bloc de"
-              accent="notas"
+              main={t("bloc.titleMain")}
+              accent={t("bloc.titleAccent")}
               subtitle={
                 !isLoading && notes.length > 0
-                  ? plural(notes.length, "nota", "notas")
+                  ? t("bloc.noteCount", { count: notes.length })
                   : undefined
               }
             />
@@ -316,8 +313,8 @@ export default function BlocScreen() {
                 color={theme.colors.onSurfaceVariant}
               />
               <TextInput
-                accessibilityLabel="Buscar notas"
-                placeholder="Buscar"
+                accessibilityLabel={t("bloc.search")}
+                placeholder={t("common.search")}
                 placeholderTextColor={theme.colors.onSurfaceVariant}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -330,7 +327,7 @@ export default function BlocScreen() {
                 <Pressable
                   onPress={() => setSearchQuery("")}
                   accessibilityRole="button"
-                  accessibilityLabel="Borrar búsqueda"
+                  accessibilityLabel={t("common.clearSearch")}
                   hitSlop={12}
                 >
                   <Ionicons
@@ -352,7 +349,7 @@ export default function BlocScreen() {
             canCreateNotes && notes.length > 0 ? (
               <CircleButton
                 icon="create-outline"
-                label="Nueva nota"
+                label={t("bloc.new")}
                 onPress={handleCreateNote}
               />
             ) : undefined
@@ -362,7 +359,7 @@ export default function BlocScreen() {
 
       <OptionsMenu
         visible={!!menuNote}
-        title={menuNote?.title.trim() || "Sin título"}
+        title={menuNote?.title.trim() || t("common.untitled")}
         options={menuOptions}
         onDismiss={() => setMenuNote(null)}
         blurTarget={backgroundRef}
@@ -370,11 +367,13 @@ export default function BlocScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Eliminar nota"
-        message={`¿Eliminar «${deleteTarget?.title.trim() || "Sin título"}»? Desaparecerá para todo el grupo y no se puede deshacer.`}
+        title={t("bloc.delete")}
+        message={t("bloc.deleteConfirm", {
+          title: deleteTarget?.title.trim() || t("common.untitled"),
+        })}
         type="warning"
-        confirmText="Eliminar"
-        cancelText="Cancelar"
+        confirmText={t("common.delete")}
+        cancelText={t("common.cancel")}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
         blurTargetRef={backgroundRef}

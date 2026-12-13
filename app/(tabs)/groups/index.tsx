@@ -31,6 +31,7 @@ import { SUPPORT_EMAIL } from "@/constants/legal";
 import { useAuth, useGroups } from "@/hooks";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { GroupWithDetails } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 const CARD_GAP = 14;
 const COVER_HEIGHT = 124;
@@ -143,8 +144,8 @@ const GroupCardItem = React.memo<GroupCardItemProps>(
                     ]}
                   >
                     {group.my_role === "owner"
-                      ? "Propietario"
-                      : "Administrador"}
+                      ? t("roles.owner")
+                      : t("roles.admin")}
                   </Text>
                 </View>
               )}
@@ -250,11 +251,11 @@ export default function GroupsScreen() {
   const openAddMenu = () =>
     setMenu({
       visible: true,
-      title: "Añadir grupo",
+      title: t("groups.add"),
       options: [
-        { label: "Crear grupo", icon: "add", action: handleCreateGroup },
+        { label: t("groups.create"), icon: "add", action: handleCreateGroup },
         {
-          label: "Unirse con código",
+          label: t("groups.joinWithCode"),
           icon: "qr-code-outline",
           action: handleJoinGroup,
         },
@@ -266,42 +267,42 @@ export default function GroupsScreen() {
   const openPrivacy = () => router.push("/legal/privacidad" as any);
   const contactSupport = () =>
     Linking.openURL(
-      `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Ayuda con Closed")}`,
+      `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(t("account.supportSubject"))}`,
     );
 
   const openMoreMenu = () =>
     setMenu({
       visible: true,
-      title: "Opciones",
+      title: t("common.options"),
       options: [
         {
-          label: "Usuarios bloqueados",
+          label: t("account.blockedUsers"),
           icon: "ban-outline",
           action: openBlockedUsers,
         },
         {
-          label: "Términos de uso",
+          label: t("auth.terms"),
           icon: "document-text-outline",
           action: openTerms,
         },
         {
-          label: "Política de privacidad",
+          label: t("auth.privacy"),
           icon: "shield-checkmark-outline",
           action: openPrivacy,
         },
         {
-          label: "Contactar con soporte",
+          label: t("account.contactSupport"),
           icon: "mail-outline",
           action: contactSupport,
         },
         {
-          label: "Cerrar sesión",
+          label: t("account.signOut"),
           icon: "log-out-outline",
           action: () => setShowSignOutDialog(true),
           isDestructive: true,
         },
         {
-          label: "Eliminar cuenta",
+          label: t("account.delete"),
           icon: "trash-outline",
           action: () => setDeleteStep("confirm"),
           isDestructive: true,
@@ -310,8 +311,8 @@ export default function GroupsScreen() {
     });
 
   const subtitle = isLoading
-    ? "Cargando..."
-    : `${groups.length} grupo${groups.length !== 1 ? "s" : ""}`;
+    ? t("common.loading")
+    : t("groups.count", { count: groups.length });
 
   const skeletonCards = useMemo(
     () =>
@@ -354,7 +355,7 @@ export default function GroupsScreen() {
               >
                 <View>
                   <Text style={[styles.title, { color: theme.colors.primary }]}>
-                    Tus Grupos
+                    {t("groups.title")}
                   </Text>
                   <Text
                     style={[
@@ -370,7 +371,7 @@ export default function GroupsScreen() {
                   <Pressable
                     onPress={openAddMenu}
                     accessibilityRole="button"
-                    accessibilityLabel="Añadir grupo"
+                    accessibilityLabel={t("groups.add")}
                     style={({ pressed }) => [
                       {
                         opacity: pressed ? 0.7 : 1,
@@ -400,7 +401,7 @@ export default function GroupsScreen() {
                   <Pressable
                     onPress={openMoreMenu}
                     accessibilityRole="button"
-                    accessibilityLabel="Más opciones"
+                    accessibilityLabel={t("common.moreOptions")}
                     style={({ pressed }) => [
                       {
                         opacity: pressed ? 0.7 : 1,
@@ -478,7 +479,7 @@ export default function GroupsScreen() {
                 <Text
                   style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
                 >
-                  Comienza tu legado
+                  {t("groups.empty.title")}
                 </Text>
                 <Text
                   style={[
@@ -486,7 +487,7 @@ export default function GroupsScreen() {
                     { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  Crea un grupo para empezar a nominar y premiar a tus amigos.
+                  {t("groups.empty.message")}
                 </Text>
 
                 <Pressable
@@ -517,7 +518,7 @@ export default function GroupsScreen() {
                         { color: theme.colors.onPrimary },
                       ]}
                     >
-                      Crear un grupo
+                      {t("groups.empty.cta")}
                     </Text>
                   </SquircleView>
                 </Pressable>
@@ -561,45 +562,48 @@ export default function GroupsScreen() {
               color: theme.colors.primary,
             }}
           >
-            Tus Grupos
+            {t("groups.title")}
           </Stack.Title>
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Menu icon="plus" accessibilityLabel="Añadir grupo">
+            <Stack.Toolbar.Menu
+              icon="plus"
+              accessibilityLabel={t("groups.add")}
+            >
               <Stack.Toolbar.MenuAction
                 icon="plus.circle"
                 onPress={handleCreateGroup}
               >
-                Crear grupo
+                {t("groups.create")}
               </Stack.Toolbar.MenuAction>
               <Stack.Toolbar.MenuAction icon="qrcode" onPress={handleJoinGroup}>
-                Unirse con código
+                {t("groups.joinWithCode")}
               </Stack.Toolbar.MenuAction>
             </Stack.Toolbar.Menu>
             <Stack.Toolbar.Menu
               icon="ellipsis"
-              accessibilityLabel="Más opciones"
+              accessibilityLabel={t("common.moreOptions")}
             >
               <Stack.Toolbar.Menu inline>
                 <Stack.Toolbar.MenuAction
                   icon="nosign"
                   onPress={openBlockedUsers}
                 >
-                  Usuarios bloqueados
+                  {t("account.blockedUsers")}
                 </Stack.Toolbar.MenuAction>
                 <Stack.Toolbar.MenuAction icon="doc.text" onPress={openTerms}>
-                  Términos de uso
+                  {t("auth.terms")}
                 </Stack.Toolbar.MenuAction>
                 <Stack.Toolbar.MenuAction
                   icon="hand.raised"
                   onPress={openPrivacy}
                 >
-                  Política de privacidad
+                  {t("auth.privacy")}
                 </Stack.Toolbar.MenuAction>
                 <Stack.Toolbar.MenuAction
                   icon="envelope"
                   onPress={contactSupport}
                 >
-                  Contactar con soporte
+                  {t("account.contactSupport")}
                 </Stack.Toolbar.MenuAction>
               </Stack.Toolbar.Menu>
               {/* Submenú en línea: iOS lo separa con una línea del resto */}
@@ -609,14 +613,14 @@ export default function GroupsScreen() {
                   destructive
                   onPress={() => setShowSignOutDialog(true)}
                 >
-                  Cerrar sesión
+                  {t("account.signOut")}
                 </Stack.Toolbar.MenuAction>
                 <Stack.Toolbar.MenuAction
                   icon="trash"
                   destructive
                   onPress={() => setDeleteStep("confirm")}
                 >
-                  Eliminar cuenta
+                  {t("account.delete")}
                 </Stack.Toolbar.MenuAction>
               </Stack.Toolbar.Menu>
             </Stack.Toolbar.Menu>
@@ -636,11 +640,11 @@ export default function GroupsScreen() {
 
       <ConfirmDialog
         visible={showSignOutDialog}
-        title="¿Cerrar sesión?"
-        message="Tendrás que volver a iniciar sesión para acceder a tus grupos."
+        title={t("account.signOutConfirm.title")}
+        message={t("account.signOutConfirm.message")}
         type="error"
-        confirmText="Cerrar sesión"
-        cancelText="Cancelar"
+        confirmText={t("account.signOut")}
+        cancelText={t("common.cancel")}
         onConfirm={() => signOut()}
         onCancel={() => setShowSignOutDialog(false)}
         blurTargetRef={backgroundRef}
@@ -648,11 +652,11 @@ export default function GroupsScreen() {
 
       <ConfirmDialog
         visible={deleteStep === "confirm"}
-        title="¿Eliminar tu cuenta?"
-        message="Se borrarán tu perfil y todo lo que hayas creado o subido: mensajes, fotos, eventos, notas, gastos que pagaste y votos. Los grupos de los que eres propietario pasarán a otro miembro, y si no queda nadie se borrarán. No se puede deshacer."
+        title={t("account.deleteConfirm.title")}
+        message={t("account.deleteConfirm.message")}
         type="error"
-        confirmText="Eliminar cuenta"
-        cancelText="Cancelar"
+        confirmText={t("account.delete")}
+        cancelText={t("common.cancel")}
         onConfirm={handleDeleteAccount}
         onCancel={() =>
           setDeleteStep((step) => (step === "confirm" ? null : step))
@@ -662,8 +666,8 @@ export default function GroupsScreen() {
 
       <ConfirmDialog
         visible={deleteStep === "deleting"}
-        title="Eliminando tu cuenta…"
-        message="Esto puede tardar unos segundos. No cierres la app."
+        title={t("account.deleting.title")}
+        message={t("account.deleting.message")}
         type="info"
         showCancel={false}
         onCancel={() => {}}
@@ -672,11 +676,11 @@ export default function GroupsScreen() {
 
       <ConfirmDialog
         visible={deleteStep === "error"}
-        title="No se pudo eliminar la cuenta"
-        message="Comprueba tu conexión e inténtalo de nuevo. Tu cuenta sigue activa."
+        title={t("account.deleteFailed.title")}
+        message={t("account.deleteFailed.message")}
         type="error"
         showCancel={false}
-        confirmText="Entendido"
+        confirmText={t("common.gotIt")}
         onConfirm={() => {}}
         onCancel={() => setDeleteStep(null)}
         blurTargetRef={backgroundRef}

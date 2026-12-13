@@ -18,21 +18,23 @@ import {
   IconName,
 } from "@/constants/icons";
 import { Award } from "@/types/database";
+import { formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 const ICON_SIZE = 36;
 // El separador nace tras el icono: margen de la fila + icono + hueco
 const ROW_SEPARATOR_INSET = 16 + ICON_SIZE + 12;
 
-const VOTE_TYPE_LABELS: Record<string, string> = {
-  person: "Personas",
-  photo: "Fotos",
-  video: "Vídeos",
-  audio: "Audios",
-  text: "Textos",
-};
+const VOTE_TYPES = ["person", "photo", "video", "audio", "text"] as const;
 
-const plural = (count: number, one: string, many: string) =>
-  count === 1 ? one : many;
+const voteTypeLabel = (type: string) =>
+  t(
+    `award.voteTypes.${
+      (VOTE_TYPES as readonly string[]).includes(type)
+        ? (type as (typeof VOTE_TYPES)[number])
+        : "person"
+    }.label`,
+  );
 
 /** Tiempo que le queda a un plazo, como en la tarjeta del widget en el inicio del grupo. */
 export function formatTimeLeft(endsAt: string | null): string | null {
@@ -41,31 +43,30 @@ export function formatTimeLeft(endsAt: string | null): string | null {
   const hours = Math.floor(
     (new Date(endsAt).getTime() - Date.now()) / (60 * 60 * 1000),
   );
-  if (hours < 0) return "Cerrándose";
-  if (hours < 1) return "Queda menos de 1 hora";
-  if (hours < 24) return `${plural(hours, "Queda", "Quedan")} ${hours} h`;
+  if (hours < 0) return t("time.closing");
+  if (hours < 1) return t("time.lessThanHourLeft");
+  if (hours < 24) return t("time.hoursLeft", { count: hours });
 
-  const days = Math.floor(hours / 24);
-  return `${plural(days, "Queda", "Quedan")} ${days} ${plural(days, "día", "días")}`;
+  return t("time.daysLeft", { count: Math.floor(hours / 24) });
 }
 
 // Segunda línea de la fila: tipo de voto y el plazo, o la fecha en que terminó
 function awardMeta(award: Award): string {
-  const parts = [VOTE_TYPE_LABELS[award.vote_type] ?? "Personas"];
+  const parts = [voteTypeLabel(award.vote_type)];
 
   if (award.status === "voting") {
-    parts.push(formatTimeLeft(award.voting_end_at) ?? "Votación abierta");
+    parts.push(formatTimeLeft(award.voting_end_at) ?? t("time.votingOpen"));
   } else if (award.status === "nominations") {
     parts.push(
-      formatTimeLeft(award.nominations_end_at) ?? "Nominaciones abiertas",
+      formatTimeLeft(award.nominations_end_at) ?? t("award.nominationsOpen"),
     );
   } else if (award.status === "draft") {
-    parts.push("Sin publicar");
+    parts.push(t("award.unpublished"));
   } else if (award.status === "completed") {
     const closedAt = award.completed_at ?? award.voting_end_at;
     if (closedAt) {
       parts.push(
-        new Date(closedAt).toLocaleDateString("es-ES", {
+        formatDate(closedAt, {
           day: "numeric",
           month: "short",
         }),

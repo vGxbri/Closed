@@ -19,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { GrainyGradient } from "@/components/premade/organisms/grainy-gradient";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useAuth } from "@/hooks";
+import { t } from "@/lib/i18n";
 
 export default function TheSplit() {
   const router = useRouter();
@@ -69,14 +70,14 @@ export default function TheSplit() {
               <View
                 accessible
                 accessibilityRole="header"
-                accessibilityLabel="Bienvenido a Closed"
+                accessibilityLabel={t("welcome.label")}
                 style={styles.welcome}
               >
                 <Text
                   maxFontSizeMultiplier={1.4}
                   style={[styles.welcomeText, { color: theme.colors.primary }]}
                 >
-                  Bienvenido a
+                  {t("welcome.main")}
                 </Text>
                 <Image
                   source={
@@ -100,7 +101,7 @@ export default function TheSplit() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Tu círculo, tus reglas.
+                {t("welcome.tagline")}
               </Text>
             </Animated.View>
 
@@ -109,15 +110,15 @@ export default function TheSplit() {
               style={styles.actions}
             >
               <CTAButton
-                title="Crear grupo"
-                description="Empieza algo nuevo con tu gente"
+                title={t("createGroup.create")}
+                description={t("welcome.createDescription")}
                 iconName="add"
                 onPress={() => router.push("/createGroup")}
               />
 
               <CTAButton
-                title="Unirme a un grupo"
-                description="Tengo un código de invitación"
+                title={t("welcome.join")}
+                description={t("welcome.joinDescription")}
                 iconName="arrow-forward"
                 backgroundColor={theme.colors.surfaceVariant}
                 textColor={theme.colors.onSurface}
@@ -142,7 +143,7 @@ export default function TheSplit() {
                 <Text
                   style={[styles.logoutText, { color: theme.colors.error }]}
                 >
-                  Cerrar sesión
+                  {t("account.signOut")}
                 </Text>
               </Pressable>
             </Animated.View>
@@ -151,10 +152,10 @@ export default function TheSplit() {
 
         <ConfirmDialog
           visible={showLogoutModal}
-          title="Cerrar Sesión"
-          message="¿Estás seguro de que quieres cerrar tu sesión?"
-          confirmText="Salir"
-          cancelText="Cancelar"
+          title={t("welcome.signOutTitle")}
+          message={t("welcome.signOutMessage")}
+          confirmText={t("welcome.signOutConfirm")}
+          cancelText={t("common.cancel")}
           type="error"
           onConfirm={handleLogout}
           onCancel={() => setShowLogoutModal(false)}

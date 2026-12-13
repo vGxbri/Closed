@@ -21,6 +21,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { FullWindowOverlay } from "react-native-screens";
+import { t } from "@/lib/i18n";
 
 // Medidas públicas: las pantallas que anclan algo sobre el teclado las usan para dejarle hueco
 export const KEYBOARD_DISMISS_SIZE = 44;
@@ -101,7 +102,7 @@ export function KeyboardDismissButton() {
             <Pressable
               onPress={Keyboard.dismiss}
               accessibilityRole="button"
-              accessibilityLabel="Ocultar teclado"
+              accessibilityLabel={t("common.hideKeyboard")}
               hitSlop={6}
               style={styles.pressable}
             >
@@ -112,7 +113,7 @@ export function KeyboardDismissButton() {
           <Pressable
             onPress={Keyboard.dismiss}
             accessibilityRole="button"
-            accessibilityLabel="Ocultar teclado"
+            accessibilityLabel={t("common.hideKeyboard")}
             hitSlop={6}
             style={[
               styles.button,

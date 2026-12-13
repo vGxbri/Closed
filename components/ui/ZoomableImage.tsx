@@ -16,6 +16,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { t } from "@/lib/i18n";
 
 const MAX_SCALE = 5;
 const DOUBLE_TAP_SCALE = 2.5;
@@ -189,7 +190,7 @@ export function ZoomableImage({
         accessible
         accessibilityRole="image"
         accessibilityLabel={accessibilityLabel}
-        accessibilityHint="Pellizca o toca dos veces para hacer zoom"
+        accessibilityHint={t("media.zoomHint")}
         onAccessibilityTap={onTap}
       >
         <Animated.View style={[styles.content, style]}>

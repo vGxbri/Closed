@@ -15,6 +15,7 @@ import { useWidgetTone, WidgetWatermark } from "@/components/widgets/visuals";
 import { DebtTransfer, formatCents, MemberBalance } from "@/lib/sharedExpenses";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { GroupMemberView, SharedExpenseWithDetails } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 const AVATAR_SIZE = 36;
 const PAIR_AVATAR_SIZE = 26;
@@ -121,9 +122,9 @@ export function memberName(
   members: GroupMemberView[],
   userId: string,
   currentUserId?: string,
-  fallback = "Alguien",
+  fallback = t("common.someone"),
 ): string {
-  if (userId === currentUserId) return "Tú";
+  if (userId === currentUserId) return t("common.you");
   const member = members.find((m) => m.user_id === userId);
   return member ? getMemberDisplayName(member) : fallback;
 }
@@ -179,19 +180,21 @@ export const ExpenseRow = React.memo<ExpenseRowProps>(
 
     const isMine = expense.paid_by === currentUserId;
     const payerName = isMine
-      ? "Tú"
+      ? t("common.you")
       : memberName(
           members,
           expense.paid_by,
           currentUserId,
-          expense.payer?.display_name || "Alguien",
+          expense.payer?.display_name || t("common.someone"),
         );
     const splitCount = expense.splits.length;
     const myShare = shareOf(expense, currentUserId);
 
-    const meta = `${isMine ? "Pagaste tú" : `Pagó ${payerName}`} · ${splitCount} ${
-      splitCount === 1 ? "persona" : "personas"
-    }`;
+    const meta = `${
+      isMine
+        ? t("expenses.row.youPaid")
+        : t("expenses.form.paidByName", { name: payerName })
+    } · ${t("expenses.row.people", { count: splitCount })}`;
 
     return (
       <Pressable
@@ -199,9 +202,11 @@ export const ExpenseRow = React.memo<ExpenseRowProps>(
         onLongPress={() => onPress(expense)}
         accessibilityRole="button"
         accessibilityLabel={`${expense.description}, ${formatCents(expense.amount_cents)}. ${meta}${
-          myShare !== null ? `. Tu parte: ${formatCents(myShare)}` : ""
+          myShare !== null
+            ? `. ${t("expenses.row.yourShare", { amount: formatCents(myShare) })}`
+            : ""
         }`}
-        accessibilityHint="Abre las opciones del gasto"
+        accessibilityHint={t("expenses.row.optionsHint")}
         style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}
       >
         <MemberAvatar
@@ -267,13 +272,13 @@ export const BalanceRow = React.memo<BalanceRowProps>(
     const status =
       net > 0
         ? isMe
-          ? "Te deben"
-          : "Le deben"
+          ? t("expenses.youAreOwed")
+          : t("expenses.row.isOwed")
         : net < 0
           ? isMe
-            ? "Debes"
-            : "Debe"
-          : "En paz";
+            ? t("expenses.youOwe")
+            : t("expenses.row.owes")
+          : t("expenses.row.even");
     const amountColor =
       net > 0
         ? green.text
@@ -285,7 +290,7 @@ export const BalanceRow = React.memo<BalanceRowProps>(
     return (
       <View
         accessible
-        accessibilityLabel={`${name}${isMe ? " (tú)" : ""}: ${status}${
+        accessibilityLabel={`${name}${isMe ? ` ${t("common.youParenthesis")}` : ""}: ${status}${
           net !== 0 ? ` ${formatCents(Math.abs(net))}` : ""
         }`}
         style={styles.row}
@@ -301,7 +306,7 @@ export const BalanceRow = React.memo<BalanceRowProps>(
             numberOfLines={1}
           >
             {name}
-            {isMe ? " (tú)" : ""}
+            {isMe ? ` ${t("common.youParenthesis")}` : ""}
           </Text>
           <Text
             style={[
@@ -350,10 +355,10 @@ export const SettlementRow = React.memo<SettlementRowProps>(
     const toName = memberName(members, debt.toUserId, currentUserId);
     const title =
       debt.fromUserId === currentUserId
-        ? `Pagas a ${toName}`
+        ? t("expenses.row.youPay", { to: toName })
         : debt.toUserId === currentUserId
-          ? `${fromName} te paga`
-          : `${fromName} paga a ${toName}`;
+          ? t("expenses.row.paysYou", { from: fromName })
+          : t("expenses.row.pays", { from: fromName, to: toName });
     const amount = formatCents(debt.amountCents);
 
     return (
@@ -418,7 +423,7 @@ export const SettlementRow = React.memo<SettlementRowProps>(
           >
             <Ionicons name="checkmark" size={16} color={green.text} />
             <Text style={[styles.settleText, { color: green.text }]}>
-              {isSettling ? "Guardando" : "Pagado"}
+              {isSettling ? t("expenses.row.saving") : t("expenses.row.paid")}
             </Text>
           </Pressable>
         )}

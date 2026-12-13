@@ -4,6 +4,7 @@
  */
 
 import * as Linking from "expo-linking";
+import { t } from "@/lib/i18n";
 
 export function normalizeInviteCode(code: string | string[] | undefined): string | null {
   const raw = Array.isArray(code) ? code[0] : code;
@@ -24,13 +25,13 @@ export function getInviteShareMessage(groupName: string, inviteCode: string): st
   const url = getGroupInviteUrl(code);
 
   return [
-    `Únete al grupo "${groupName}" en Closed.`,
+    t("invite.message.intro", { name: groupName }),
     "",
-    `Código: ${code}`,
+    t("invite.message.code", { code }),
     "",
-    "Si tienes la app instalada, abre este enlace:",
+    t("invite.message.openLink"),
     url,
     "",
-    "Si el enlace no abre la app, ve a Closed → Unirse a un grupo e introduce el código.",
+    t("invite.message.fallback"),
   ].join("\n");
 }

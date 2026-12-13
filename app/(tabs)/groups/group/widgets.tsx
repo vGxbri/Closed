@@ -33,6 +33,8 @@ import {
 import { useGroup } from "@/hooks";
 import { widgetsService } from "@/services/widgets.service";
 import { Widget } from "@/types/database";
+import { t } from "@/lib/i18n";
+import { widgetName, widgetSubtitle } from "@/lib/widgetText";
 
 interface WidgetCatalogCardProps {
   widget: Widget;
@@ -84,9 +86,9 @@ const WidgetCatalogCard = React.memo<WidgetCatalogCardProps>(
               style={[styles.cardName, { color: theme.colors.onSurface }]}
               numberOfLines={1}
             >
-              {widget.name}
+              {widgetName(widget)}
             </Text>
-            {!!widget.subtitle && (
+            {!!widgetSubtitle(widget) && (
               <Text
                 style={[
                   styles.cardSubtitle,
@@ -94,7 +96,7 @@ const WidgetCatalogCard = React.memo<WidgetCatalogCardProps>(
                 ]}
                 numberOfLines={1}
               >
-                {widget.subtitle}
+                {widgetSubtitle(widget)}
               </Text>
             )}
           </View>
@@ -104,7 +106,9 @@ const WidgetCatalogCard = React.memo<WidgetCatalogCardProps>(
             disabled={isToggling}
             accessibilityRole="button"
             accessibilityLabel={
-              isActive ? `Quitar ${widget.name}` : `Añadir ${widget.name}`
+              isActive
+                ? t("widgetsScreen.removeName", { name: widgetName(widget) })
+                : t("widgetsScreen.addName", { name: widgetName(widget) })
             }
             accessibilityState={{ busy: isToggling }}
             hitSlop={8}
@@ -130,7 +134,7 @@ const WidgetCatalogCard = React.memo<WidgetCatalogCardProps>(
                   color={actionColor}
                 />
                 <Text style={[styles.actionText, { color: actionColor }]}>
-                  {isActive ? "Quitar" : "Añadir"}
+                  {isActive ? t("widgetsScreen.remove") : t("common.add")}
                 </Text>
               </>
             )}
@@ -254,7 +258,7 @@ export default function ExploreWidgetsScreen() {
       );
       setActiveWidgetIds(activeIds);
     } catch {
-      showSnackbar("Error al cargar los widgets", "error");
+      showSnackbar(t("widgetsScreen.loadFailed"), "error");
     } finally {
       setIsLoading(false);
     }
@@ -272,11 +276,13 @@ export default function ExploreWidgetsScreen() {
       if (isCurrentlyActive) {
         setDialogConfig({
           visible: true,
-          title: "Quitar Widget",
-          message: `¿Quieres quitar "${widget.name}" de este grupo? Los datos asociados no se eliminarán.`,
+          title: t("widgetsScreen.removeConfirm.title"),
+          message: t("widgetsScreen.removeConfirm.message", {
+            name: widgetName(widget),
+          }),
           type: "warning",
-          confirmText: "Quitar",
-          cancelText: "Cancelar",
+          confirmText: t("widgetsScreen.remove"),
+          cancelText: t("common.cancel"),
           onConfirm: async () => {
             hideDialog();
             try {
@@ -287,9 +293,12 @@ export default function ExploreWidgetsScreen() {
                 next.delete(widget.id);
                 return next;
               });
-              showSnackbar(`"${widget.name}" eliminado del grupo`, "success");
+              showSnackbar(
+                t("widgetsScreen.removed", { name: widgetName(widget) }),
+                "success",
+              );
             } catch {
-              showSnackbar("Error al quitar el widget", "error");
+              showSnackbar(t("widgetsScreen.removeFailed"), "error");
             } finally {
               setTogglingIds((prev) => {
                 const next = new Set(prev);
@@ -304,9 +313,12 @@ export default function ExploreWidgetsScreen() {
           setTogglingIds((prev) => new Set(prev).add(widget.id));
           await widgetsService.addWidgetToGroup(id, widget.id);
           setActiveWidgetIds((prev) => new Set(prev).add(widget.id));
-          showSnackbar(`"${widget.name}" añadido al grupo`, "success");
+          showSnackbar(
+            t("widgetsScreen.added", { name: widgetName(widget) }),
+            "success",
+          );
         } catch {
-          showSnackbar("Error al añadir el widget", "error");
+          showSnackbar(t("widgetsScreen.addFailed"), "error");
         } finally {
           setTogglingIds((prev) => {
             const next = new Set(prev);
@@ -339,12 +351,12 @@ export default function ExploreWidgetsScreen() {
       <StatusView
         icon="lock-closed"
         color={theme.colors.onSurfaceVariant}
-        title="Sin acceso"
-        message="Solo los administradores pueden gestionar widgets."
+        title={t("groupSettings.noAccess.title")}
+        message={t("widgetsScreen.onlyAdmins")}
         onClose={() => router.back()}
       >
         <CTAButton
-          title="Volver"
+          title={t("common.goBack")}
           iconName="arrow-back"
           onPress={() => router.back()}
         />
@@ -362,7 +374,7 @@ export default function ExploreWidgetsScreen() {
           <View style={styles.topBar}>
             <CircleButton
               icon="close"
-              label="Cerrar"
+              label={t("common.close")}
               onPress={() => router.back()}
             />
           </View>
@@ -375,9 +387,9 @@ export default function ExploreWidgetsScreen() {
             showsVerticalScrollIndicator={false}
           >
             <StepTitle
-              main="Explora los"
+              main={t("widgetsScreen.titleMain")}
               accent="widgets"
-              subtitle="Añade o quita widgets para organizar el grupo a vuestra manera."
+              subtitle={t("widgetsScreen.subtitle")}
             />
 
             {isLoading ? (
@@ -390,7 +402,7 @@ export default function ExploreWidgetsScreen() {
               <>
                 {activeWidgets.length > 0 && (
                   <Section
-                    title="Activos"
+                    title={t("widgetsScreen.active")}
                     count={activeWidgets.length}
                     delay={80}
                   >
@@ -409,7 +421,7 @@ export default function ExploreWidgetsScreen() {
 
                 {availableWidgets.length > 0 && (
                   <Section
-                    title="Disponibles"
+                    title={t("widgetsScreen.available")}
                     count={availableWidgets.length}
                     delay={activeWidgets.length > 0 ? 160 : 80}
                   >

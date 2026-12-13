@@ -27,7 +27,6 @@ import {
   EventRow,
   formatDayForReader,
   formatDayTitle,
-  plural,
 } from "@/components/agenda/AgendaRows";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { FloatingTopBar, TOP_BAR_HEIGHT } from "@/components/ui/FloatingTopBar";
@@ -49,6 +48,7 @@ import {
   CalendarWeekBar,
   getMondayBasedOffset,
 } from "@/lib/calendarMonthLayout";
+import { formatMonthName, weekdayInitials } from "@/lib/format";
 import { isCached, readCache, writeCache } from "@/lib/queryCache";
 import { realtimeChannel } from "@/lib/realtime";
 import { eventsService } from "@/services/events.service";
@@ -56,22 +56,7 @@ import {
   CalendarEventWithDetails,
   GalleryImageWithUser,
 } from "@/types/database";
-
-const DAYS_ES = ["L", "M", "X", "J", "V", "S", "D"];
-const MONTHS_ES = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
-];
+import { t } from "@/lib/i18n";
 
 const MARKER_STEP = CALENDAR_EVENT_MARKER_SIZE + CALENDAR_EVENT_MARKER_GAP;
 const BASE_ROW_HEIGHT = 46;
@@ -150,9 +135,9 @@ const CalendarGrid = React.memo<CalendarGridProps>(
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          {DAYS_ES.map((d) => (
+          {weekdayInitials().map((d, index) => (
             <Text
-              key={d}
+              key={index}
               style={[
                 styles.dayHeaderText,
                 { color: theme.colors.onSurfaceVariant },
@@ -201,8 +186,8 @@ const CalendarGrid = React.memo<CalendarGridProps>(
                       style={styles.dayCell}
                       onPress={() => onSelectDate(date)}
                       accessibilityRole="button"
-                      accessibilityLabel={`${today ? "Hoy, " : ""}${formatDayForReader(date)}${
-                        hasEvents ? ", con eventos" : ""
+                      accessibilityLabel={`${today ? `${t("dates.today")}, ` : ""}${formatDayForReader(date)}${
+                        hasEvents ? `, ${t("agenda.withEvents")}` : ""
                       }`}
                       accessibilityState={{ selected }}
                     >
@@ -305,7 +290,7 @@ const DayPhotos = React.memo<DayPhotosProps>(({ photos }) => {
 
   return (
     <ListSection
-      title="Fotos de este día"
+      title={t("agenda.dayPhotos")}
       aside={String(photos.length)}
       delay={120}
     >
@@ -313,7 +298,7 @@ const DayPhotos = React.memo<DayPhotosProps>(({ photos }) => {
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.photosScroll}
-        accessibilityLabel={plural(photos.length, "foto", "fotos")}
+        accessibilityLabel={t("home.archivo.photos", { count: photos.length })}
       >
         {photos.map((photo) => (
           <SquircleView
@@ -395,7 +380,7 @@ export default function CalendarScreen() {
       setEvents(data);
       writeCache(`calendar:${id}:${currentYear}-${currentMonth}`, data);
     } catch {
-      showSnackbar("No se pudieron cargar los eventos", "error");
+      showSnackbar(t("agenda.loadFailed"), "error");
     } finally {
       setIsLoading(false);
     }
@@ -415,7 +400,7 @@ export default function CalendarScreen() {
         const data = await eventsService.getEventsForDate(id, selectedDate);
         setDayEvents(data);
       } catch {
-        showSnackbar("No se pudieron cargar los eventos del día", "error");
+        showSnackbar(t("agenda.dayLoadFailed"), "error");
       } finally {
         setIsLoadingDayEvents(false);
       }
@@ -527,10 +512,7 @@ export default function CalendarScreen() {
 
   const handleCreateEvent = useCallback(() => {
     if (!canCreateEvents) {
-      showSnackbar(
-        "Solo los administradores pueden crear eventos en este grupo",
-        "info",
-      );
+      showSnackbar(t("agenda.onlyAdmins"), "info");
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -564,7 +546,7 @@ export default function CalendarScreen() {
         title={dayTitle}
         aside={
           dayEvents.length > 0
-            ? plural(dayEvents.length, "evento", "eventos")
+            ? t("agenda.eventCount", { count: dayEvents.length })
             : undefined
         }
         delay={80}
@@ -590,7 +572,7 @@ export default function CalendarScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Sin eventos este día
+                {t("agenda.noEventsDay")}
               </Text>
             </View>
             {canCreateEvents && (
@@ -599,7 +581,9 @@ export default function CalendarScreen() {
                 <Pressable
                   onPress={handleCreateEvent}
                   accessibilityRole="button"
-                  accessibilityLabel={`Añadir evento el ${formatDayForReader(selectedDate)}`}
+                  accessibilityLabel={t("agenda.addEventOn", {
+                    date: formatDayForReader(selectedDate),
+                  })}
                   style={({ pressed }) => [
                     styles.emptyRow,
                     { opacity: pressed ? 0.55 : 1 },
@@ -613,7 +597,7 @@ export default function CalendarScreen() {
                   <Text
                     style={[styles.addText, { color: theme.colors.primary }]}
                   >
-                    Añadir evento
+                    {t("agenda.addEvent")}
                   </Text>
                 </Pressable>
               </>
@@ -639,7 +623,10 @@ export default function CalendarScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.titleWrapper}>
-          <StepTitle main="Agenda del" accent="grupo" />
+          <StepTitle
+            main={t("agenda.titleMain")}
+            accent={t("agenda.titleAccent")}
+          />
         </View>
 
         {isLoading ? (
@@ -666,14 +653,14 @@ export default function CalendarScreen() {
                       { color: theme.colors.onSurface },
                     ]}
                   >
-                    {MONTHS_ES[currentMonth]}{" "}
+                    {formatMonthName(currentMonth)}{" "}
                     <Text style={{ color: coral.text }}>{currentYear}</Text>
                   </Text>
                   {!isOnToday && (
                     <Pressable
                       onPress={goToToday}
                       accessibilityRole="button"
-                      accessibilityLabel="Ir a hoy"
+                      accessibilityLabel={t("agenda.goToToday")}
                       hitSlop={8}
                       style={({ pressed }) => [
                         styles.todayButton,
@@ -689,18 +676,18 @@ export default function CalendarScreen() {
                           { color: theme.colors.primary },
                         ]}
                       >
-                        Hoy
+                        {t("dates.today")}
                       </Text>
                     </Pressable>
                   )}
                   <MonthButton
                     icon="chevron-back"
-                    label="Mes anterior"
+                    label={t("agenda.previousMonth")}
                     onPress={() => goToMonth(-1)}
                   />
                   <MonthButton
                     icon="chevron-forward"
-                    label="Mes siguiente"
+                    label={t("agenda.nextMonth")}
                     onPress={() => goToMonth(1)}
                   />
                 </View>
@@ -731,7 +718,7 @@ export default function CalendarScreen() {
           canCreateEvents ? (
             <CircleButton
               icon="add"
-              label="Crear evento"
+              label={t("agenda.createEvent")}
               onPress={handleCreateEvent}
             />
           ) : undefined

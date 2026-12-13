@@ -43,17 +43,19 @@ import { useAuth, useGroup } from "@/hooks";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { eventsService } from "@/services/events.service";
 import { GroupMemberView } from "@/types/database";
+import { getErrorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
-const COLORS: { value: string; name: string }[] = [
-  { value: "#6366F1", name: "Índigo" },
-  { value: "#EC4899", name: "Rosa" },
-  { value: "#F59E0B", name: "Ámbar" },
-  { value: "#10B981", name: "Verde" },
-  { value: "#3B82F6", name: "Azul" },
-  { value: "#EF4444", name: "Rojo" },
-  { value: "#8B5CF6", name: "Violeta" },
-  { value: "#F97316", name: "Naranja" },
-];
+const COLORS = [
+  { value: "#6366F1", key: "indigo" },
+  { value: "#EC4899", key: "pink" },
+  { value: "#F59E0B", key: "amber" },
+  { value: "#10B981", key: "green" },
+  { value: "#3B82F6", key: "blue" },
+  { value: "#EF4444", key: "red" },
+  { value: "#8B5CF6", key: "violet" },
+  { value: "#F97316", key: "orange" },
+] as const;
 
 const HOUR = 60 * 60 * 1000;
 
@@ -169,7 +171,7 @@ export default function CreateEventScreen() {
   const [title, setTitle] = useState("");
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
-  const [color, setColor] = useState(COLORS[0].value);
+  const [color, setColor] = useState<string>(COLORS[0].value);
   const [isAllDay, setIsAllDay] = useState(false);
   const [startDate, setStartDate] = useState(() =>
     defaultStart(initialDateStr),
@@ -222,10 +224,10 @@ export default function CreateEventScreen() {
 
   const scheduleError = isAllDay
     ? toLocalDay(endDate) < toLocalDay(startDate)
-      ? "El último día no puede ser anterior al primero."
+      ? t("agenda.form.lastDayBeforeFirst")
       : null
     : endDate.getTime() < startDate.getTime()
-      ? "Tiene que terminar después de empezar."
+      ? t("agenda.form.endBeforeStart")
       : null;
   const canCreate = !!title.trim() && !scheduleError;
 
@@ -247,14 +249,10 @@ export default function CreateEventScreen() {
         participant_ids: Array.from(invited),
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSnackbar("Evento creado", "success");
+      showSnackbar(t("agenda.form.created"), "success");
       router.back();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error && error.message
-          ? error.message
-          : "Revisa la conexión e inténtalo de nuevo.",
-      );
+      setErrorMessage(getErrorMessage(error, t("errors.checkConnection")));
     } finally {
       setIsCreating(false);
     }
@@ -276,10 +274,10 @@ export default function CreateEventScreen() {
 
   const inviteFooter =
     otherMembers.length === 0
-      ? "Aún no hay nadie más en el grupo."
+      ? t("agenda.form.nobodyElse")
       : invited.size === 0
-        ? "Solo irás tú."
-        : "Recibirán el evento y podrán decir si van. Tú vas siempre.";
+        ? t("agenda.form.onlyYou")
+        : t("agenda.form.inviteFooter");
 
   return (
     <>
@@ -291,7 +289,7 @@ export default function CreateEventScreen() {
           <View style={styles.topBar}>
             <CircleButton
               icon="close"
-              label="Cerrar"
+              label={t("common.close")}
               onPress={() => router.back()}
             />
           </View>
@@ -305,7 +303,10 @@ export default function CreateEventScreen() {
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.titleWrapper}>
-                <StepTitle main="Nuevo" accent="evento" />
+                <StepTitle
+                  main={t("award.create.titleMain")}
+                  accent={t("agenda.form.titleAccent")}
+                />
               </View>
 
               {/* Título con la ficha del color elegido, lugar y notas */}
@@ -323,8 +324,8 @@ export default function CreateEventScreen() {
                   <View style={styles.titleRow}>
                     <EventChip color={color} size={44} />
                     <TextInput
-                      accessibilityLabel="Título del evento"
-                      placeholder="Título"
+                      accessibilityLabel={t("agenda.form.titleLabel")}
+                      placeholder={t("agenda.form.titlePlaceholder")}
                       placeholderTextColor={theme.colors.onSurfaceVariant}
                       value={title}
                       onChangeText={setTitle}
@@ -350,7 +351,7 @@ export default function CreateEventScreen() {
                     />
                     <TextInput
                       ref={locationRef}
-                      accessibilityLabel="Lugar"
+                      accessibilityLabel={t("agenda.event.place")}
                       placeholder="Lugar (opcional)"
                       placeholderTextColor={theme.colors.onSurfaceVariant}
                       value={location}
@@ -374,7 +375,7 @@ export default function CreateEventScreen() {
                       style={styles.notesIcon}
                     />
                     <TextInput
-                      accessibilityLabel="Notas"
+                      accessibilityLabel={t("agenda.event.notes")}
                       placeholder="Notas (opcional)"
                       placeholderTextColor={theme.colors.onSurfaceVariant}
                       value={description}
@@ -394,7 +395,7 @@ export default function CreateEventScreen() {
               </Animated.View>
 
               <ListSection
-                title="Cuándo"
+                title={t("agenda.form.when")}
                 footer={scheduleError ?? undefined}
                 footerIsError={!!scheduleError}
                 delay={80}
@@ -408,7 +409,7 @@ export default function CreateEventScreen() {
                   <Text
                     style={[styles.rowTitle, { color: theme.colors.onSurface }]}
                   >
-                    Todo el día
+                    {t("dates.allDay")}
                   </Text>
                   {/* Interruptor del sistema: en iOS 26 ya es de cristal */}
                   <Switch
@@ -418,13 +419,13 @@ export default function CreateEventScreen() {
                       setIsAllDay(value);
                     }}
                     trackColor={{ true: theme.colors.primary }}
-                    accessibilityLabel="Todo el día"
+                    accessibilityLabel={t("dates.allDay")}
                   />
                 </View>
                 <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
                 <DateTimeRow
                   icon="play-outline"
-                  label="Empieza"
+                  label={t("agenda.form.starts")}
                   mode={isAllDay ? "date" : "datetime"}
                   value={startDate}
                   expanded={openRow === "start"}
@@ -434,7 +435,7 @@ export default function CreateEventScreen() {
                 <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
                 <DateTimeRow
                   icon="stop-outline"
-                  label="Termina"
+                  label={t("agenda.form.ends")}
                   mode={isAllDay ? "date" : "datetime"}
                   value={endDate}
                   expanded={openRow === "end"}
@@ -444,7 +445,7 @@ export default function CreateEventScreen() {
                 />
               </ListSection>
 
-              <ListSection title="Color" delay={120}>
+              <ListSection title={t("agenda.form.color")} delay={120}>
                 <View style={styles.colorRow} accessibilityRole="radiogroup">
                   {COLORS.map((option) => {
                     const selected = color === option.value;
@@ -457,7 +458,7 @@ export default function CreateEventScreen() {
                           setColor(option.value);
                         }}
                         accessibilityRole="radio"
-                        accessibilityLabel={option.name}
+                        accessibilityLabel={t(`colors.${option.key}`)}
                         accessibilityState={{ checked: selected }}
                         style={styles.colorSlot}
                       >
@@ -493,7 +494,7 @@ export default function CreateEventScreen() {
               </ListSection>
 
               <ListSection
-                title="Invitados"
+                title={t("agenda.form.invited")}
                 footer={inviteFooter}
                 delay={160}
                 action={
@@ -505,7 +506,9 @@ export default function CreateEventScreen() {
                       }}
                       accessibilityRole="button"
                       accessibilityLabel={
-                        allInvited ? "No invitar a nadie" : "Invitar a todos"
+                        allInvited
+                          ? t("agenda.form.inviteNone")
+                          : t("agenda.form.inviteAll")
                       }
                       hitSlop={12}
                     >
@@ -515,7 +518,9 @@ export default function CreateEventScreen() {
                           { color: theme.colors.primary },
                         ]}
                       >
-                        {allInvited ? "Ninguno" : "Todos"}
+                        {allInvited
+                          ? t("agenda.form.none")
+                          : t("agenda.form.all")}
                       </Text>
                     </Pressable>
                   ) : undefined
@@ -534,7 +539,7 @@ export default function CreateEventScreen() {
                         { color: theme.colors.onSurfaceVariant },
                       ]}
                     >
-                      Sin más miembros
+                      {t("agenda.form.noMoreMembers")}
                     </Text>
                   </View>
                 ) : (
@@ -555,7 +560,7 @@ export default function CreateEventScreen() {
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
             <KeyboardFooter>
               <CTAButton
-                title="Crear evento"
+                title={t("agenda.createEvent")}
                 loadingText="Creando..."
                 iconName="checkmark"
                 onPress={handleCreate}
@@ -577,7 +582,7 @@ export default function CreateEventScreen() {
 
       <ConfirmDialog
         visible={!!errorMessage}
-        title="No se pudo crear"
+        title={t("award.create.failed")}
         message={errorMessage ?? ""}
         type="error"
         confirmText="OK"

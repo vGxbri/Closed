@@ -26,7 +26,6 @@ import {
   formatCountdown,
   formatPartyDateTime,
   INFO_SEPARATOR_INSET,
-  plural,
   useCountdown,
 } from "@/components/flashback/FlashbackRows";
 import { CircleButton } from "@/components/ui/CircleButton";
@@ -36,26 +35,27 @@ import { StepTitle } from "@/components/ui/StepTitle";
 import { useGroup } from "@/hooks";
 import { flashbackService } from "@/services/flashback.service";
 import { FlashbackPartyWithDetails } from "@/types/database";
+import { t } from "@/lib/i18n";
 
-const FEATURES: {
+const features = (): {
   icon: "camera-outline" | "film-outline" | "eye-outline";
   title: string;
   description: string;
-}[] = [
+}[] => [
   {
     icon: "camera-outline",
-    title: "Fotos a ciegas",
-    description: "Nadie ve las fotos hasta que se revelan.",
+    title: t("flashback.features.blind.title"),
+    description: t("flashback.features.blind.description"),
   },
   {
     icon: "film-outline",
-    title: "Carrete limitado",
-    description: "24 o 36 fotos para todos, como en una cámara de verdad.",
+    title: t("flashback.features.roll.title"),
+    description: t("flashback.features.roll.description"),
   },
   {
     icon: "eye-outline",
-    title: "Revelado sorpresa",
-    description: "Revivid la noche al día siguiente, todas a la vez.",
+    title: t("flashback.features.reveal.title"),
+    description: t("flashback.features.reveal.description"),
   },
 ];
 
@@ -156,48 +156,50 @@ export default function FlashbackScreen() {
         <Animated.View entering={FadeInDown.duration(400)}>
           <FlashbackSummary
             icon={scheduled ? "time-outline" : "film-outline"}
-            label={scheduled ? "Empieza en" : "Se revela en"}
+            label={
+              scheduled ? t("flashback.startsIn") : t("flashback.revealsIn")
+            }
             value={formatCountdown(countdown)}
             detail={
               scheduled
                 ? current.name
-                : `${current.name} · ${plural(current.photos_count, "foto", "fotos")}`
+                : `${current.name} · ${t("flashback.photoCount", { count: current.photos_count })}`
             }
             emphasized
           />
         </Animated.View>
 
         <FlashbackSection
-          title="Horario"
+          title={t("flashback.schedule")}
           delay={60}
           footer={
             scheduled
-              ? "Cuando empiece, la cámara se abre al entrar en Flashback."
-              : "El carrete está cerrado. Nadie ve las fotos hasta la hora del revelado."
+              ? t("flashback.scheduleFooterScheduled")
+              : t("flashback.scheduleFooterActive")
           }
         >
           <FlashbackInfoRow
             icon="play-outline"
-            label="Empieza"
+            label={t("agenda.form.starts")}
             value={formatPartyDateTime(current.starts_at)}
           />
           <FlashbackRowSeparator inset={INFO_SEPARATOR_INSET} />
           <FlashbackInfoRow
             icon="stop-outline"
-            label="Termina"
+            label={t("agenda.form.ends")}
             value={formatPartyDateTime(current.ends_at)}
           />
           <FlashbackRowSeparator inset={INFO_SEPARATOR_INSET} />
           <FlashbackInfoRow
             icon="eye-outline"
-            label="Se revela"
+            label={t("flashback.reveals")}
             value={formatPartyDateTime(current.reveals_at)}
           />
           <FlashbackRowSeparator inset={INFO_SEPARATOR_INSET} />
           <FlashbackInfoRow
             icon="film-outline"
-            label="Carrete"
-            value={plural(current.photo_limit, "foto", "fotos")}
+            label={t("flashback.roll")}
+            value={t("flashback.photoCount", { count: current.photo_limit })}
           />
         </FlashbackSection>
       </>
@@ -208,20 +210,20 @@ export default function FlashbackScreen() {
     <>
       <FlashbackEmpty
         icon="camera-outline"
-        title="Sin flashbacks"
-        message="Una cámara desechable compartida para vuestra próxima fiesta."
+        title={t("flashback.empty.title")}
+        message={t("flashback.empty.message")}
       >
         {canCreateNow && (
           <CTAButton
-            title="Crear flashback"
+            title={t("flashback.create")}
             iconName="add"
             onPress={openCreate}
           />
         )}
       </FlashbackEmpty>
 
-      <FlashbackSection title="Cómo funciona" delay={120}>
-        {FEATURES.map((feature, index) => (
+      <FlashbackSection title={t("flashback.howItWorks")} delay={120}>
+        {features().map((feature, index) => (
           <React.Fragment key={feature.icon}>
             {index > 0 && <FlashbackRowSeparator />}
             <FlashbackFeatureRow {...feature} />
@@ -251,7 +253,7 @@ export default function FlashbackScreen() {
               icon="images-outline"
               label="Flashbacks"
               value={String(revealed.length)}
-              detail={`${plural(revealedPhotos, "foto revelada", "fotos reveladas")}`}
+              detail={t("flashback.revealedPhotos", { count: revealedPhotos })}
             />
           </Animated.View>
         ) : (
@@ -260,7 +262,7 @@ export default function FlashbackScreen() {
 
         {revealed.length > 0 && (
           <FlashbackSection
-            title="Revelados"
+            title={t("flashback.revealed")}
             aside={String(revealed.length)}
             delay={120}
           >
@@ -294,7 +296,10 @@ export default function FlashbackScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleWrapper}>
-            <StepTitle main="Flashback del" accent="grupo" />
+            <StepTitle
+              main={t("flashback.titleMain")}
+              accent={t("flashback.titleAccent")}
+            />
           </View>
 
           {renderContent()}
@@ -306,7 +311,7 @@ export default function FlashbackScreen() {
             canCreateNow && (pending || revealed.length > 0) ? (
               <CircleButton
                 icon="add"
-                label="Crear flashback"
+                label={t("flashback.create")}
                 onPress={openCreate}
               />
             ) : undefined

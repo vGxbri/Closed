@@ -9,13 +9,18 @@ import React, { useRef } from "react";
 import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { ActivityIndicator, Surface, Text, useTheme } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
+import {
+  getMemberAvatarUrl,
+  getMemberDisplayName,
+  roleLabel,
+} from "@/lib/memberProfile";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { ConfirmDialog, DialogType } from "@/components/ui/ConfirmDialog";
 import { CustomHeader } from "@/components/ui/CustomHeader";
 import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { useAuth, useGroup } from "@/hooks";
+import { t } from "@/lib/i18n";
 
 export default function GroupMembersScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -70,7 +75,7 @@ export default function GroupMembersScreen() {
             variant="bodyMedium"
             style={{ marginTop: 16, color: theme.colors.onSurfaceVariant }}
           >
-            Cargando miembros...
+            {t("members.loading")}
           </Text>
         </View>
       </View>
@@ -128,25 +133,27 @@ export default function GroupMembersScreen() {
                   if (canManage) {
                     if (member.role === "member") {
                       actionOptions.push({
-                        label: "Hacer Administrador",
+                        label: t("groupSettings.makeAdmin"),
                         icon: "shield-checkmark-outline",
                         action: () => {
                           setDialogConfig({
                             visible: true,
-                            title: "Hacer Administrador",
-                            message: `¿Quieres promover a ${member.display_name} a Administrador?`,
-                            confirmText: "Promover",
+                            title: t("groupSettings.makeAdmin"),
+                            message: t("groupSettings.promoteConfirm", {
+                              name: member.display_name,
+                            }),
+                            confirmText: t("groupSettings.promote"),
                             type: "info",
                             onConfirm: async () => {
                               try {
                                 await updateMemberRole(member.user_id, "admin");
                                 showSnackbar(
-                                  "Miembro promovido a Administrador",
+                                  t("groupSettings.promoted"),
                                   "success",
                                 );
                               } catch {
                                 showSnackbar(
-                                  "Error al actualizar rol",
+                                  t("groupSettings.roleUpdateFailed"),
                                   "error",
                                 );
                               }
@@ -156,14 +163,16 @@ export default function GroupMembersScreen() {
                       });
                     } else if (member.role === "admin") {
                       actionOptions.push({
-                        label: "Quitar Administrador",
+                        label: t("groupSettings.removeAdmin"),
                         icon: "shield-outline",
                         action: () => {
                           setDialogConfig({
                             visible: true,
-                            title: "Quitar Administrador",
-                            message: `¿Quieres degradar a ${member.display_name} a miembro?`,
-                            confirmText: "Degradar",
+                            title: t("groupSettings.removeAdmin"),
+                            message: t("groupSettings.demoteConfirm", {
+                              name: member.display_name,
+                            }),
+                            confirmText: t("groupSettings.demote"),
                             type: "warning",
                             onConfirm: async () => {
                               try {
@@ -172,12 +181,12 @@ export default function GroupMembersScreen() {
                                   "member",
                                 );
                                 showSnackbar(
-                                  "Administrador degradado a miembro",
+                                  t("groupSettings.demoted"),
                                   "success",
                                 );
                               } catch {
                                 showSnackbar(
-                                  "Error al actualizar rol",
+                                  t("groupSettings.roleUpdateFailed"),
                                   "error",
                                 );
                               }
@@ -188,23 +197,28 @@ export default function GroupMembersScreen() {
                     }
 
                     actionOptions.push({
-                      label: "Expulsar del grupo",
+                      label: t("groupSettings.kickFromGroup"),
                       icon: "person-remove-outline",
                       isDestructive: true,
                       action: () => {
                         setDialogConfig({
                           visible: true,
-                          title: "Expulsar miembro",
-                          message: `¿Seguro que quieres expulsar a ${member.display_name} del grupo?`,
+                          title: t("groupSettings.kick.title"),
+                          message: t("groupSettings.kick.message", {
+                            name: member.display_name,
+                          }),
                           type: "error",
-                          confirmText: "Expulsar",
+                          confirmText: t("groupSettings.kick.confirm"),
                           onConfirm: async () => {
                             try {
                               await removeMember(member.user_id);
-                              showSnackbar("Miembro expulsado", "success");
+                              showSnackbar(
+                                t("groupSettings.kick.done"),
+                                "success",
+                              );
                             } catch {
                               showSnackbar(
-                                "No se pudo expulsar al miembro",
+                                t("groupSettings.kick.failed"),
                                 "error",
                               );
                             }
@@ -217,7 +231,9 @@ export default function GroupMembersScreen() {
                   if (actionOptions.length > 0) {
                     setOptionsMenu({
                       visible: true,
-                      title: `Gestionar a ${member.display_name}`,
+                      title: t("groupSettings.manageMember", {
+                        name: member.display_name,
+                      }),
                       options: actionOptions,
                     });
                   }
@@ -250,17 +266,14 @@ export default function GroupMembersScreen() {
                           color: theme.colors.onSurface,
                         }}
                       >
-                        {member.display_name} {isMe ? "(Tú)" : ""}
+                        {member.display_name}{" "}
+                        {isMe ? t("common.youParenthesis") : ""}
                       </Text>
                       <Text
                         variant="labelMedium"
                         style={{ color: theme.colors.primary, marginTop: 2 }}
                       >
-                        {member.role === "owner"
-                          ? "Propietario"
-                          : member.role === "admin"
-                            ? "Administrador"
-                            : "Miembro"}
+                        {roleLabel(member.role)}
                       </Text>
                     </View>
 

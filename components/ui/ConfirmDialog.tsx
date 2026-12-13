@@ -23,6 +23,7 @@ import {
 } from "react-native";
 import { Portal, Text, useTheme } from "react-native-paper";
 import { FullWindowOverlay } from "react-native-screens";
+import { t } from "@/lib/i18n";
 
 export type DialogType = "success" | "error" | "warning" | "info" | "confirm";
 
@@ -51,8 +52,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   message,
   onConfirm,
   onCancel,
-  confirmText = "Aceptar",
-  cancelText = "Cancelar",
+  confirmText = t("common.accept"),
+  cancelText = t("common.cancel"),
   type = "info",
   showCancel = true,
   blurTargetRef,

@@ -24,6 +24,8 @@ import { useAuth } from "@/hooks";
 import { normalizeInviteCode } from "@/lib/inviteLink";
 import { groupsService } from "@/services";
 import { Group } from "@/types/database";
+import { getErrorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
 type JoinState =
   "loading" | "preview" | "joining" | "success" | "error" | "already_member";
@@ -72,7 +74,7 @@ export default function JoinGroupScreen() {
           setState("preview");
           return;
         }
-        setError("Este código de invitación no es válido o ha caducado.");
+        setError(t("join.invalidOrExpired"));
         setState("error");
         return;
       }
@@ -85,7 +87,7 @@ export default function JoinGroupScreen() {
         setState("preview");
         return;
       }
-      setError("No se ha podido cargar la información del grupo.");
+      setError(t("join.loadFailed"));
       setState("error");
     }
   }, [inviteCode, isAuthenticated]);
@@ -94,7 +96,7 @@ export default function JoinGroupScreen() {
     if (authLoading) return;
 
     if (!inviteCode) {
-      setError("El código de invitación no es válido.");
+      setError(t("join.invalid"));
       setState("error");
       return;
     }
@@ -106,11 +108,11 @@ export default function JoinGroupScreen() {
     if (!isAuthenticated) {
       setDialogConfig({
         visible: true,
-        title: "Inicia sesión",
-        message: "Necesitas iniciar sesión para unirte a un grupo",
+        title: t("join.signIn.title"),
+        message: t("join.signIn.message"),
         type: "info",
-        confirmText: "Iniciar Sesión",
-        cancelText: "Cancelar",
+        confirmText: t("join.signIn.confirm"),
+        cancelText: t("common.cancel"),
         onConfirm: () =>
           router.push({
             pathname: "/auth/login",
@@ -133,8 +135,7 @@ export default function JoinGroupScreen() {
         });
       }, 1500);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Error al unirse al grupo";
+      const message = err instanceof Error ? err.message : t("join.joinFailed");
 
       if (message.includes("already a member")) {
         setState("already_member");
@@ -142,8 +143,8 @@ export default function JoinGroupScreen() {
         // El servicio devuelve este error en inglés
         setError(
           message.includes("Invalid invite code")
-            ? "Este código de invitación no es válido o ha caducado."
-            : message,
+            ? t("join.invalidOrExpired")
+            : getErrorMessage(err, t("join.joinFailed")),
         );
         setState("error");
       }
@@ -176,8 +177,8 @@ export default function JoinGroupScreen() {
     return (
       <StatusView
         color={theme.colors.primary}
-        title="Cargando invitación"
-        message="Un momento, por favor."
+        title={t("join.loading")}
+        message={t("join.oneMoment")}
       />
     );
   }
@@ -186,8 +187,8 @@ export default function JoinGroupScreen() {
     return (
       <StatusView
         color={theme.colors.primary}
-        title="Uniéndote al grupo"
-        message="Un momento, por favor."
+        title={t("join.joining")}
+        message={t("join.oneMoment")}
       />
     );
   }
@@ -197,8 +198,8 @@ export default function JoinGroupScreen() {
       <StatusView
         icon="checkmark-circle"
         color="#2E7D32"
-        title="¡Ya estás dentro!"
-        message={`Te has unido a "${group?.name}". Abriendo el grupo…`}
+        title={t("join.success.title")}
+        message={t("join.success.message", { name: group?.name ?? "" })}
       />
     );
   }
@@ -208,16 +209,16 @@ export default function JoinGroupScreen() {
       <StatusView
         icon="alert-circle"
         color={theme.colors.error}
-        title="Invitación no válida"
+        title={t("join.invalidTitle")}
         message={error ?? ""}
         onClose={handleGoHome}
       >
         <CTAButton
-          title="Probar otro código"
+          title={t("join.tryAnother")}
           iconName="refresh"
           onPress={handleTryAnotherCode}
         />
-        <TextLink label="Ir al inicio" onPress={handleGoHome} />
+        <TextLink label={t("join.goHome")} onPress={handleGoHome} />
       </StatusView>
     );
   }
@@ -227,11 +228,11 @@ export default function JoinGroupScreen() {
       <StatusView
         icon="checkmark-circle"
         color={theme.colors.primary}
-        title="Ya eres miembro"
-        message={`Ya formas parte de "${group?.name}".`}
+        title={t("join.already.title")}
+        message={t("join.already.message", { name: group?.name ?? "" })}
         onClose={handleGoHome}
       >
-        <CTAButton title="Ir al grupo" onPress={handleGoToGroup} />
+        <CTAButton title={t("join.goToGroup")} onPress={handleGoToGroup} />
       </StatusView>
     );
   }
@@ -243,16 +244,18 @@ export default function JoinGroupScreen() {
         edges={["top", "left", "right"]}
       >
         <View style={styles.topBar}>
-          <CircleButton icon="close" label="Cerrar" onPress={handleGoHome} />
+          <CircleButton
+            icon="close"
+            label={t("common.close")}
+            onPress={handleGoHome}
+          />
         </View>
 
         <StepTitle
-          main="Te han"
-          accent="invitado"
+          main={t("join.titleMain")}
+          accent={t("join.titleAccent")}
           subtitle={
-            isAuthenticated
-              ? "Echa un vistazo al grupo y únete cuando quieras."
-              : "Inicia sesión para unirte a este grupo."
+            isAuthenticated ? t("join.subtitle") : t("join.subtitleSignedOut")
           }
         />
 
@@ -295,7 +298,7 @@ export default function JoinGroupScreen() {
                 style={[styles.groupName, { color: theme.colors.onSurface }]}
                 numberOfLines={2}
               >
-                {group?.name ?? "Grupo privado"}
+                {group?.name ?? t("join.privateGroup")}
               </Text>
               {!!group?.description && (
                 <Text
@@ -319,7 +322,9 @@ export default function JoinGroupScreen() {
                     styles.codeText,
                     { color: theme.colors.onSurfaceVariant },
                   ]}
-                  accessibilityLabel={`Código ${inviteCode?.split("").join(" ")}`}
+                  accessibilityLabel={t("join.codeLabel", {
+                    code: inviteCode?.split("").join(" ") ?? "",
+                  })}
                 >
                   {inviteCode}
                 </Text>
@@ -330,12 +335,10 @@ export default function JoinGroupScreen() {
 
         <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
           <CTAButton
-            title={
-              isAuthenticated ? "Unirme al grupo" : "Iniciar sesión para unirme"
-            }
+            title={isAuthenticated ? t("join.join") : t("join.signInToJoin")}
             onPress={handleJoin}
           />
-          <TextLink label="Cancelar" onPress={handleGoHome} />
+          <TextLink label={t("common.cancel")} onPress={handleGoHome} />
         </View>
       </SafeAreaView>
 

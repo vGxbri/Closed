@@ -8,6 +8,7 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, useTheme } from "react-native-paper";
 import { BottomSheetModal } from "./BottomSheetModal";
+import { t } from "@/lib/i18n";
 
 export interface MenuOption {
   label: string;
@@ -109,7 +110,7 @@ export const OptionsMenu: React.FC<OptionsMenuProps> = ({
         ]}
       >
         <Text style={[styles.cancelText, { color: theme.colors.onSurface }]}>
-          Cancelar
+          {t("common.cancel")}
         </Text>
       </Pressable>
     </BottomSheetModal>

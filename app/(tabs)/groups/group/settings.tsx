@@ -30,17 +30,13 @@ import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StatusView } from "@/components/ui/StatusView";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { useAuth, useGroup } from "@/hooks";
-import { getMemberDisplayName } from "@/lib/memberProfile";
+import { getMemberDisplayName, roleLabel } from "@/lib/memberProfile";
 import { groupsService, widgetsService } from "@/services";
+import { getErrorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
 // Liquid Glass solo existe en iOS 26+; en el resto los controles son superficies opacas.
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
-
-const ROLE_LABELS: Record<string, string> = {
-  owner: "Propietario",
-  admin: "Administrador",
-  member: "Miembro",
-};
 
 interface SectionProps {
   title: string;
@@ -318,11 +314,11 @@ export default function GroupSettingsScreen() {
     if (hasUnsavedChanges && !saving) {
       setDialogConfig({
         visible: true,
-        title: "Descartar cambios",
-        message: "Tienes cambios sin guardar. ¿Seguro que quieres salir?",
+        title: t("common.discardChanges.title"),
+        message: t("common.discardChanges.message"),
         type: "warning",
-        confirmText: "Salir sin guardar",
-        cancelText: "Cancelar",
+        confirmText: t("common.discardChanges.confirm"),
+        cancelText: t("common.cancel"),
         onConfirm: () => {
           hideDialog();
           router.back();
@@ -335,7 +331,7 @@ export default function GroupSettingsScreen() {
 
   const handleSave = useCallback(async () => {
     if (!name.trim()) {
-      showSnackbar("El nombre del grupo es obligatorio", "error");
+      showSnackbar(t("groupSettings.nameRequired"), "error");
       return;
     }
 
@@ -369,10 +365,13 @@ export default function GroupSettingsScreen() {
           allow_member_create_flashback_party: allowMemberCreateFlashbackParty,
         },
       });
-      showSnackbar("Grupo actualizado correctamente", "success");
+      showSnackbar(t("groupSettings.updated"), "success");
       router.back();
     } catch (error: any) {
-      showSnackbar(error.message || "No se pudo actualizar el grupo", "error");
+      showSnackbar(
+        getErrorMessage(error, t("groupSettings.updateFailed")),
+        "error",
+      );
     } finally {
       setSaving(false);
     }
@@ -398,11 +397,10 @@ export default function GroupSettingsScreen() {
   const handleDelete = useCallback(() => {
     setDialogConfig({
       visible: true,
-      title: "Eliminar Grupo",
-      message:
-        "¿Estás seguro? Esta acción eliminará el grupo y todos sus datos permanentemente.",
+      title: t("groupSettings.delete.title"),
+      message: t("groupSettings.delete.message"),
       type: "error",
-      confirmText: "Eliminar",
+      confirmText: t("common.delete"),
       onConfirm: async () => {
         try {
           setSaving(true);
@@ -411,7 +409,7 @@ export default function GroupSettingsScreen() {
           router.replace("/(tabs)/groups");
         } catch {
           setSaving(false);
-          showSnackbar("No se pudo eliminar el grupo", "error");
+          showSnackbar(t("groupSettings.delete.failed"), "error");
         }
       },
     });
@@ -446,12 +444,12 @@ export default function GroupSettingsScreen() {
       <StatusView
         icon="lock-closed"
         color={theme.colors.onSurfaceVariant}
-        title="Sin acceso"
-        message="No tienes permisos de administrador para ver esta pantalla."
+        title={t("groupSettings.noAccess.title")}
+        message={t("groupSettings.noAccess.message")}
         onClose={() => router.back()}
       >
         <CTAButton
-          title="Volver"
+          title={t("common.goBack")}
           iconName="arrow-back"
           onPress={() => router.back()}
         />
@@ -462,8 +460,8 @@ export default function GroupSettingsScreen() {
   const permissionRows: ToggleRowProps[] = [
     {
       icon: "grid-outline",
-      title: "Gestionar widgets",
-      description: "Los miembros pueden añadir o quitar widgets",
+      title: t("groupSettings.perm.manageWidgets"),
+      description: t("groupSettings.perm.manageWidgetsDescription"),
       value: allowMemberManageWidgets,
       onToggle: setAllowMemberManageWidgets,
     },
@@ -471,8 +469,8 @@ export default function GroupSettingsScreen() {
       ? [
           {
             icon: "trophy-outline" as const,
-            title: "Crear premios",
-            description: "Los miembros pueden crear premios",
+            title: t("groupSettings.perm.createAwards"),
+            description: t("groupSettings.perm.createAwardsDescription"),
             value: allowMemberNominations,
             onToggle: setAllowMemberNominations,
           },
@@ -482,15 +480,15 @@ export default function GroupSettingsScreen() {
       ? [
           {
             icon: "calendar-outline" as const,
-            title: "Crear eventos",
-            description: "Los miembros pueden crear eventos en la agenda",
+            title: t("groupSettings.perm.createEvents"),
+            description: t("groupSettings.perm.createEventsDescription"),
             value: allowMemberCreateEvents,
             onToggle: setAllowMemberCreateEvents,
           },
           {
             icon: "create-outline" as const,
-            title: "Editar eventos de otros",
-            description: "Los miembros pueden editar eventos ajenos",
+            title: t("groupSettings.perm.editOthersEvents"),
+            description: t("groupSettings.perm.editOthersEventsDescription"),
             value: allowMemberEditEvents,
             onToggle: setAllowMemberEditEvents,
           },
@@ -500,8 +498,8 @@ export default function GroupSettingsScreen() {
       ? [
           {
             icon: "image-outline" as const,
-            title: "Subir al archivo",
-            description: "Los miembros pueden subir fotos y vídeos",
+            title: t("groupSettings.perm.uploadArchive"),
+            description: t("groupSettings.perm.uploadArchiveDescription"),
             value: allowMemberUploadGallery,
             onToggle: setAllowMemberUploadGallery,
           },
@@ -511,8 +509,8 @@ export default function GroupSettingsScreen() {
       ? [
           {
             icon: "document-text-outline" as const,
-            title: "Crear notas",
-            description: "Los miembros pueden crear notas en el bloc",
+            title: t("groupSettings.perm.createNotes"),
+            description: t("groupSettings.perm.createNotesDescription"),
             value: allowMemberCreateNotes,
             onToggle: setAllowMemberCreateNotes,
           },
@@ -522,15 +520,15 @@ export default function GroupSettingsScreen() {
       ? [
           {
             icon: "cash-outline" as const,
-            title: "Crear gastos",
-            description: "Los miembros pueden registrar gastos compartidos",
+            title: t("groupSettings.perm.createExpenses"),
+            description: t("groupSettings.perm.createExpensesDescription"),
             value: allowMemberCreateExpenses,
             onToggle: setAllowMemberCreateExpenses,
           },
           {
             icon: "checkmark-done-outline" as const,
-            title: "Liquidar gastos",
-            description: "Los miembros pueden marcar liquidaciones",
+            title: t("groupSettings.perm.settleExpenses"),
+            description: t("groupSettings.perm.settleExpensesDescription"),
             value: allowMemberSettleExpenses,
             onToggle: setAllowMemberSettleExpenses,
           },
@@ -540,8 +538,8 @@ export default function GroupSettingsScreen() {
       ? [
           {
             icon: "camera-outline" as const,
-            title: "Crear fiestas Flashback",
-            description: "Los miembros pueden crear fiestas Flashback",
+            title: t("groupSettings.perm.createFlashback"),
+            description: t("groupSettings.perm.createFlashbackDescription"),
             value: allowMemberCreateFlashbackParty,
             onToggle: setAllowMemberCreateFlashbackParty,
           },
@@ -559,7 +557,7 @@ export default function GroupSettingsScreen() {
           await updateMemberRole(member.user_id, role);
           showSnackbar(success, "success");
         } catch {
-          showSnackbar("Error al actualizar rol", "error");
+          showSnackbar(t("groupSettings.roleUpdateFailed"), "error");
         } finally {
           setSaving(false);
         }
@@ -569,55 +567,52 @@ export default function GroupSettingsScreen() {
 
     if (member.role === "member") {
       options.push({
-        label: "Hacer Administrador",
+        label: t("groupSettings.makeAdmin"),
         icon: "shield-checkmark-outline",
         action: () =>
           setDialogConfig({
             visible: true,
-            title: "Hacer Administrador",
-            message: `¿Quieres promover a ${memberName} a Administrador?`,
-            confirmText: "Promover",
+            title: t("groupSettings.makeAdmin"),
+            message: t("groupSettings.promoteConfirm", { name: memberName }),
+            confirmText: t("groupSettings.promote"),
             type: "info",
-            onConfirm: changeRole("admin", "Miembro promovido a Administrador"),
+            onConfirm: changeRole("admin", t("groupSettings.promoted")),
           }),
       });
     } else if (member.role === "admin") {
       options.push({
-        label: "Quitar Administrador",
+        label: t("groupSettings.removeAdmin"),
         icon: "shield-outline",
         action: () =>
           setDialogConfig({
             visible: true,
-            title: "Quitar Administrador",
-            message: `¿Quieres degradar a ${memberName} a miembro?`,
-            confirmText: "Degradar",
+            title: t("groupSettings.removeAdmin"),
+            message: t("groupSettings.demoteConfirm", { name: memberName }),
+            confirmText: t("groupSettings.demote"),
             type: "warning",
-            onConfirm: changeRole(
-              "member",
-              "Administrador degradado a miembro",
-            ),
+            onConfirm: changeRole("member", t("groupSettings.demoted")),
           }),
       });
     }
 
     options.push({
-      label: "Expulsar del grupo",
+      label: t("groupSettings.kickFromGroup"),
       icon: "person-remove-outline",
       isDestructive: true,
       action: () =>
         setDialogConfig({
           visible: true,
-          title: "Expulsar miembro",
-          message: `¿Seguro que quieres expulsar a ${memberName} del grupo?`,
+          title: t("groupSettings.kick.title"),
+          message: t("groupSettings.kick.message", { name: memberName }),
           type: "error",
-          confirmText: "Expulsar",
+          confirmText: t("groupSettings.kick.confirm"),
           onConfirm: async () => {
             try {
               setSaving(true);
               await removeMember(member.user_id);
-              showSnackbar("Miembro expulsado", "success");
+              showSnackbar(t("groupSettings.kick.done"), "success");
             } catch {
-              showSnackbar("No se pudo expulsar al miembro", "error");
+              showSnackbar(t("groupSettings.kick.failed"), "error");
             } finally {
               setSaving(false);
             }
@@ -627,7 +622,7 @@ export default function GroupSettingsScreen() {
 
     setOptionsMenu({
       visible: true,
-      title: `Gestionar a ${memberName}`,
+      title: t("groupSettings.manageMember", { name: memberName }),
       options,
     });
   };
@@ -653,7 +648,10 @@ export default function GroupSettingsScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleWrapper}>
-            <StepTitle main="Ajustes del" accent="grupo" />
+            <StepTitle
+              main={t("groupSettings.titleMain")}
+              accent={t("groupSettings.titleAccent")}
+            />
           </View>
 
           {/* Identidad: la portada tal como se ve en el grupo, y debajo nombre y descripción */}
@@ -661,7 +659,7 @@ export default function GroupSettingsScreen() {
             <Pressable
               onPress={handlePickPhoto}
               accessibilityRole="button"
-              accessibilityLabel="Cambiar la portada del grupo"
+              accessibilityLabel={t("groupSettings.changeCover")}
               style={({ pressed }) => [
                 { transform: [{ scale: pressed ? 0.98 : 1 }] },
               ]}
@@ -676,7 +674,7 @@ export default function GroupSettingsScreen() {
               >
                 <GroupCover
                   uri={coverImageUri}
-                  name={name.trim() || "Grupo"}
+                  name={name.trim() || t("groupSettings.coverFallback")}
                   style={StyleSheet.absoluteFill}
                 />
               </SquircleView>
@@ -711,8 +709,8 @@ export default function GroupSettingsScreen() {
               cornerSmoothing={1}
             >
               <TextInput
-                accessibilityLabel="Nombre del grupo"
-                placeholder="Nombre del grupo"
+                accessibilityLabel={t("groupSettings.name")}
+                placeholder={t("groupSettings.name")}
                 placeholderTextColor={theme.colors.onSurfaceVariant}
                 value={name}
                 onChangeText={setName}
@@ -726,8 +724,8 @@ export default function GroupSettingsScreen() {
               <Separator />
               <TextInput
                 ref={descriptionRef}
-                accessibilityLabel="Descripción del grupo"
-                placeholder="Descripción (opcional)"
+                accessibilityLabel={t("groupSettings.descriptionLabel")}
+                placeholder={t("award.form.descriptionPlaceholder")}
                 placeholderTextColor={theme.colors.onSurfaceVariant}
                 value={description}
                 onChangeText={setDescription}
@@ -741,7 +739,10 @@ export default function GroupSettingsScreen() {
             </SquircleView>
           </Animated.View>
 
-          <Section title={`Miembros · ${group.members.length}`} delay={120}>
+          <Section
+            title={`${t("groupSettings.members")} · ${group.members.length}`}
+            delay={120}
+          >
             {group.members.map((member, index) => {
               const isMe = user?.id === member.user_id;
               const canManage =
@@ -762,7 +763,7 @@ export default function GroupSettingsScreen() {
                         numberOfLines={1}
                       >
                         {memberName}
-                        {isMe ? " (tú)" : ""}
+                        {isMe ? ` ${t("common.youParenthesis")}` : ""}
                       </Text>
                       <Text
                         style={[
@@ -770,7 +771,7 @@ export default function GroupSettingsScreen() {
                           { color: theme.colors.onSurfaceVariant },
                         ]}
                       >
-                        {ROLE_LABELS[member.role] ?? "Miembro"}
+                        {roleLabel(member.role)}
                       </Text>
                     </View>
 
@@ -778,7 +779,9 @@ export default function GroupSettingsScreen() {
                       <Pressable
                         onPress={() => showMemberOptions(member)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Gestionar a ${memberName}`}
+                        accessibilityLabel={t("groupSettings.manageMember", {
+                          name: memberName,
+                        })}
                         hitSlop={12}
                         style={({ pressed }) => ({
                           opacity: pressed ? 0.5 : 1,
@@ -798,8 +801,8 @@ export default function GroupSettingsScreen() {
           </Section>
 
           <Section
-            title="Permisos"
-            footer="Lo que pueden hacer los miembros que no son administradores. Solo aparecen los permisos de los widgets que tenéis activos."
+            title={t("groupSettings.permissions")}
+            footer={t("groupSettings.permissionsFooter")}
             delay={180}
           >
             {permissionRows.map((row, index) => (
@@ -812,8 +815,8 @@ export default function GroupSettingsScreen() {
 
           {isOwner && (
             <Section
-              title="Zona de peligro"
-              footer="Eliminar el grupo borra todos sus datos para todos los miembros. No se puede deshacer."
+              title={t("groupSettings.dangerZone")}
+              footer={t("groupSettings.dangerFooter")}
               delay={240}
             >
               <Pressable
@@ -837,7 +840,7 @@ export default function GroupSettingsScreen() {
                     { color: theme.colors.error },
                   ]}
                 >
-                  Eliminar grupo
+                  {t("groupSettings.deleteGroup")}
                 </Text>
               </Pressable>
             </Section>

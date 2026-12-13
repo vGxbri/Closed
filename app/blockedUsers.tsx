@@ -24,6 +24,7 @@ import {
   BlockedProfile,
   moderationService,
 } from "@/services/moderation.service";
+import { t } from "@/lib/i18n";
 
 export default function BlockedUsersScreen() {
   const router = useRouter();
@@ -44,7 +45,7 @@ export default function BlockedUsersScreen() {
         if (mounted) setProfiles(data);
       })
       .catch(() => {
-        if (mounted) showSnackbar("No se pudo cargar la lista", "error");
+        if (mounted) showSnackbar(t("blocked.loadFailed"), "error");
       })
       .finally(() => {
         if (mounted) setIsLoading(false);
@@ -58,9 +59,12 @@ export default function BlockedUsersScreen() {
     setBusyId(profile.id);
     try {
       await unblock(profile.id);
-      showSnackbar(`Has desbloqueado a ${profile.display_name}`, "success");
+      showSnackbar(
+        t("blocked.unblocked", { name: profile.display_name }),
+        "success",
+      );
     } catch {
-      showSnackbar("No se pudo desbloquear", "error");
+      showSnackbar(t("blocked.unblockFailed"), "error");
     } finally {
       setBusyId(null);
     }
@@ -87,9 +91,9 @@ export default function BlockedUsersScreen() {
         showsVerticalScrollIndicator={false}
       >
         <StepTitle
-          main="Usuarios"
-          accent="bloqueados"
-          subtitle="No ves sus mensajes ni sus fotos en ningún grupo. No saben que les has bloqueado."
+          main={t("blocked.titleMain")}
+          accent={t("blocked.titleAccent")}
+          subtitle={t("blocked.subtitle")}
         />
 
         {isLoading && blockedIds.size > 0 ? (
@@ -107,8 +111,7 @@ export default function BlockedUsersScreen() {
                 { color: theme.colors.onSurfaceVariant },
               ]}
             >
-              No has bloqueado a nadie. Puedes hacerlo al mantener pulsado un
-              mensaje o desde una foto del archivo.
+              {t("blocked.empty")}
             </Text>
           </View>
         ) : (
@@ -142,7 +145,9 @@ export default function BlockedUsersScreen() {
                     onPress={() => handleUnblock(profile)}
                     disabled={busyId === profile.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`Desbloquear a ${profile.display_name}`}
+                    accessibilityLabel={t("blocked.unblockName", {
+                      name: profile.display_name,
+                    })}
                     hitSlop={6}
                     style={({ pressed }) => [
                       styles.unblockButton,
@@ -158,7 +163,7 @@ export default function BlockedUsersScreen() {
                         { color: theme.colors.primary },
                       ]}
                     >
-                      Desbloquear
+                      {t("blocked.unblock")}
                     </Text>
                   </Pressable>
                 </View>

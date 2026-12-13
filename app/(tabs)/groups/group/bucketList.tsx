@@ -38,12 +38,13 @@ import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { useBucketList } from "@/hooks/useBucketList";
 import { BucketListItem } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 type TabKey = "pending" | "completed";
 
-const TABS: SegmentOption<TabKey>[] = [
-  { value: "pending", label: "Por hacer" },
-  { value: "completed", label: "Hechos" },
+const tabs = (): SegmentOption<TabKey>[] => [
+  { value: "pending", label: t("planes.pending") },
+  { value: "completed", label: t("planes.done") },
 ];
 
 export default function BucketListScreen() {
@@ -80,7 +81,7 @@ export default function BucketListScreen() {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         await toggleItem(item.id, item.is_completed);
       } catch {
-        showSnackbar("No se pudo actualizar el plan", "error");
+        showSnackbar(t("planes.updateFailed"), "error");
       }
     },
     [toggleItem, showSnackbar],
@@ -97,9 +98,9 @@ export default function BucketListScreen() {
     setDeleteTarget(null);
     try {
       await deleteItem(target.id);
-      showSnackbar("Plan eliminado", "success");
+      showSnackbar(t("planes.deleted"), "success");
     } catch {
-      showSnackbar("No se pudo eliminar el plan", "error");
+      showSnackbar(t("planes.deleteFailed"), "error");
     }
   }, [deleteTarget, deleteItem, showSnackbar]);
 
@@ -115,15 +116,15 @@ export default function BucketListScreen() {
     ? [
         {
           label: menuItem.is_completed
-            ? "Marcar como pendiente"
-            : "Marcar como hecho",
+            ? t("planes.markPending")
+            : t("planes.markDone"),
           icon: menuItem.is_completed
             ? "arrow-undo-outline"
             : "checkmark-circle-outline",
           action: () => handleToggle(menuItem),
         },
         {
-          label: "Eliminar plan",
+          label: t("planes.delete"),
           icon: "trash-outline",
           isDestructive: true,
           action: () => setDeleteTarget(menuItem),
@@ -134,19 +135,19 @@ export default function BucketListScreen() {
   const sectionTitle = activeCategory
     ? planCategory(activeCategory).label
     : activeTab === "pending"
-      ? "Por hacer"
-      : "Hechos";
+      ? t("planes.pending")
+      : t("planes.done");
 
   const renderList = () => {
     if (displayItems.length === 0) {
       const message =
         activeTab === "pending"
           ? activeCategory
-            ? "No hay nada pendiente en esta categoría."
-            : "Lo tenéis todo hecho. Añadid el siguiente plan."
+            ? t("planes.empty.pendingCategory")
+            : t("planes.empty.pendingAll")
           : activeCategory
-            ? "Aún no habéis hecho nada de esta categoría."
-            : "Cuando marquéis un plan, aparecerá aquí como recuerdo.";
+            ? t("planes.empty.doneCategory")
+            : t("planes.empty.doneAll");
       return (
         <ListSection title={sectionTitle} delay={120}>
           <View style={styles.emptyRow} accessibilityLiveRegion="polite">
@@ -168,11 +169,7 @@ export default function BucketListScreen() {
         title={sectionTitle}
         aside={String(displayItems.length)}
         delay={120}
-        footer={
-          activeTab === "pending"
-            ? "Toca un plan para marcarlo como hecho. Mantenlo pulsado para más opciones."
-            : undefined
-        }
+        footer={activeTab === "pending" ? t("planes.footer") : undefined}
       >
         {displayItems.map((item, index) => (
           <React.Fragment key={item.id}>
@@ -196,11 +193,11 @@ export default function BucketListScreen() {
         <ListEmpty
           icon="compass-outline"
           tone="blue"
-          title="Sin planes todavía"
-          message="Restaurantes, viajes, pelis o lo que queráis hacer juntos. Apuntadlo aquí y tachadlo cuando lo hagáis."
+          title={t("planes.emptyAll.title")}
+          message={t("planes.emptyAll.message")}
         >
           <CTAButton
-            title="Añadir plan"
+            title={t("planes.add")}
             iconName="add"
             onPress={handleCreate}
           />
@@ -219,7 +216,7 @@ export default function BucketListScreen() {
           style={styles.controls}
         >
           <SegmentedControl
-            options={TABS}
+            options={tabs()}
             value={activeTab}
             onChange={setActiveTab}
           />
@@ -251,7 +248,10 @@ export default function BucketListScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleWrapper}>
-            <StepTitle main="Planes del" accent="grupo" />
+            <StepTitle
+              main={t("planes.titleMain")}
+              accent={t("planes.titleAccent")}
+            />
           </View>
 
           {renderContent()}
@@ -263,7 +263,7 @@ export default function BucketListScreen() {
             !isLoading && allItems.length > 0 ? (
               <CircleButton
                 icon="add"
-                label="Añadir plan"
+                label={t("planes.add")}
                 onPress={handleCreate}
               />
             ) : undefined
@@ -281,11 +281,11 @@ export default function BucketListScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Eliminar plan"
-        message={`¿Eliminar «${deleteTarget?.title ?? ""}»? Desaparecerá para todo el grupo y no se puede deshacer.`}
+        title={t("planes.delete")}
+        message={t("bloc.deleteConfirm", { title: deleteTarget?.title ?? "" })}
         type="warning"
-        confirmText="Eliminar"
-        cancelText="Cancelar"
+        confirmText={t("common.delete")}
+        cancelText={t("common.cancel")}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
         blurTargetRef={backgroundRef}

@@ -13,19 +13,21 @@ import { Text, useTheme } from "react-native-paper";
 import { LIST_ICON_SIZE } from "@/components/ui/ListSection";
 import { useWidgetTone } from "@/components/widgets/visuals";
 import { Note, NoteBlock } from "@/types/database";
+import { formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 /** «Ahora», «Hace 5 min», «Hace 3 h», «Ayer», «Hace 4 días» o la fecha corta. */
 export function formatNoteDate(dateStr: string): string {
   const date = new Date(dateStr);
   const mins = Math.floor((Date.now() - date.getTime()) / 60000);
-  if (mins < 1) return "Ahora";
-  if (mins < 60) return `Hace ${mins} min`;
+  if (mins < 1) return t("dates.now");
+  if (mins < 60) return t("dates.minutesAgo", { count: mins });
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `Hace ${hours} h`;
+  if (hours < 24) return t("dates.hoursAgo", { count: hours });
   const days = Math.floor(hours / 24);
-  if (days === 1) return "Ayer";
-  if (days < 7) return `Hace ${days} días`;
-  return date.toLocaleDateString("es-ES", {
+  if (days === 1) return t("dates.yesterday");
+  if (days < 7) return t("dates.daysAgo", { count: days });
+  return formatDate(date, {
     day: "numeric",
     month: "short",
     ...(date.getFullYear() !== new Date().getFullYear()
@@ -44,7 +46,7 @@ export function getContentPreview(content: NoteBlock[]): string {
       return block.items[0].text;
     }
   }
-  return "Sin contenido";
+  return t("bloc.row.noContent");
 }
 
 /** Elementos marcados de todas las listas de la nota, o null si no tiene listas. */
@@ -76,9 +78,12 @@ export const NoteRow = React.memo<NoteRowProps>(
     const progress = getChecklistProgress(note.content);
     const preview = getContentPreview(note.content);
     const date = formatNoteDate(note.updated_at);
-    const title = note.title.trim() || "Sin título";
+    const title = note.title.trim() || t("common.untitled");
     const progressLabel = progress
-      ? `${progress.checked} de ${progress.total} hechos`
+      ? t("bloc.row.progressDone", {
+          checked: progress.checked,
+          total: progress.total,
+        })
       : "";
 
     return (
@@ -95,8 +100,10 @@ export const NoteRow = React.memo<NoteRowProps>(
         ]
           .filter(Boolean)
           .join(". ")}
-        accessibilityHint="Abre la nota. Mantén pulsado para más opciones"
-        accessibilityActions={[{ name: "longpress", label: "Más opciones" }]}
+        accessibilityHint={t("bloc.row.hint")}
+        accessibilityActions={[
+          { name: "longpress", label: t("common.moreOptions") },
+        ]}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === "longpress") onLongPress(note);
         }}

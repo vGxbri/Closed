@@ -19,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { useTheme } from "react-native-paper";
+import { t } from "@/lib/i18n";
 
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
@@ -121,7 +122,7 @@ export function GroupedField({
           onPress={() => setRevealed((value) => !value)}
           accessibilityRole="button"
           accessibilityLabel={
-            revealed ? "Ocultar contraseña" : "Mostrar contraseña"
+            revealed ? t("auth.hidePassword") : t("auth.showPassword")
           }
           hitSlop={12}
         >

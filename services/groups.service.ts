@@ -14,6 +14,7 @@ import {
   UpdateGroupInput,
   WIDGET_PERMISSION_DEFAULTS,
 } from '../types/database';
+import { t } from '@/lib/i18n';
 
 const GROUP_MEMBERS_WITH_PROFILE_SELECT = `
   *,
@@ -208,7 +209,7 @@ export const groupsService = {
     if (error) throw error;
 
     if (!data || data.length === 0) {
-      throw new Error('No tienes permiso para eliminar este grupo o el grupo no existe');
+      throw new Error(t('groupSettings.delete.notAllowed'));
     }
   },
 

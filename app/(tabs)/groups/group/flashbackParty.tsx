@@ -55,7 +55,6 @@ import {
   FlashbackRowSeparator,
   FlashbackSummary,
   formatPartyDate,
-  plural,
 } from "@/components/flashback/FlashbackRows";
 import { BottomSheetModal } from "@/components/ui/BottomSheetModal";
 import { CircleButton } from "@/components/ui/CircleButton";
@@ -80,6 +79,8 @@ import {
   FlashbackPartyWithDetails,
   FlashbackPhotoWithUser,
 } from "@/types/database";
+import { formatDate, formatTime } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -115,7 +116,7 @@ const getViewerRect = (photo: FlashbackPhotoWithUser): Rect => {
 };
 
 const authorOf = (photo: FlashbackPhotoWithUser) =>
-  photo.user?.display_name ?? "Anónimo";
+  photo.user?.display_name ?? t("flashback.party.anonymous");
 
 // Fotos sin miniatura (las anteriores a que se generaran): se pinta la foto entera
 const missingThumbs = new Set<string>();
@@ -165,7 +166,9 @@ const PhotoCell = React.memo<PhotoCellProps>(
         ref={setRef}
         onPress={() => onPress(photo)}
         accessibilityRole="imagebutton"
-        accessibilityLabel={`Foto de ${authorOf(photo)}`}
+        accessibilityLabel={t("flashback.party.photoBy", {
+          name: authorOf(photo),
+        })}
         style={({ pressed }) => [
           {
             width: size,
@@ -215,7 +218,9 @@ const ViewerPage = React.memo<ViewerPageProps>(
         contentHeight={fit.height}
         onZoomChange={onZoomChange}
         onTap={onToggleUI}
-        accessibilityLabel={`Foto de ${authorOf(photo)}`}
+        accessibilityLabel={t("flashback.party.photoBy", {
+          name: authorOf(photo),
+        })}
       >
         <Image
           source={{ uri: photo.photo_url }}
@@ -498,15 +503,12 @@ function FlashbackPhotoViewer({
   const author = authorOf(photo);
   const base = getViewerRect(photo);
   const date = new Date(photo.created_at);
-  const dateText = date.toLocaleDateString("es-ES", {
+  const dateText = formatDate(date, {
     day: "numeric",
     month: "long",
     year: "numeric",
   });
-  const timeText = date.toLocaleTimeString("es-ES", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const timeText = formatTime(date);
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.viewer]}>
@@ -569,7 +571,7 @@ function FlashbackPhotoViewer({
       >
         <ViewerButton
           icon="chevron-back"
-          label="Cerrar"
+          label={t("common.close")}
           onPress={beginClose}
           visible={chromeVisible}
           fade={fade}
@@ -583,7 +585,11 @@ function FlashbackPhotoViewer({
           <View
             accessible
             accessibilityRole="header"
-            accessibilityLabel={`Foto de ${author}, ${dateText} a las ${timeText}`}
+            accessibilityLabel={t("flashback.party.photoByAt", {
+              name: author,
+              date: dateText,
+              time: timeText,
+            })}
             style={styles.viewerTitleContent}
           >
             <Text numberOfLines={1} style={styles.viewerTitleMain}>
@@ -607,7 +613,7 @@ function FlashbackPhotoViewer({
       >
         <ViewerButton
           icon="share-outline"
-          label="Compartir"
+          label={t("common.share")}
           onPress={() => onShare(photo)}
           visible={chromeVisible}
           fade={fade}
@@ -759,10 +765,10 @@ export default function FlashbackPartyScreen() {
     try {
       setIsDeleting(true);
       await flashbackService.deleteParty(party.id);
-      showSnackbar("Flashback eliminado", "success");
+      showSnackbar(t("flashback.party.deleted"), "success");
       router.back();
     } catch {
-      showSnackbar("No se pudo eliminar el flashback", "error");
+      showSnackbar(t("flashback.party.deleteFailed"), "error");
     } finally {
       setIsDeleting(false);
       setShowDeleteConfirm(false);
@@ -810,7 +816,7 @@ export default function FlashbackPartyScreen() {
   const handleShare = useCallback(
     async (photo: FlashbackPhotoWithUser) => {
       try {
-        showSnackbar("Preparando la foto para compartir...", "info");
+        showSnackbar(t("flashback.party.preparingShare"), "info");
         const ext = photo.photo_url.split(".").pop()?.split("?")[0] || "jpg";
         const localFile = new File(Paths.cache, `flashback_${photo.id}.${ext}`);
         if (!localFile.exists) {
@@ -822,7 +828,7 @@ export default function FlashbackPartyScreen() {
           failOnCancel: false,
         });
       } catch {
-        showSnackbar("Hubo un problema al compartir la foto", "error");
+        showSnackbar(t("flashback.party.shareFailed"), "error");
       }
     },
     [showSnackbar],
@@ -833,7 +839,7 @@ export default function FlashbackPartyScreen() {
     ...(allParties.length > 1
       ? [
           {
-            label: "Otros flashbacks",
+            label: t("flashback.party.others"),
             icon: "albums-outline" as const,
             action: () => setShowSwitchSheet(true),
           },
@@ -842,7 +848,7 @@ export default function FlashbackPartyScreen() {
     ...(canCreateParty
       ? [
           {
-            label: "Nuevo flashback",
+            label: t("flashback.new"),
             icon: "add-circle-outline" as const,
             action: () => setShowCreateSheet(true),
           },
@@ -851,7 +857,7 @@ export default function FlashbackPartyScreen() {
     ...(canDelete
       ? [
           {
-            label: "Eliminar flashback",
+            label: t("flashback.party.delete"),
             icon: "trash-outline" as const,
             action: () => setShowDeleteConfirm(true),
             isDestructive: true,
@@ -877,7 +883,7 @@ export default function FlashbackPartyScreen() {
 
   const listHeader = (
     <View style={{ paddingTop: insets.top + TOP_BAR_HEIGHT }}>
-      <StepTitle main="Flashback" accent="revelado" />
+      <StepTitle main="Flashback" accent={t("flashback.party.titleAccent")} />
       {party && (
         <Animated.View
           entering={FadeInDown.duration(400)}
@@ -885,12 +891,13 @@ export default function FlashbackPartyScreen() {
         >
           <FlashbackSummary
             icon="film-outline"
-            label={`Revelado el ${formatPartyDate(party.reveals_at)}`}
+            label={t("flashback.party.revealedOn", {
+              date: formatPartyDate(party.reveals_at),
+            })}
             value={party.name}
-            detail={`${plural(photos.length, "foto", "fotos")} · ${plural(
-              photographers,
-              "fotógrafo",
-              "fotógrafos",
+            detail={`${t("flashback.photoCount", { count: photos.length })} · ${t(
+              "flashback.party.photographers",
+              { count: photographers },
             )}`}
             emphasized
             isName
@@ -919,8 +926,8 @@ export default function FlashbackPartyScreen() {
     <View style={styles.padded}>
       <FlashbackEmpty
         icon="images-outline"
-        title="Sin fotos"
-        message="Nadie sacó fotos en este flashback."
+        title={t("flashback.party.noPhotos.title")}
+        message={t("flashback.party.noPhotos.message")}
       />
     </View>
   );
@@ -955,7 +962,7 @@ export default function FlashbackPartyScreen() {
             menuOptions.length > 0 ? (
               <CircleButton
                 icon="ellipsis-horizontal"
-                label="Opciones del flashback"
+                label={t("flashback.party.options")}
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setMenuVisible(true);
@@ -1037,11 +1044,13 @@ export default function FlashbackPartyScreen() {
 
       <ConfirmDialog
         visible={showDeleteConfirm}
-        title="Eliminar flashback"
-        message={`¿Eliminar «${party?.name}»? Se borrarán todas sus fotos y no se puede deshacer.`}
+        title={t("flashback.party.delete")}
+        message={t("flashback.party.deleteConfirm", {
+          name: party?.name ?? "",
+        })}
         type="error"
-        confirmText={isDeleting ? "Eliminando..." : "Eliminar"}
-        cancelText="Cancelar"
+        confirmText={isDeleting ? "Eliminando..." : t("common.delete")}
+        cancelText={t("common.cancel")}
         onConfirm={handleDeleteParty}
         onCancel={() => setShowDeleteConfirm(false)}
         blurTargetRef={backgroundRef}

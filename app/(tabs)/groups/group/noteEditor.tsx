@@ -51,6 +51,7 @@ import { useWidgetTone } from "@/components/widgets/visuals";
 import { useAuth, useGroup } from "@/hooks";
 import { notesService } from "@/services/notes.service";
 import { ChecklistItem, Note, NoteBlock } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
@@ -74,12 +75,16 @@ const TextBlockEditor = React.memo<TextBlockProps>(
     return (
       <View style={styles.textBlock}>
         <TextInput
-          accessibilityLabel={isHeading ? "Subtítulo" : "Texto"}
+          accessibilityLabel={
+            isHeading ? t("bloc.editor.heading") : t("bloc.editor.text")
+          }
           style={[
             isHeading ? styles.headingInput : styles.textInput,
             { color: theme.colors.onSurface },
           ]}
-          placeholder={isHeading ? "Subtítulo" : "Escribe aquí"}
+          placeholder={
+            isHeading ? t("bloc.editor.heading") : t("bloc.editor.writeHere")
+          }
           placeholderTextColor={theme.colors.onSurfaceVariant}
           selectionColor={theme.colors.primary}
           value={block.value}
@@ -91,7 +96,11 @@ const TextBlockEditor = React.memo<TextBlockProps>(
         <Pressable
           onPress={onRemove}
           accessibilityRole="button"
-          accessibilityLabel={isHeading ? "Quitar subtítulo" : "Quitar texto"}
+          accessibilityLabel={
+            isHeading
+              ? t("bloc.editor.removeHeading")
+              : t("bloc.editor.removeText")
+          }
           hitSlop={10}
           style={styles.removeButton}
         >
@@ -164,13 +173,15 @@ const ChecklistBlockEditor = React.memo<ChecklistBlockProps>(
               { color: theme.colors.onSurfaceVariant },
             ]}
           >
-            Lista
-            {items.length > 0 ? ` · ${checked} de ${items.length}` : ""}
+            {t("bloc.editor.list")}
+            {items.length > 0
+              ? ` · ${t("bloc.progress", { checked, total: items.length })}`
+              : ""}
           </Text>
           <Pressable
             onPress={onRemove}
             accessibilityRole="button"
-            accessibilityLabel="Quitar lista"
+            accessibilityLabel={t("bloc.editor.removeList")}
             hitSlop={10}
           >
             <Ionicons
@@ -199,7 +210,7 @@ const ChecklistBlockEditor = React.memo<ChecklistBlockProps>(
                   onPress={() => toggleItem(item.id)}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: item.checked }}
-                  accessibilityLabel={item.text || "Elemento sin texto"}
+                  accessibilityLabel={item.text || t("bloc.editor.emptyItem")}
                   hitSlop={10}
                 >
                   <Ionicons
@@ -211,7 +222,7 @@ const ChecklistBlockEditor = React.memo<ChecklistBlockProps>(
                   />
                 </Pressable>
                 <TextInput
-                  accessibilityLabel="Texto del elemento"
+                  accessibilityLabel={t("bloc.editor.itemText")}
                   style={[
                     styles.checkInput,
                     {
@@ -225,14 +236,16 @@ const ChecklistBlockEditor = React.memo<ChecklistBlockProps>(
                   ]}
                   value={item.text}
                   onChangeText={(text) => updateItemText(item.id, text)}
-                  placeholder="Elemento"
+                  placeholder={t("bloc.editor.item")}
                   placeholderTextColor={theme.colors.onSurfaceVariant}
                   selectionColor={theme.colors.primary}
                 />
                 <Pressable
                   onPress={() => removeItem(item.id)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Quitar ${item.text || "elemento"}`}
+                  accessibilityLabel={t("bloc.editor.removeName", {
+                    name: item.text || t("bloc.editor.itemLower"),
+                  })}
                   hitSlop={10}
                 >
                   <Ionicons
@@ -254,9 +267,9 @@ const ChecklistBlockEditor = React.memo<ChecklistBlockProps>(
             />
             <TextInput
               ref={inputRef}
-              accessibilityLabel="Añadir elemento a la lista"
+              accessibilityLabel={t("bloc.editor.addItemToList")}
               style={[styles.checkInput, { color: theme.colors.onSurface }]}
-              placeholder="Añadir elemento"
+              placeholder={t("bloc.editor.addItem")}
               placeholderTextColor={theme.colors.onSurfaceVariant}
               selectionColor={theme.colors.primary}
               value={newItemText}
@@ -287,7 +300,9 @@ function ToolbarButton({ icon, label, onPress }: ToolbarButtonProps) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Añadir ${label.toLowerCase()}`}
+      accessibilityLabel={t("bloc.editor.addName", {
+        name: label.toLowerCase(),
+      })}
       style={({ pressed }) => [
         styles.toolbarButton,
         { opacity: pressed ? 0.55 : 1 },
@@ -350,7 +365,7 @@ export default function NoteEditorScreen() {
           setBlocks(data.content);
         }
       } catch {
-        showSnackbar("No se pudo cargar la nota", "error");
+        showSnackbar(t("bloc.editor.loadFailed"), "error");
       } finally {
         if (mounted) setIsLoading(false);
       }
@@ -474,10 +489,10 @@ export default function NoteEditorScreen() {
       hasChangesRef.current = false;
 
       await notesService.deleteNote(noteId);
-      showSnackbar("Nota eliminada", "success");
+      showSnackbar(t("bloc.deleted"), "success");
       router.back();
     } catch {
-      showSnackbar("No se pudo eliminar la nota", "error");
+      showSnackbar(t("bloc.deleteFailed"), "error");
     }
   }, [noteId, showSnackbar, router]);
 
@@ -490,7 +505,7 @@ export default function NoteEditorScreen() {
         prev ? { ...prev, is_pinned: !prev.is_pinned } : prev,
       );
     } catch {
-      showSnackbar("No se pudo fijar la nota", "error");
+      showSnackbar(t("bloc.pinFailed"), "error");
     }
   }, [note, showSnackbar]);
 
@@ -501,14 +516,14 @@ export default function NoteEditorScreen() {
 
   const menuOptions: MenuOption[] = [
     {
-      label: note?.is_pinned ? "Dejar de fijar" : "Fijar arriba",
+      label: note?.is_pinned ? t("bloc.unpin") : t("bloc.pin"),
       icon: note?.is_pinned ? "pin-outline" : "pin",
       action: handleTogglePin,
     },
     ...(canDelete
       ? [
           {
-            label: "Eliminar nota",
+            label: t("bloc.delete"),
             icon: "trash-outline" as const,
             isDestructive: true,
             action: () => setShowDeleteDialog(true),
@@ -539,17 +554,17 @@ export default function NoteEditorScreen() {
     <>
       <ToolbarButton
         icon="text-outline"
-        label="Texto"
+        label={t("bloc.editor.text")}
         onPress={() => addBlock("text")}
       />
       <ToolbarButton
         icon="text"
-        label="Subtítulo"
+        label={t("bloc.editor.heading")}
         onPress={() => addBlock("heading")}
       />
       <ToolbarButton
         icon="checkbox-outline"
-        label="Lista"
+        label={t("bloc.editor.list")}
         onPress={() => addBlock("checklist")}
       />
     </>
@@ -582,15 +597,15 @@ export default function NoteEditorScreen() {
           >
             <Ionicons name="pin" size={13} color={pink.text} />
             <Text style={[styles.pinnedText, { color: pink.text }]}>
-              Fijada
+              {t("bloc.editor.pinned")}
             </Text>
           </Animated.View>
         )}
 
         <TextInput
-          accessibilityLabel="Título de la nota"
+          accessibilityLabel={t("bloc.editor.titleLabel")}
           style={[styles.titleInput, { color: theme.colors.onSurface }]}
-          placeholder="Título"
+          placeholder={t("agenda.form.titlePlaceholder")}
           placeholderTextColor={theme.colors.onSurfaceVariant}
           selectionColor={theme.colors.primary}
           value={title}
@@ -627,7 +642,7 @@ export default function NoteEditorScreen() {
           <Pressable
             onPress={() => addBlock("text")}
             accessibilityRole="button"
-            accessibilityLabel="Empezar a escribir"
+            accessibilityLabel={t("bloc.editor.startWriting")}
             style={styles.emptyHint}
           >
             <Text
@@ -636,7 +651,7 @@ export default function NoteEditorScreen() {
                 { color: theme.colors.onSurfaceVariant },
               ]}
             >
-              Toca para escribir, o añade una lista desde la barra de abajo.
+              {t("bloc.editor.emptyHint")}
             </Text>
           </Pressable>
         )}
@@ -697,7 +712,7 @@ export default function NoteEditorScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Guardando…
+                {t("bloc.editor.saving")}
               </Text>
             ) : undefined
           }
@@ -705,7 +720,7 @@ export default function NoteEditorScreen() {
             note ? (
               <CircleButton
                 icon="ellipsis-horizontal"
-                label="Opciones de la nota"
+                label={t("bloc.editor.options")}
                 onPress={() => setMenuVisible(true)}
               />
             ) : undefined
@@ -715,7 +730,7 @@ export default function NoteEditorScreen() {
 
       <OptionsMenu
         visible={menuVisible}
-        title={title.trim() || "Sin título"}
+        title={title.trim() || t("common.untitled")}
         options={menuOptions}
         onDismiss={() => setMenuVisible(false)}
         blurTarget={backgroundRef}
@@ -723,11 +738,11 @@ export default function NoteEditorScreen() {
 
       <ConfirmDialog
         visible={showDeleteDialog}
-        title="Eliminar nota"
-        message="Desaparecerá para todo el grupo y no se puede deshacer."
+        title={t("bloc.delete")}
+        message={t("bloc.editor.deleteMessage")}
         type="warning"
-        confirmText="Eliminar"
-        cancelText="Cancelar"
+        confirmText={t("common.delete")}
+        cancelText={t("common.cancel")}
         onConfirm={handleDelete}
         onCancel={() => setShowDeleteDialog(false)}
         blurTargetRef={backgroundRef}

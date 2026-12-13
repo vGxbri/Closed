@@ -22,13 +22,14 @@ import { DateTimeRow } from "@/components/ui/DateTimeRow";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { flashbackService } from "@/services/flashback.service";
+import { t } from "@/lib/i18n";
 
 type FilmSize = "24" | "36";
 type ScheduleRow = "start" | "end" | "reveal";
 
-const FILM_OPTIONS: { value: FilmSize; label: string }[] = [
-  { value: "24", label: "24 fotos" },
-  { value: "36", label: "36 fotos" },
+const filmOptions = (): { value: FilmSize; label: string }[] => [
+  { value: "24", label: t("flashback.photoCount", { count: 24 }) },
+  { value: "36", label: t("flashback.photoCount", { count: 36 }) },
 ];
 
 const HOUR = 60 * 60 * 1000;
@@ -98,9 +99,9 @@ export function CreatePartySheet({
 
   const scheduleError =
     endsAt <= startsAt
-      ? "Tiene que terminar después de empezar."
+      ? t("agenda.form.endBeforeStart")
       : revealsAt <= endsAt
-        ? "Las fotos se revelan después de que termine."
+        ? t("flashback.form.revealAfterEnd")
         : null;
   const canSubmit = !!name.trim() && !scheduleError;
 
@@ -119,13 +120,11 @@ export function CreatePartySheet({
         photo_limit: Number(filmSize),
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSnackbar("Flashback creado", "success");
+      showSnackbar(t("flashback.form.created"), "success");
       onDismiss();
       onCreated();
     } catch {
-      setSubmitError(
-        "No se pudo crear. Revisa la conexión e inténtalo de nuevo.",
-      );
+      setSubmitError(t("flashback.form.createFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -153,21 +152,20 @@ export function CreatePartySheet({
           accessibilityRole="header"
           style={[styles.title, { color: theme.colors.onSurface }]}
         >
-          Nuevo flashback
+          {t("flashback.new")}
         </Text>
         <Text
           style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}
         >
-          Una cámara desechable para todo el grupo: nadie ve las fotos hasta que
-          se revelan.
+          {t("flashback.form.subtitle")}
         </Text>
 
         <View style={[styles.group, { backgroundColor: neutralFill }]}>
           <TextInput
-            accessibilityLabel="Nombre del flashback"
+            accessibilityLabel={t("flashback.form.nameLabel")}
             value={name}
             onChangeText={setName}
-            placeholder="Noche de verano"
+            placeholder={t("flashback.form.namePlaceholder")}
             placeholderTextColor={theme.colors.onSurfaceVariant}
             selectionColor={theme.colors.primary}
             maxLength={60}
@@ -179,7 +177,7 @@ export function CreatePartySheet({
         <View style={[styles.group, { backgroundColor: neutralFill }]}>
           <DateTimeRow
             icon="play-outline"
-            label="Empieza"
+            label={t("agenda.form.starts")}
             value={startsAt}
             expanded={openRow === "start"}
             onToggle={() => toggleRow("start")}
@@ -195,7 +193,7 @@ export function CreatePartySheet({
           />
           <DateTimeRow
             icon="stop-outline"
-            label="Termina"
+            label={t("agenda.form.ends")}
             value={endsAt}
             expanded={openRow === "end"}
             onToggle={() => toggleRow("end")}
@@ -212,7 +210,7 @@ export function CreatePartySheet({
           />
           <DateTimeRow
             icon="eye-outline"
-            label="Se revela"
+            label={t("flashback.reveals")}
             value={revealsAt}
             expanded={openRow === "reveal"}
             onToggle={() => toggleRow("reveal")}
@@ -235,10 +233,10 @@ export function CreatePartySheet({
           accessibilityRole="header"
           style={[styles.label, { color: theme.colors.onSurfaceVariant }]}
         >
-          Carrete
+          {t("flashback.roll")}
         </Text>
         <SegmentedControl
-          options={FILM_OPTIONS}
+          options={filmOptions()}
           value={filmSize}
           onChange={setFilmSize}
         />
@@ -246,7 +244,7 @@ export function CreatePartySheet({
 
       <View style={styles.actions}>
         <CTAButton
-          title="Crear flashback"
+          title={t("flashback.create")}
           loadingText="Creando..."
           iconName="camera"
           onPress={handleCreate}

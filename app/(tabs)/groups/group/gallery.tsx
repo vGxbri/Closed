@@ -83,6 +83,9 @@ import { canProcessMedia } from "@/lib/mediaProcessing";
 import { isCached, readCache, writeCache } from "@/lib/queryCache";
 import { GALLERY_PAGE_SIZE, galleryService } from "@/services/gallery.service";
 import { GalleryImageWithUser } from "@/types/database";
+import { getErrorMessage } from "@/lib/errors";
+import { formatDate, formatTime as formatClockTime } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
@@ -102,7 +105,7 @@ const formatBytes = (bytes: number): string => {
 };
 
 const formatShortDate = (date: string) =>
-  new Date(date).toLocaleDateString("es-ES", {
+  formatDate(date, {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -197,7 +200,10 @@ const GalleryCell = React.memo<GalleryCellProps>(
     );
     const isVideo = item.media_type === "video";
     const author = item.uploader?.display_name;
-    const label = `${isVideo ? "Vídeo" : "Foto"}${author ? ` de ${author}` : ""}, ${formatShortDate(item.created_at)}`;
+    const kind = author
+      ? t(isVideo ? "media.videoOf" : "moderation.photoOf", { name: author })
+      : t(isVideo ? "media.video" : "media.photo");
+    const label = `${kind}, ${formatShortDate(item.created_at)}`;
 
     return (
       <Pressable
@@ -211,7 +217,7 @@ const GalleryCell = React.memo<GalleryCellProps>(
           isSelectionMode ? { checked: isSelected } : undefined
         }
         accessibilityHint={
-          isSelectionMode ? undefined : "Mantén pulsado para seleccionar"
+          isSelectionMode ? undefined : t("gallery.longPressToSelect")
         }
         style={({ pressed }) => [
           {
@@ -319,7 +325,9 @@ const StorageCard = React.memo(({ used }: { used: number }) => {
     >
       <View
         accessible
-        accessibilityLabel={`Almacenamiento: ${formatBytes(used)} de 1 GB usados`}
+        accessibilityLabel={t("gallery.storageUsed", {
+          used: formatBytes(used),
+        })}
         style={styles.storageRow}
       >
         <SquircleView
@@ -329,7 +337,7 @@ const StorageCard = React.memo(({ used }: { used: number }) => {
           <Ionicons name="cloud-outline" size={18} color={tint} />
         </SquircleView>
         <Text style={[styles.storageTitle, { color: theme.colors.onSurface }]}>
-          Almacenamiento
+          {t("gallery.storage")}
         </Text>
         <Text
           style={[
@@ -378,8 +386,8 @@ function SelectionBar({ count, onShare, onDelete }: SelectionBarProps) {
   const enabled = count > 0;
   const label =
     count === 0
-      ? "Selecciona fotos"
-      : `${count} ${count === 1 ? "seleccionado" : "seleccionados"}`;
+      ? t("gallery.selectPhotos")
+      : t("gallery.selectedCount", { count });
 
   const content = (
     <View style={styles.selectionBarContent}>
@@ -387,7 +395,7 @@ function SelectionBar({ count, onShare, onDelete }: SelectionBarProps) {
         onPress={onShare}
         disabled={!enabled}
         accessibilityRole="button"
-        accessibilityLabel="Compartir"
+        accessibilityLabel={t("common.share")}
         accessibilityState={{ disabled: !enabled }}
         hitSlop={4}
         style={styles.selectionBarButton}
@@ -408,7 +416,7 @@ function SelectionBar({ count, onShare, onDelete }: SelectionBarProps) {
         onPress={onDelete}
         disabled={!enabled}
         accessibilityRole="button"
-        accessibilityLabel="Eliminar"
+        accessibilityLabel={t("common.delete")}
         accessibilityState={{ disabled: !enabled }}
         hitSlop={4}
         style={styles.selectionBarButton}
@@ -599,7 +607,7 @@ function VideoControls({
       <Pressable
         onPress={() => (isPlaying ? player.pause() : player.play())}
         accessibilityRole="button"
-        accessibilityLabel={isPlaying ? "Pausar" : "Reproducir"}
+        accessibilityLabel={isPlaying ? t("media.pause") : t("media.play")}
         hitSlop={4}
         style={styles.videoControlButton}
       >
@@ -620,9 +628,12 @@ function VideoControls({
           }}
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel="Posición del vídeo"
+          accessibilityLabel={t("media.videoPosition")}
           accessibilityValue={{
-            text: `${formatTime(shownTime)} de ${formatTime(duration)}`,
+            text: t("media.positionOf", {
+              current: formatTime(shownTime),
+              total: formatTime(duration),
+            }),
           }}
         >
           <View style={styles.videoTrack}>
@@ -645,7 +656,7 @@ function VideoControls({
           player.muted = !muted;
         }}
         accessibilityRole="button"
-        accessibilityLabel={muted ? "Activar sonido" : "Silenciar"}
+        accessibilityLabel={muted ? t("media.unmute") : t("media.mute")}
         hitSlop={4}
         style={styles.videoControlButton}
       >
@@ -705,7 +716,7 @@ const VideoPlayerItem = React.memo(
       <Pressable
         style={styles.videoWrapper}
         onPress={() => onToggleUI()}
-        accessibilityLabel="Vídeo"
+        accessibilityLabel={t("media.video")}
       >
         {/* La miniatura hace de portada mientras el vídeo carga */}
         {poster && (
@@ -771,7 +782,11 @@ const ViewerItem = React.memo(
             contentHeight={fit.height}
             onZoomChange={onZoomChange}
             onTap={() => onToggleUI()}
-            accessibilityLabel={`Foto${item.uploader ? ` de ${item.uploader.display_name}` : ""}`}
+            accessibilityLabel={
+              item.uploader
+                ? t("moderation.photoOf", { name: item.uploader.display_name })
+                : t("media.photo")
+            }
           >
             {/* La miniatura, ya en caché por la cuadrícula, se ve al instante mientras llega la foto */}
             <Image
@@ -1109,17 +1124,14 @@ const MediaViewer = React.memo<ViewerProps>(
     const isOwn = currentImage.uploaded_by === currentUserId;
     const hasDeletePermission = canDelete(currentImage);
     const isVideo = currentImage.media_type === "video";
-    const kind = isVideo ? "Vídeo" : "Foto";
+    const kind = isVideo ? t("media.video") : t("media.photo");
     const date = new Date(currentImage.created_at);
-    const dateText = date.toLocaleDateString("es-ES", {
+    const dateText = formatDate(date, {
       day: "numeric",
       month: "long",
       year: "numeric",
     });
-    const timeText = date.toLocaleTimeString("es-ES", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const timeText = formatClockTime(date);
     const base = getViewerRect(currentImage);
 
     return (
@@ -1183,7 +1195,7 @@ const MediaViewer = React.memo<ViewerProps>(
         >
           <ViewerButton
             icon="chevron-back"
-            label="Cerrar"
+            label={t("common.close")}
             onPress={beginClose}
             visible={chromeVisible}
             fade={fade}
@@ -1198,7 +1210,20 @@ const MediaViewer = React.memo<ViewerProps>(
             <View
               accessible
               accessibilityRole="header"
-              accessibilityLabel={`${kind}${currentImage.uploader ? ` de ${currentImage.uploader.display_name}` : ""}, ${dateText} a las ${timeText}`}
+              accessibilityLabel={
+                currentImage.uploader
+                  ? t("gallery.viewerTitleBy", {
+                      kind,
+                      name: currentImage.uploader.display_name,
+                      date: dateText,
+                      time: timeText,
+                    })
+                  : t("gallery.viewerTitle", {
+                      kind,
+                      date: dateText,
+                      time: timeText,
+                    })
+              }
               style={styles.viewerTitleContent}
             >
               <Text numberOfLines={1} style={styles.viewerTitleMain}>
@@ -1215,7 +1240,7 @@ const MediaViewer = React.memo<ViewerProps>(
           ) : (
             <ViewerButton
               icon="ellipsis-horizontal"
-              label="Reportar o bloquear"
+              label={t("moderation.reportOrBlock")}
               onPress={() => onOptions(currentImage)}
               visible={chromeVisible}
               fade={fade}
@@ -1249,7 +1274,7 @@ const MediaViewer = React.memo<ViewerProps>(
           <View style={styles.viewerToolbar}>
             <ViewerButton
               icon="share-outline"
-              label="Compartir"
+              label={t("common.share")}
               onPress={() => onShare(currentImage)}
               visible={chromeVisible}
               fade={fade}
@@ -1272,7 +1297,7 @@ const MediaViewer = React.memo<ViewerProps>(
             {hasDeletePermission ? (
               <ViewerButton
                 icon="trash-outline"
-                label="Eliminar"
+                label={t("common.delete")}
                 onPress={() => onDelete(currentImage)}
                 visible={chromeVisible}
                 fade={fade}
@@ -1386,7 +1411,8 @@ export default function GalleryScreen() {
     setOptionsVisible(true);
   }, []);
 
-  const optionsName = optionsImage?.uploader?.display_name ?? "este usuario";
+  const optionsName =
+    optionsImage?.uploader?.display_name ?? t("moderation.thisUser");
 
   useEffect(() => {
     const parent = navigation.getParent();
@@ -1434,7 +1460,7 @@ export default function GalleryScreen() {
         setPage(pageNum);
         setHasMore(imageData.length >= GALLERY_PAGE_SIZE);
       } catch {
-        showSnackbar("Error al cargar la galería", "error");
+        showSnackbar(t("gallery.loadFailed"), "error");
       } finally {
         setIsLoading(false);
       }
@@ -1459,10 +1485,7 @@ export default function GalleryScreen() {
 
   const handleUpload = useCallback(async () => {
     if (!canUploadGallery) {
-      showSnackbar(
-        "Solo los administradores pueden subir al archivo en este grupo",
-        "info",
-      );
+      showSnackbar(t("gallery.onlyAdminsUpload"), "info");
       return;
     }
     let uploaded = false;
@@ -1496,7 +1519,7 @@ export default function GalleryScreen() {
         "success",
       );
     } catch (error: any) {
-      showSnackbar(error.message || "Error al subir los archivos", "error");
+      showSnackbar(getErrorMessage(error, t("gallery.uploadFailed")), "error");
     } finally {
       setUploadProgress(null);
       // También tras un fallo: los que llegaron a subirse ya están en el grupo
@@ -1526,8 +1549,10 @@ export default function GalleryScreen() {
       const isVideo = image.media_type === "video";
       setConfirmDialog({
         visible: true,
-        title: isVideo ? "Eliminar vídeo" : "Eliminar foto",
-        message: `¿Seguro que quieres eliminar ${isVideo ? "este vídeo" : "esta foto"}? Esta acción no se puede deshacer.`,
+        title: isVideo ? t("gallery.deleteVideo") : t("gallery.deletePhoto"),
+        message: isVideo
+          ? t("gallery.deleteVideoConfirm")
+          : t("gallery.deletePhotoConfirm"),
         type: "error",
         onConfirm: async () => {
           try {
@@ -1535,11 +1560,11 @@ export default function GalleryScreen() {
             removeFromList([image]);
             closeViewer();
             showSnackbar(
-              isVideo ? "Vídeo eliminado" : "Foto eliminada",
+              isVideo ? t("gallery.videoDeleted") : t("gallery.photoDeleted"),
               "success",
             );
           } catch {
-            showSnackbar("Error al eliminar", "error");
+            showSnackbar(t("common.deleteFailed"), "error");
           }
         },
       });
@@ -1632,7 +1657,7 @@ export default function GalleryScreen() {
   // Descarga los originales a la caché y abre la hoja de compartir del sistema
   const shareMedia = useCallback(
     async (filesToShare: GalleryImageWithUser[]) => {
-      showSnackbar("Preparando archivos para compartir...", "info");
+      showSnackbar(t("gallery.preparingShare"), "info");
 
       const localFileUris = await Promise.all(
         filesToShare.map(async (img) => {
@@ -1654,7 +1679,7 @@ export default function GalleryScreen() {
       await RNShare.open({
         urls: localFileUris,
         type: "*/*",
-        title: "Archivos multimedia de Closed",
+        title: t("gallery.shareTitle"),
         failOnCancel: false,
       });
     },
@@ -1666,7 +1691,7 @@ export default function GalleryScreen() {
       try {
         await shareMedia([image]);
       } catch {
-        showSnackbar("Hubo un problema al compartir el archivo", "error");
+        showSnackbar(t("gallery.shareOneFailed"), "error");
       }
     },
     [shareMedia, showSnackbar],
@@ -1683,7 +1708,7 @@ export default function GalleryScreen() {
       await shareMedia(filesToShare);
       exitSelection();
     } catch {
-      showSnackbar("Hubo un problema al compartir los archivos", "error");
+      showSnackbar(t("gallery.shareManyFailed"), "error");
     }
   };
 
@@ -1693,8 +1718,8 @@ export default function GalleryScreen() {
     const count = selectedImageIds.length;
     setConfirmDialog({
       visible: true,
-      title: "Borrar selección",
-      message: `¿Seguro que quieres eliminar ${count === 1 ? "1 archivo" : `${count} archivos`}? Esta acción no se puede deshacer.`,
+      title: t("gallery.deleteSelection"),
+      message: t("gallery.deleteSelectionConfirm", { count }),
       type: "error",
       onConfirm: async () => {
         const toDelete = images.filter((img) =>
@@ -1705,9 +1730,8 @@ export default function GalleryScreen() {
         if (unauthorized.length > 0) {
           setConfirmDialog({
             visible: true,
-            title: "Aviso",
-            message:
-              "Solo puedes borrar los archivos que tú has subido o debes ser administrador del grupo.",
+            title: t("common.notice"),
+            message: t("gallery.deleteOnlyOwn"),
             type: "warning",
             onConfirm: () => {},
           });
@@ -1725,7 +1749,7 @@ export default function GalleryScreen() {
             "success",
           );
         } catch {
-          showSnackbar("Error al eliminar", "error");
+          showSnackbar(t("common.deleteFailed"), "error");
         } finally {
           removeFromList(deleted);
           exitSelection();
@@ -1765,12 +1789,16 @@ export default function GalleryScreen() {
 
   const subtitle =
     totalCount > 0
-      ? `${totalCount} ${totalCount === 1 ? "archivo compartido" : "archivos compartidos"}`
-      : "Las fotos y vídeos del grupo";
+      ? t("gallery.sharedCount", { count: totalCount })
+      : t("gallery.subtitleEmpty");
 
   const listHeader = (
     <View style={{ paddingTop: insets.top + TOP_BAR_HEIGHT }}>
-      <StepTitle main="Archivo del" accent="grupo" subtitle={subtitle} />
+      <StepTitle
+        main={t("gallery.titleMain")}
+        accent={t("gallery.titleAccent")}
+        subtitle={subtitle}
+      />
       <StorageCard used={storageUsed} />
     </View>
   );
@@ -1809,7 +1837,7 @@ export default function GalleryScreen() {
           accessibilityRole="header"
           style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
         >
-          Aún no hay fotos
+          {t("gallery.empty.title")}
         </Text>
         <Text
           style={[
@@ -1818,12 +1846,12 @@ export default function GalleryScreen() {
           ]}
         >
           {canUploadGallery
-            ? "Sube la primera foto y empieza a llenar el archivo de recuerdos del grupo."
-            : "El archivo de recuerdos del grupo aún está vacío."}
+            ? t("gallery.empty.canUpload")
+            : t("gallery.empty.cannotUpload")}
         </Text>
         {canUploadGallery && (
           <CTAButton
-            title="Subir fotos"
+            title={t("gallery.upload")}
             iconName="add"
             onPress={handleUpload}
             style={styles.emptyButton}
@@ -1836,7 +1864,7 @@ export default function GalleryScreen() {
   const topBarActions = isSelectionMode ? (
     <CircleButton
       icon="close"
-      label="Terminar selección"
+      label={t("gallery.endSelection")}
       onPress={exitSelection}
     />
   ) : (
@@ -1844,14 +1872,14 @@ export default function GalleryScreen() {
       {images.length > 0 && (
         <CircleButton
           icon="checkmark-circle-outline"
-          label="Seleccionar"
+          label={t("common.select")}
           onPress={startSelection}
         />
       )}
       {canUploadGallery && (
         <CircleButton
           icon="add"
-          label="Subir fotos o vídeos"
+          label={t("gallery.uploadPhotosOrVideos")}
           onPress={handleUpload}
         />
       )}
@@ -1927,8 +1955,14 @@ export default function GalleryScreen() {
                 ]}
               >
                 {uploadProgress.total > 1
-                  ? `Subiendo ${Math.min(uploadProgress.done + 1, uploadProgress.total)} de ${uploadProgress.total}…`
-                  : "Subiendo…"}
+                  ? t("gallery.uploadingProgress", {
+                      current: Math.min(
+                        uploadProgress.done + 1,
+                        uploadProgress.total,
+                      ),
+                      total: uploadProgress.total,
+                    })
+                  : t("common.uploadingEllipsis")}
               </Text>
             </SquircleView>
           </View>
@@ -1953,12 +1987,12 @@ export default function GalleryScreen() {
 
       <OptionsMenu
         visible={optionsVisible}
-        title={`Foto de ${optionsName}`}
+        title={t("moderation.photoOf", { name: optionsName })}
         options={
           optionsImage
             ? [
                 {
-                  label: "Reportar foto",
+                  label: t("moderation.reportPhoto"),
                   icon: "flag-outline",
                   action: () =>
                     openReport({
@@ -1970,7 +2004,7 @@ export default function GalleryScreen() {
                     }),
                 },
                 {
-                  label: `Bloquear a ${optionsName}`,
+                  label: t("moderation.blockName", { name: optionsName }),
                   icon: "ban-outline",
                   isDestructive: true,
                   action: () => {
@@ -1996,8 +2030,8 @@ export default function GalleryScreen() {
         onCancel={() =>
           setConfirmDialog((prev) => ({ ...prev, visible: false }))
         }
-        confirmText="Aceptar"
-        cancelText="Cancelar"
+        confirmText={t("common.accept")}
+        cancelText={t("common.cancel")}
         blurTargetRef={backgroundRef}
       />
     </>

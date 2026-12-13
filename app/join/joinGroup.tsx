@@ -26,6 +26,7 @@ import { CTAButton } from "@/components/ui/CTAButton";
 import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
+import { t } from "@/lib/i18n";
 
 const CODE_LENGTH = 6;
 // El código se muestra partido en dos mitades para leerlo mejor
@@ -69,7 +70,7 @@ export default function JoinGroupInputScreen() {
     if (pasted) {
       setCode(pasted);
     } else {
-      showSnackbar("No hay ningún código de invitación copiado", "info");
+      showSnackbar(t("join.manual.noClipboard"), "info");
     }
   };
 
@@ -81,7 +82,7 @@ export default function JoinGroupInputScreen() {
         <View style={styles.topBar}>
           <CircleButton
             icon="chevron-back"
-            label="Atrás"
+            label={t("common.back")}
             onPress={() => router.back()}
           />
         </View>
@@ -95,9 +96,9 @@ export default function JoinGroupInputScreen() {
             contentContainerStyle={styles.scrollContent}
           >
             <StepTitle
-              main="Únete a un"
+              main={t("join.manual.titleMain")}
               accent="grupo"
-              subtitle={`Escribe o pega el código de ${CODE_LENGTH} caracteres que te ha pasado alguien del grupo.`}
+              subtitle={t("join.manual.subtitle", { length: CODE_LENGTH })}
             />
 
             <View style={styles.codeRow}>
@@ -151,7 +152,7 @@ export default function JoinGroupInputScreen() {
                 }
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
-                accessibilityLabel="Código de invitación"
+                accessibilityLabel={t("join.manual.codeLabel")}
                 accessibilityHint={`${CODE_LENGTH} caracteres`}
                 style={styles.codeInput}
                 selectionColor="transparent"
@@ -188,7 +189,7 @@ export default function JoinGroupInputScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Pegar código
+                {t("join.manual.paste")}
               </Text>
             </Pressable>
           </ScrollView>
@@ -196,7 +197,7 @@ export default function JoinGroupInputScreen() {
           {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
           <KeyboardFooter>
             <CTAButton
-              title="Buscar grupo"
+              title={t("join.manual.find")}
               onPress={handleContinue}
               disabled={!isComplete}
               backgroundColor={

@@ -9,6 +9,7 @@ import { getMemberAvatarUrl, getMemberDisplayName } from "../lib/memberProfile";
 import { GroupMemberView, Profile } from "../types/database";
 import { Colors } from "../constants/Colors";
 import { getAvatarSeed, UserAvatar } from "./ui/UserAvatar";
+import { t } from "@/lib/i18n";
 
 // Acepta perfil, miembro de grupo o filas con user_id (p. ej. SelectableMember)
 type UserLike =
@@ -47,11 +48,11 @@ interface MemberAvatarProps {
 const getUserName = (user: UserLike): string => {
   if ("group_display_name" in user) {
     return getMemberDisplayName({
-      display_name: user.display_name || "Usuario",
+      display_name: user.display_name || t("common.user"),
       group_display_name: user.group_display_name,
     });
   }
-  return user.display_name || "Usuario";
+  return user.display_name || t("common.user");
 };
 
 export const MemberAvatar: React.FC<MemberAvatarProps> = ({

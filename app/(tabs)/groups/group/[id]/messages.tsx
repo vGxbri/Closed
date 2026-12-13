@@ -58,6 +58,8 @@ import {
 } from "@/lib/messageReplies";
 import { messagesService } from "@/services";
 import { MessageView } from "@/types/database";
+import { capitalize, formatDate, formatWeekday } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 // Liquid Glass solo existe en iOS 26+; en el resto los controles son superficies opacas.
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
@@ -78,20 +80,10 @@ const formatDateSeparator = (dateStr: string): string => {
   const msgDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const diff = today.getTime() - msgDate.getTime();
   const dayMs = 86400000;
-  if (diff < dayMs) return "Hoy";
-  if (diff < dayMs * 2) return "Ayer";
-  if (diff < dayMs * 7) {
-    return [
-      "Domingo",
-      "Lunes",
-      "Martes",
-      "Miércoles",
-      "Jueves",
-      "Viernes",
-      "Sábado",
-    ][date.getDay()];
-  }
-  return date.toLocaleDateString("es-ES", {
+  if (diff < dayMs) return t("dates.today");
+  if (diff < dayMs * 2) return t("dates.yesterday");
+  if (diff < dayMs * 7) return capitalize(formatWeekday(date));
+  return formatDate(date, {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -177,14 +169,14 @@ interface ChatTitleProps {
 // Cápsula con el grupo en la barra superior; abre la lista de miembros
 function ChatTitle({ name, coverUri, memberCount, onPress }: ChatTitleProps) {
   const theme = useTheme();
-  const members = memberCount === 1 ? "1 miembro" : `${memberCount} miembros`;
+  const members = t("chat.memberCount", { count: memberCount });
 
   const content = (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${members}`}
-      accessibilityHint="Muestra los miembros del grupo"
+      accessibilityHint={t("chat.showMembers")}
       style={styles.titleContent}
     >
       <UserAvatar uri={coverUri} name={name} size={32} borderRadius={16} />
@@ -331,7 +323,7 @@ export default function MessagesScreen() {
         }
       } catch {
         if (mounted) {
-          showSnackbar("No se pudieron cargar los mensajes", "error");
+          showSnackbar(t("chat.loadFailed"), "error");
         }
       } finally {
         if (mounted) setIsLoading(false);
@@ -406,7 +398,7 @@ export default function MessagesScreen() {
         ]);
       });
     } catch {
-      showSnackbar("No se pudieron cargar más mensajes", "error");
+      showSnackbar(t("chat.loadMoreFailed"), "error");
     } finally {
       loadingMoreRef.current = false;
       setIsLoadingMore(false);
@@ -433,7 +425,7 @@ export default function MessagesScreen() {
         setEditingMessage(null);
         setInputText("");
       } catch {
-        showSnackbar("No se pudo editar el mensaje", "error");
+        showSnackbar(t("chat.editFailed"), "error");
       } finally {
         setIsSavingEdit(false);
       }
@@ -451,7 +443,7 @@ export default function MessagesScreen() {
     const optimisticId = `optimistic-${Date.now()}`;
     const parentPreview = replyingTo
       ? replyingTo.is_deleted
-        ? "Mensaje eliminado"
+        ? t("chat.deleted")
         : replyingTo.content?.trim()?.slice(0, 100) || null
       : null;
 
@@ -466,7 +458,8 @@ export default function MessagesScreen() {
       is_deleted: false,
       reply_to_id: replyToId ?? null,
       created_at: new Date().toISOString(),
-      sender_name: myMember?.display_name || profile?.display_name || "Tú",
+      sender_name:
+        myMember?.display_name || profile?.display_name || t("common.you"),
       sender_avatar: myMember?.avatar_url ?? profile?.avatar_url ?? null,
       reply_to_content: parentPreview,
       reply_to_sender_name: replyingTo?.sender_name || null,
@@ -501,7 +494,7 @@ export default function MessagesScreen() {
       setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       setInputText(text);
       if (replyingTo) setReplyTo(replyingTo);
-      showSnackbar("No se pudo enviar el mensaje", "error");
+      showSnackbar(t("chat.sendFailed"), "error");
     }
   }, [
     inputText,
@@ -533,7 +526,7 @@ export default function MessagesScreen() {
     try {
       await messagesService.deleteMessage(deleteTarget.id, isAdmin);
     } catch {
-      showSnackbar("No se pudo eliminar el mensaje", "error");
+      showSnackbar(t("chat.deleteFailed"), "error");
     }
     setDeleteTarget(null);
   }, [deleteTarget, isAdmin, showSnackbar]);
@@ -553,7 +546,7 @@ export default function MessagesScreen() {
     (msg: MessageView) => {
       const index = displayMessages.findIndex((m) => m.id === msg.reply_to_id);
       if (index < 0) {
-        showSnackbar("El mensaje original es más antiguo", "info");
+        showSnackbar(t("chat.originalTooOld"), "info");
         return;
       }
       flatListRef.current?.scrollToIndex({
@@ -621,8 +614,11 @@ export default function MessagesScreen() {
     : replyTo
       ? {
           kind: "reply",
-          name: replyTo.sender_id === user?.id ? "ti" : replyTo.sender_name,
-          text: replyTo.is_deleted ? "Mensaje eliminado" : replyTo.content,
+          name:
+            replyTo.sender_id === user?.id
+              ? t("chat.youObject")
+              : replyTo.sender_name,
+          text: replyTo.is_deleted ? t("chat.deleted") : replyTo.content,
         }
       : null;
 
@@ -630,22 +626,22 @@ export default function MessagesScreen() {
   const menuOptions: MenuOption[] = menuMessage
     ? [
         {
-          label: "Responder",
+          label: t("chat.reply"),
           icon: "arrow-undo-outline",
           action: () => handleReply(menuMessage),
         },
         {
-          label: "Copiar",
+          label: t("common.copy"),
           icon: "copy-outline",
           action: () => {
             Clipboard.setStringAsync(menuMessage.content);
-            showSnackbar("Mensaje copiado", "success");
+            showSnackbar(t("chat.copied"), "success");
           },
         },
         ...(messagesService.canEdit(menuMessage, user?.id || "")
           ? [
               {
-                label: "Editar",
+                label: t("common.edit"),
                 icon: "pencil-outline" as const,
                 action: () => handleStartEdit(menuMessage),
               },
@@ -654,7 +650,7 @@ export default function MessagesScreen() {
         ...(menuIsMine || isAdmin
           ? [
               {
-                label: "Eliminar",
+                label: t("common.delete"),
                 icon: "trash-outline" as const,
                 isDestructive: true,
                 action: () => setDeleteTarget(menuMessage),
@@ -664,7 +660,7 @@ export default function MessagesScreen() {
         ...(!menuIsMine && !menuMessage.is_deleted
           ? [
               {
-                label: "Reportar",
+                label: t("moderation.report"),
                 icon: "flag-outline" as const,
                 action: () =>
                   openReport({
@@ -676,7 +672,9 @@ export default function MessagesScreen() {
                   }),
               },
               {
-                label: `Bloquear a ${menuMessage.sender_name}`,
+                label: t("moderation.blockName", {
+                  name: menuMessage.sender_name,
+                }),
                 icon: "ban-outline" as const,
                 isDestructive: true,
                 action: () =>
@@ -708,7 +706,7 @@ export default function MessagesScreen() {
                   styles.skeletonContainer,
                   { paddingBottom: composerHeight + 12 },
                 ]}
-                accessibilityLabel="Cargando mensajes"
+                accessibilityLabel={t("chat.loading")}
               >
                 {Array.from({ length: 8 }).map((_, i) => (
                   <MessageSkeleton key={i} index={i} />
@@ -737,7 +735,7 @@ export default function MessagesScreen() {
                 <Text
                   style={[styles.emptyTitle, { color: theme.colors.onSurface }]}
                 >
-                  Aún no hay mensajes
+                  {t("chat.empty.title")}
                 </Text>
                 <Text
                   style={[
@@ -745,7 +743,7 @@ export default function MessagesScreen() {
                     { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  Escribe el primero y empieza la conversación.
+                  {t("chat.empty.message")}
                 </Text>
               </View>
             ) : (
@@ -797,7 +795,7 @@ export default function MessagesScreen() {
               >
                 <CircleButton
                   icon="chevron-down"
-                  label="Ir al último mensaje"
+                  label={t("chat.jumpToLatest")}
                   onPress={() =>
                     flatListRef.current?.scrollToOffset({
                       offset: 0,
@@ -851,7 +849,9 @@ export default function MessagesScreen() {
 
       <OptionsMenu
         visible={menuVisible}
-        title={menuIsMine ? "Tu mensaje" : (menuMessage?.sender_name ?? "")}
+        title={
+          menuIsMine ? t("chat.yourMessage") : (menuMessage?.sender_name ?? "")
+        }
         header={
           menuMessage && (
             <View
@@ -873,7 +873,7 @@ export default function MessagesScreen() {
                 ]}
               >
                 {formatMessageTime(menuMessage.created_at)}
-                {menuMessage.is_edited ? " · editado" : ""}
+                {menuMessage.is_edited ? ` · ${t("chat.edited")}` : ""}
               </Text>
             </View>
           )
@@ -885,10 +885,10 @@ export default function MessagesScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Eliminar mensaje"
-        message="El mensaje será eliminado para todos los miembros del grupo."
+        title={t("chat.deleteConfirm.title")}
+        message={t("chat.deleteConfirm.message")}
         type="error"
-        confirmText="Eliminar"
+        confirmText={t("common.delete")}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
         showCancel={true}

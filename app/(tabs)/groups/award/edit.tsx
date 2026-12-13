@@ -28,6 +28,8 @@ import { StepTitle } from "@/components/ui/StepTitle";
 import { defaultAwardIcon, IconName } from "@/constants/icons";
 import { awardsService } from "@/services";
 import { Award } from "@/types/database";
+import { getErrorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
 export default function EditAwardScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -67,7 +69,7 @@ export default function EditAwardScreen() {
           }
         }
       } catch {
-        showSnackbar("No se pudo cargar el premio", "error");
+        showSnackbar(t("award.loadFailed"), "error");
       } finally {
         setLoading(false);
       }
@@ -95,7 +97,7 @@ export default function EditAwardScreen() {
   const handleSave = useCallback(async () => {
     if (!award) return;
     if (!name.trim()) {
-      setErrorMessage("El premio necesita un nombre.");
+      setErrorMessage(t("award.edit.nameRequired"));
       return;
     }
 
@@ -118,14 +120,10 @@ export default function EditAwardScreen() {
       });
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSnackbar("Premio actualizado", "success");
+      showSnackbar(t("award.edit.updated"), "success");
       router.back();
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Revisa la conexión e inténtalo de nuevo.",
-      );
+      setErrorMessage(getErrorMessage(err, t("errors.checkConnection")));
     } finally {
       setSaving(false);
     }
@@ -169,12 +167,12 @@ export default function EditAwardScreen() {
         <StatusView
           icon="trophy-outline"
           color={theme.colors.onSurfaceVariant}
-          title="Premio no encontrado"
-          message="No hemos podido cargar este premio. Puede que lo hayan eliminado."
+          title={t("award.notFound.title")}
+          message={t("award.notFound.message")}
           onClose={() => router.back()}
         >
           <CTAButton
-            title="Volver"
+            title={t("common.goBack")}
             iconName="arrow-back"
             onPress={() => router.back()}
           />
@@ -201,7 +199,10 @@ export default function EditAwardScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.titleWrapper}>
-            <StepTitle main="Editar" accent="premio" />
+            <StepTitle
+              main={t("common.edit")}
+              accent={t("award.titleAccent")}
+            />
           </View>
 
           <AwardIdentityFields
@@ -240,11 +241,11 @@ export default function EditAwardScreen() {
 
       <ConfirmDialog
         visible={discardVisible}
-        title="Descartar cambios"
-        message="Tienes cambios sin guardar. ¿Seguro que quieres salir?"
+        title={t("common.discardChanges.title")}
+        message={t("common.discardChanges.message")}
         type="warning"
-        confirmText="Salir sin guardar"
-        cancelText="Cancelar"
+        confirmText={t("common.discardChanges.confirm")}
+        cancelText={t("common.cancel")}
         onConfirm={() => {
           setDiscardVisible(false);
           router.back();
@@ -255,7 +256,7 @@ export default function EditAwardScreen() {
 
       <ConfirmDialog
         visible={!!errorMessage}
-        title="No se pudo guardar"
+        title={t("common.saveFailed")}
         message={errorMessage ?? ""}
         type="error"
         confirmText="OK"

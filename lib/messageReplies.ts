@@ -4,11 +4,12 @@
  */
 
 import { MessageView } from '@/types/database';
+import { t } from '@/lib/i18n';
 
 const REPLY_PREVIEW_MAX = 100;
 
 function replyPreviewText(parent: MessageView): string {
-  if (parent.is_deleted) return 'Mensaje eliminado';
+  if (parent.is_deleted) return t('chat.deleted');
   const text = parent.content?.trim();
   return text ? text.slice(0, REPLY_PREVIEW_MAX) : '...';
 }

@@ -14,6 +14,7 @@ import {
 } from "react-native-safe-area-context";
 
 import { CircleButton } from "./CircleButton";
+import { t } from "@/lib/i18n";
 
 interface StatusViewProps {
   /** Sin icono se muestra un indicador de carga. */
@@ -44,7 +45,7 @@ export function StatusView({
       <View style={styles.topBar}>
         <CircleButton
           icon="close"
-          label="Cerrar"
+          label={t("common.close")}
           onPress={onClose ?? (() => {})}
           hidden={!onClose}
         />

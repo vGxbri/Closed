@@ -55,10 +55,13 @@ import { realtimeChannel } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { awardsService } from "@/services";
 import { AwardWithNominees, NomineeWithProfile } from "@/types/database";
+import { formatDate as formatLocaleDate } from "@/lib/format";
+import { getErrorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
 const formatDate = (dateString: string) => {
   if (!dateString) return "";
-  return new Date(dateString).toLocaleString("es-ES", {
+  return formatLocaleDate(dateString, {
     day: "numeric",
     month: "long",
     hour: "2-digit",
@@ -143,7 +146,7 @@ export default function AwardDetailScreen() {
             const updated = await awardsService.getAwardById(id);
             setAward(updated);
             if (updated && updated.status === "completed") {
-              showSnackbar("La votación ha finalizado", "info");
+              showSnackbar(t("award.votingEnded"), "info");
             }
           }
         }
@@ -152,7 +155,7 @@ export default function AwardDetailScreen() {
         setMyVote(vote);
       }
     } catch {
-      showSnackbar("No se pudo cargar el premio", "error");
+      showSnackbar(t("award.loadFailed"), "error");
     } finally {
       setLoading(false);
     }
@@ -272,9 +275,9 @@ export default function AwardDetailScreen() {
 
       await fetchAward();
       setShowManageNomineesModal(false);
-      showSnackbar("Lista de nominados actualizada", "success");
+      showSnackbar(t("award.nomineesUpdated"), "success");
     } catch {
-      showSnackbar("Error al actualizar nominados", "error");
+      showSnackbar(t("award.nomineesUpdateFailed"), "error");
     } finally {
       setActionLoading(false);
     }
@@ -283,18 +286,18 @@ export default function AwardDetailScreen() {
   const handleDeleteNomination = async (nomineeId: string) => {
     setDialogConfig({
       visible: true,
-      title: "Eliminar nominación",
-      message: "¿Estás seguro de que quieres eliminar esta nominación?",
+      title: t("award.removeNomination.title"),
+      message: t("award.removeNomination.message"),
       type: "error",
-      confirmText: "Eliminar",
+      confirmText: t("common.delete"),
       onConfirm: async () => {
         try {
           setActionLoading(true);
           await awardsService.removeNominee(nomineeId);
           await fetchAward();
-          showSnackbar("Nominación eliminada correctamente", "success");
+          showSnackbar(t("award.removeNomination.done"), "success");
         } catch {
-          showSnackbar("Error al eliminar nominación", "error");
+          showSnackbar(t("award.removeNomination.failed"), "error");
         } finally {
           setActionLoading(false);
         }
@@ -324,17 +327,14 @@ export default function AwardDetailScreen() {
         const [hour, minute] = timePart.split(":").map(Number);
 
         if (!day || !month || !year || isNaN(hour) || isNaN(minute)) {
-          showSnackbar(
-            "Formato de fecha inválido. Usa DD/MM/YYYY y HH:MM",
-            "error",
-          );
+          showSnackbar(t("award.invalidDate"), "error");
           return;
         }
 
         deadlineDate = new Date(year, month - 1, day, hour, minute);
 
         if (deadlineDate <= new Date()) {
-          showSnackbar("La fecha debe ser futura", "error");
+          showSnackbar(t("award.dateMustBeFuture"), "error");
           return;
         }
       }
@@ -342,10 +342,7 @@ export default function AwardDetailScreen() {
       setActionLoading(true);
 
       if (award.nominees.length < 2) {
-        showSnackbar(
-          "Se necesitan mínimo 2 candidatos para empezar la votación",
-          "error",
-        );
+        showSnackbar(t("award.needTwoCandidates"), "error");
         return;
       }
 
@@ -358,7 +355,7 @@ export default function AwardDetailScreen() {
       setShowStartVotingModal(false);
       fetchAward();
     } catch {
-      showSnackbar("No se pudo iniciar la votación", "error");
+      showSnackbar(t("award.startFailed"), "error");
     } finally {
       setActionLoading(false);
     }
@@ -378,7 +375,7 @@ export default function AwardDetailScreen() {
           setMyVote(null);
           // Esperar triggers de BD antes de refrescar conteos
           setTimeout(() => fetchAward(), 500);
-          showSnackbar("Voto retirado", "success");
+          showSnackbar(t("award.voteRemoved"), "success");
         }
         return;
       }
@@ -388,12 +385,12 @@ export default function AwardDetailScreen() {
       setTimeout(() => fetchAward(), 500);
 
       if (myVote) {
-        showSnackbar("Tu voto ha sido cambiado", "success");
+        showSnackbar(t("award.voteChanged"), "success");
       } else {
-        showSnackbar("Tu voto ha sido registrado", "success");
+        showSnackbar(t("award.voteRegistered"), "success");
       }
     } catch (error: any) {
-      showSnackbar(error.message || "No se pudo registrar el voto", "error");
+      showSnackbar(getErrorMessage(error, t("award.voteFailed")), "error");
     } finally {
       setActionLoading(false);
     }
@@ -404,18 +401,20 @@ export default function AwardDetailScreen() {
 
     setDialogConfig({
       visible: true,
-      title: "Finalizar Votación",
-      message:
-        "¿Estás seguro? Se cerrará la votación y se decidirá el ganador.",
+      title: t("award.finish.title"),
+      message: t("award.finish.message"),
       type: "confirm",
-      confirmText: "Finalizar",
+      confirmText: t("award.finish.confirm"),
       onConfirm: async () => {
         try {
           setActionLoading(true);
           await awardsService.declareWinner(award.id);
           fetchAward();
         } catch (error: any) {
-          showSnackbar(error.message || "Error al finalizar", "error");
+          showSnackbar(
+            getErrorMessage(error, t("award.finishFailed")),
+            "error",
+          );
         } finally {
           setActionLoading(false);
         }
@@ -428,17 +427,17 @@ export default function AwardDetailScreen() {
 
     setDialogConfig({
       visible: true,
-      title: "Revelar Ganador",
-      message: "¿Quieres mostrar el ganador a todos los miembros?",
+      title: t("award.reveal.title"),
+      message: t("award.reveal.message"),
       type: "confirm",
-      confirmText: "Revelar",
+      confirmText: t("award.reveal.confirm"),
       onConfirm: async () => {
         try {
           setActionLoading(true);
           await awardsService.revealWinner(award.id);
           fetchAward();
         } catch {
-          showSnackbar("No se pudo revelar el ganador", "error");
+          showSnackbar(t("award.reveal.failed"), "error");
         } finally {
           setActionLoading(false);
         }
@@ -451,17 +450,17 @@ export default function AwardDetailScreen() {
 
     setDialogConfig({
       visible: true,
-      title: "Eliminar Premio",
-      message: "¿Estás seguro? Esta acción no se puede deshacer.",
+      title: t("award.delete.title"),
+      message: t("award.delete.message"),
       type: "error",
-      confirmText: "Eliminar",
+      confirmText: t("common.delete"),
       onConfirm: async () => {
         try {
           setActionLoading(true);
           await awardsService.deleteAward(award.id);
           router.back();
         } catch {
-          showSnackbar("No se pudo eliminar", "error");
+          showSnackbar(t("award.delete.failed"), "error");
         }
       },
     });
@@ -504,10 +503,7 @@ export default function AwardDetailScreen() {
         ];
 
         if (!validAudioExtensions.some((ext) => assetNameLower.endsWith(ext))) {
-          showSnackbar(
-            "Por favor selecciona un archivo de audio válido (.mp3, .wav, .m4a, etc.)",
-            "error",
-          );
+          showSnackbar(t("award.invalidAudio"), "error");
           return;
         }
 
@@ -541,13 +537,13 @@ export default function AwardDetailScreen() {
 
       await awardsService.addNominee(award.id, user.id, undefined, publicUrl);
 
-      let typeLabel = "Foto";
-      if (isVideo) typeLabel = "Vídeo";
-
-      showSnackbar(`${typeLabel} añadida correctamente`, "success");
+      showSnackbar(
+        isVideo ? t("award.videoAdded") : t("award.photoAdded"),
+        "success",
+      );
       fetchAward();
     } catch (error: any) {
-      showSnackbar(error.message || "No se pudo subir", "error");
+      showSnackbar(getErrorMessage(error, t("award.uploadFailed")), "error");
     } finally {
       setActionLoading(false);
     }
@@ -556,7 +552,7 @@ export default function AwardDetailScreen() {
   const handleSubmitAudioNomination = async (title: string) => {
     if (!tempAudio || !award || !user) return;
     if (!title.trim()) {
-      showSnackbar("Por favor añade un título al audio", "error");
+      showSnackbar(t("award.audioTitleRequired"), "error");
       return;
     }
 
@@ -571,12 +567,12 @@ export default function AwardDetailScreen() {
 
       await awardsService.addNominee(award.id, user.id, title, publicUrl);
 
-      showSnackbar("Audio añadido correctamente", "success");
+      showSnackbar(t("award.audioAdded"), "success");
       setShowAudioTitleModal(false);
       setTempAudio(null);
       fetchAward();
     } catch (error: any) {
-      showSnackbar(error.message, "error");
+      showSnackbar(getErrorMessage(error), "error");
     } finally {
       setActionLoading(false);
     }
@@ -588,11 +584,11 @@ export default function AwardDetailScreen() {
     try {
       setActionLoading(true);
       await awardsService.addNominee(award.id, user.id, undefined, text);
-      showSnackbar("Texto añadido correctamente", "success");
+      showSnackbar(t("award.textAdded"), "success");
       setShowTextModal(false);
       fetchAward();
     } catch (error: any) {
-      showSnackbar(error.message, "error");
+      showSnackbar(getErrorMessage(error), "error");
     } finally {
       setActionLoading(false);
     }
@@ -641,12 +637,12 @@ export default function AwardDetailScreen() {
         <StatusView
           icon="trophy-outline"
           color={theme.colors.onSurfaceVariant}
-          title="Premio no encontrado"
-          message="No hemos podido cargar este premio. Puede que lo hayan eliminado."
+          title={t("award.notFound.title")}
+          message={t("award.notFound.message")}
           onClose={() => router.back()}
         >
           <CTAButton
-            title="Volver"
+            title={t("common.goBack")}
             iconName="arrow-back"
             onPress={() => router.back()}
           />
@@ -670,7 +666,7 @@ export default function AwardDetailScreen() {
     return {
       name: member
         ? getMemberDisplayName(member)
-        : nominee.user?.display_name || "Alguien",
+        : nominee.user?.display_name || t("common.someone"),
       avatar: member
         ? getMemberAvatarUrl(member)
         : (nominee.user?.avatar_url ?? null),
@@ -678,28 +674,28 @@ export default function AwardDetailScreen() {
   };
 
   const titleAccent = isVoting
-    ? "en votación"
+    ? t("award.accent.voting")
     : award.status === "nominations"
-      ? "en nominaciones"
+      ? t("award.accent.nominations")
       : isCompleted
         ? !award.winner_id
-          ? "desierto"
+          ? t("award.accent.void")
           : award.is_revealed
-            ? "con ganador"
-            : "por revelar"
-        : "en borrador";
+            ? t("award.accent.withWinner")
+            : t("award.accent.toReveal")
+        : t("award.accent.draft");
 
   // Resumen del estado, como la tarjeta de saldo en gastos
   const summary = (() => {
     if (isVoting) {
       return {
-        label: "Votación abierta",
+        label: t("time.votingOpen"),
         accent: true,
-        value: formatTimeLeft(award.voting_end_at) ?? "Sin fecha de cierre",
+        value: formatTimeLeft(award.voting_end_at) ?? t("award.noDeadline"),
         detail: [
-          `${totalVotes} ${totalVotes === 1 ? "voto" : "votos"}`,
+          t("award.votes", { count: totalVotes }),
           award.voting_end_at
-            ? `cierra el ${formatDate(award.voting_end_at)}`
+            ? t("award.closesOn", { date: formatDate(award.voting_end_at) })
             : null,
         ]
           .filter(Boolean)
@@ -709,56 +705,59 @@ export default function AwardDetailScreen() {
     if (isCompleted) {
       if (!award.winner_id || !winner) {
         return {
-          label: "Resultado",
+          label: t("award.result"),
           accent: false,
-          value: "Desierto",
-          detail: "No hubo votos suficientes para decidir un ganador.",
+          value: t("award.void"),
+          detail: t("award.notEnoughVotes"),
         };
       }
       if (!award.is_revealed) {
         return {
-          label: "Ganador",
+          label: t("award.winner"),
           accent: true,
-          value: "Por revelar",
+          value: t("award.toReveal"),
           detail: isAdmin
-            ? "Revélalo desde Administración cuando quieras."
-            : "Un administrador lo revelará pronto.",
+            ? t("award.revealFromAdmin")
+            : t("award.adminWillReveal"),
         };
       }
       return {
-        label: "Ganador",
+        label: t("award.winner"),
         accent: true,
         value: nomineeProfile(winner).name,
-        detail: `${winner.vote_count} de ${totalVotes} ${totalVotes === 1 ? "voto" : "votos"}`,
+        detail: t("award.winnerVotes", {
+          count: winner.vote_count ?? 0,
+          total: totalVotes,
+        }),
       };
     }
     const count = award.nominees.length;
     return {
-      label: "Nominados",
+      label: t("award.nominees"),
       accent: false,
       value: String(count),
       detail:
         award.status === "nominations"
           ? (formatTimeLeft(award.nominations_end_at) ??
-            "Nominaciones abiertas")
+            t("award.nominationsOpen"))
           : count < 2
-            ? "Hacen falta al menos 2 para abrir la votación."
+            ? t("award.needTwoToOpen")
             : isAdmin
-              ? "Ya puedes abrir la votación."
-              : "La votación aún no ha empezado.",
+              ? t("award.canOpenVoting")
+              : t("award.votingNotStarted"),
     };
   })();
 
   const nomineesTitle =
     award.vote_type === "person"
-      ? "Nominados"
+      ? t("award.nominees")
       : award.vote_type === "photo"
-        ? "Fotos"
+        ? t("award.titles.photo")
         : award.vote_type === "video"
-          ? "Vídeos"
+          ? t("award.titles.video")
           : award.vote_type === "audio"
-            ? "Audios"
-            : "Textos";
+            ? t("award.titles.audio")
+            : t("award.titles.text");
 
   // Fila para añadir candidatos, al principio del bloque, solo en borrador
   const addRow =
@@ -766,7 +765,7 @@ export default function AwardDetailScreen() {
       ? award.vote_type === "person"
         ? {
             icon: "person-add-outline" as const,
-            title: "Gestionar nominados",
+            title: t("award.manageNominees"),
             onPress: openManageNomineesModal,
           }
         : {
@@ -779,12 +778,12 @@ export default function AwardDetailScreen() {
                   : "camera-outline") as keyof typeof Ionicons.glyphMap,
             title:
               award.vote_type === "video"
-                ? "Añadir vídeo"
+                ? t("award.addVideo")
                 : award.vote_type === "audio"
-                  ? "Añadir audio"
+                  ? t("award.addAudio")
                   : award.vote_type === "text"
-                    ? "Añadir texto"
-                    : "Añadir foto",
+                    ? t("award.addText")
+                    : t("award.addPhoto"),
             onPress: handleAddNomineeWithPhoto,
           }
       : null;
@@ -796,11 +795,11 @@ export default function AwardDetailScreen() {
   const nomineesFooter = isVoting
     ? myVote
       ? award.voting_settings?.allow_vote_change
-        ? "Ya has votado. Puedes cambiar tu voto hasta que cierre la votación."
-        : "Ya has votado. Los resultados se verán al terminar."
+        ? t("award.footer.votedCanChange")
+        : t("award.footer.voted")
       : isCurrentUserNominee && !award.voting_settings?.nominees_can_vote
-        ? "Estás nominado, así que en este premio no puedes votar."
-        : "Elige a tu favorito. Los votos no se ven hasta el final."
+        ? t("award.footer.nominated")
+        : t("award.footer.choose")
     : undefined;
 
   type AdminAction = {
@@ -817,8 +816,8 @@ export default function AwardDetailScreen() {
     adminActions.push({
       icon: "play-circle-outline",
       color: theme.colors.primary,
-      title: "Iniciar votación",
-      description: "Abre el premio para recibir votos",
+      title: t("award.admin.start"),
+      description: t("award.admin.startDescription"),
       onPress: () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         setShowStartVotingModal(true);
@@ -829,8 +828,8 @@ export default function AwardDetailScreen() {
     adminActions.push({
       icon: "stop-circle-outline",
       color: theme.colors.primary,
-      title: "Finalizar votación",
-      description: "Cierra los votos y decide el ganador",
+      title: t("award.admin.finish"),
+      description: t("award.admin.finishDescription"),
       onPress: handleFinishVoting,
     });
   }
@@ -838,8 +837,8 @@ export default function AwardDetailScreen() {
     adminActions.push({
       icon: "eye-outline",
       color: theme.colors.primary,
-      title: "Revelar ganador",
-      description: "Muestra el resultado a todo el grupo",
+      title: t("award.admin.reveal"),
+      description: t("award.admin.revealDescription"),
       onPress: handleRevealWinner,
     });
   }
@@ -847,8 +846,8 @@ export default function AwardDetailScreen() {
     adminActions.push({
       icon: "pencil-outline",
       color: theme.colors.onSurfaceVariant,
-      title: "Editar premio",
-      description: "Icono, nombre y descripción",
+      title: t("award.admin.edit"),
+      description: t("award.admin.editDescription"),
       onPress: () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         router.push({
@@ -861,8 +860,8 @@ export default function AwardDetailScreen() {
   adminActions.push({
     icon: "trash-outline",
     color: theme.colors.error,
-    title: "Eliminar premio",
-    description: "Se borra con sus votos. No se puede deshacer.",
+    title: t("award.admin.delete"),
+    description: t("award.admin.deleteDescription"),
     destructive: true,
     onPress: handleDelete,
   });
@@ -991,7 +990,7 @@ export default function AwardDetailScreen() {
                     { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  Aún no hay nominados.
+                  {t("award.noNominees")}
                 </Text>
               </View>
             )}
@@ -1013,13 +1012,13 @@ export default function AwardDetailScreen() {
                   !award.voting_settings?.allow_self_vote);
 
               const subtitle = [
-                isWinner ? "Ganador" : null,
+                isWinner ? t("award.winner") : null,
                 award.vote_type !== "person" &&
                 award.vote_type !== "audio" &&
                 nominee.nomination_reason
                   ? nominee.nomination_reason
                   : null,
-                !isVoting && isMyVote ? "Tu voto" : null,
+                !isVoting && isMyVote ? t("award.yourVote") : null,
               ]
                 .filter(Boolean)
                 .join(" · ");
@@ -1095,7 +1094,9 @@ export default function AwardDetailScreen() {
                         disabled={isVoteDisabled && !isMyVote}
                         accessibilityRole="button"
                         accessibilityLabel={
-                          isMyVote ? `Tu voto: ${name}` : `Votar a ${name}`
+                          isMyVote
+                            ? t("award.yourVoteFor", { name })
+                            : t("award.voteFor", { name })
                         }
                         accessibilityState={{
                           selected: isMyVote,
@@ -1134,7 +1135,7 @@ export default function AwardDetailScreen() {
                             },
                           ]}
                         >
-                          {isMyVote ? "Tu voto" : "Votar"}
+                          {isMyVote ? t("award.yourVote") : t("award.vote")}
                         </Text>
                       </Pressable>
                     )}
@@ -1143,7 +1144,9 @@ export default function AwardDetailScreen() {
                       <Pressable
                         onPress={() => handleDeleteNomination(nominee.id)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Quitar la nominación de ${name}`}
+                        accessibilityLabel={t("award.removeNominationOf", {
+                          name,
+                        })}
                         hitSlop={10}
                         style={({ pressed }) => ({
                           opacity: pressed ? 0.5 : 1,
@@ -1163,17 +1166,21 @@ export default function AwardDetailScreen() {
                       {award.vote_type === "video" ? (
                         <NomineeVideo
                           uri={nominee.content_url}
-                          label={`Ver el vídeo de ${name}`}
+                          label={t("award.watchVideoOf", { name })}
                           onOpen={() => setSelectedImage(nominee.content_url)}
                         />
                       ) : award.vote_type === "audio" ? (
                         <Pressable
                           onPress={() => setSelectedImage(nominee.content_url)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Escuchar el audio de ${name}`}
+                          accessibilityLabel={t("award.listenAudioOf", {
+                            name,
+                          })}
                         >
                           <NomineeAudioPlayer
-                            title={nominee.nomination_reason || "Audio"}
+                            title={
+                              nominee.nomination_reason || t("award.audio")
+                            }
                           />
                         </Pressable>
                       ) : award.vote_type === "text" ? (
@@ -1182,7 +1189,7 @@ export default function AwardDetailScreen() {
                         <Pressable
                           onPress={() => setSelectedImage(nominee.content_url)}
                           accessibilityRole="imagebutton"
-                          accessibilityLabel={`Ver la foto de ${name}`}
+                          accessibilityLabel={t("award.seePhotoOf", { name })}
                           style={styles.mediaContainer}
                         >
                           <Image
@@ -1200,7 +1207,7 @@ export default function AwardDetailScreen() {
           </AwardSection>
 
           {isAdmin && (
-            <AwardSection title="Administración" delay={120}>
+            <AwardSection title={t("award.administration")} delay={120}>
               {adminActions.map((action, index) => (
                 <React.Fragment key={action.title}>
                   {index > 0 && <AwardRowSeparator />}
@@ -1278,7 +1285,7 @@ export default function AwardDetailScreen() {
           <View style={[contentStyles.viewerClose, { top: insets.top + 6 }]}>
             <ViewerButton
               icon="chevron-back"
-              label="Cerrar"
+              label={t("common.close")}
               onPress={() => setSelectedImage(null)}
             />
           </View>
@@ -1307,14 +1314,14 @@ export default function AwardDetailScreen() {
 
       <MemberSelectMenu
         visible={showManageNomineesModal}
-        title="Gestionar Nominados"
-        subtitle="Selecciona quién estará nominado"
+        title={t("award.manageNomineesTitle")}
+        subtitle={t("award.manageNomineesSubtitle")}
         members={group?.members || []}
         selectedIds={selectedNomineeIds}
         onSelectionChange={setSelectedNomineeIds}
         onConfirm={handleUpdateNomineesList}
         onDismiss={() => setShowManageNomineesModal(false)}
-        confirmText="Guardar"
+        confirmText={t("common.save")}
         loading={actionLoading}
         minSelection={2}
       />
@@ -1323,7 +1330,7 @@ export default function AwardDetailScreen() {
         visible={showAudioTitleModal}
         onClose={() => setShowAudioTitleModal(false)}
         onConfirm={handleSubmitAudioNomination}
-        audioFileName={tempAudio?.name || "Audio"}
+        audioFileName={tempAudio?.name || t("award.audio")}
         actionLoading={actionLoading}
         blurTarget={backgroundRef}
       />
@@ -1346,11 +1353,11 @@ export default function AwardDetailScreen() {
 
 type Deadline = "24h" | "48h" | "1w" | "custom";
 
-const DEADLINE_OPTIONS: { key: Deadline; label: string }[] = [
-  { key: "24h", label: "24 horas" },
-  { key: "48h", label: "48 horas" },
-  { key: "1w", label: "Una semana" },
-  { key: "custom", label: "Hasta una fecha" },
+const deadlineOptions = (): { key: Deadline; label: string }[] => [
+  { key: "24h", label: t("award.deadline.h24") },
+  { key: "48h", label: t("award.deadline.h48") },
+  { key: "1w", label: t("award.deadline.week") },
+  { key: "custom", label: t("award.deadline.custom") },
 ];
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -1428,14 +1435,14 @@ function StartVotingSheet({
   const canStart = count >= 2;
   const noun =
     award?.vote_type === "photo"
-      ? "fotos"
+      ? t("award.nouns.photo")
       : award?.vote_type === "video"
-        ? "vídeos"
+        ? t("award.nouns.video")
         : award?.vote_type === "audio"
-          ? "audios"
+          ? t("award.nouns.audio")
           : award?.vote_type === "text"
-            ? "textos"
-            : "nominados";
+            ? t("award.nouns.text")
+            : t("award.nouns.person");
 
   const handleStart = () => {
     onConfirm(
@@ -1456,17 +1463,17 @@ function StartVotingSheet({
       dragEnabled={!(deadline === "custom" && pickerOpen)}
     >
       <SheetHeader
-        title="Abrir votación"
+        title={t("award.openVoting")}
         subtitle={
           canStart
-            ? "Elige cuánto tiempo estará abierta. Al cerrarse se decide el ganador."
-            : `Hacen falta al menos 2 ${noun} para abrir la votación. Ahora hay ${count}.`
+            ? t("award.openVotingHint")
+            : t("award.startNeedsTwo", { noun, count })
         }
       />
 
       {canStart && (
         <View style={[sheetStyles.group, { backgroundColor: neutralFill }]}>
-          {DEADLINE_OPTIONS.map((option, index) => {
+          {deadlineOptions().map((option, index) => {
             const selected = deadline === option.key;
             return (
               <React.Fragment key={option.key}>
@@ -1506,7 +1513,7 @@ function StartVotingSheet({
             <>
               <AwardRowSeparator inset={16} />
               <DateTimeRow
-                label="Cierra"
+                label={t("award.closes")}
                 value={customDate}
                 onChange={setCustomDate}
                 expanded={pickerOpen}
@@ -1521,13 +1528,13 @@ function StartVotingSheet({
       <View style={sheetStyles.actions}>
         {canStart ? (
           <CTAButton
-            title="Abrir votación"
+            title={t("award.openVoting")}
             iconName="play"
             onPress={handleStart}
           />
         ) : (
           <CTAButton
-            title="Entendido"
+            title={t("common.gotIt")}
             iconName="checkmark"
             onPress={onClose}
             backgroundColor={theme.colors.surfaceVariant}
@@ -1577,13 +1584,13 @@ function TextNominationSheet({
       contentStyle={sheetStyles.content}
     >
       <SheetHeader
-        title="Añadir texto"
-        subtitle="Una frase, un mensaje o lo que queráis votar."
+        title={t("award.addText")}
+        subtitle={t("award.addTextHint")}
       />
       <View style={[sheetStyles.group, { backgroundColor: neutralFill }]}>
         <RNTextInput
-          accessibilityLabel="Texto"
-          placeholder="Escribe aquí…"
+          accessibilityLabel={t("award.text")}
+          placeholder={t("common.writeHere")}
           placeholderTextColor={theme.colors.onSurfaceVariant}
           value={text}
           onChangeText={setText}
@@ -1601,8 +1608,8 @@ function TextNominationSheet({
       </Text>
       <View style={sheetStyles.actions}>
         <CTAButton
-          title="Añadir texto"
-          loadingText="Añadiendo..."
+          title={t("award.addText")}
+          loadingText={t("common.adding")}
           iconName="add"
           onPress={() => onConfirm(text)}
           loading={actionLoading}
@@ -1658,11 +1665,11 @@ function AudioTitleSheet({
       blurTarget={blurTarget}
       contentStyle={sheetStyles.content}
     >
-      <SheetHeader title="Título del audio" subtitle={audioFileName} />
+      <SheetHeader title={t("award.audioTitle")} subtitle={audioFileName} />
       <View style={[sheetStyles.group, { backgroundColor: neutralFill }]}>
         <RNTextInput
-          accessibilityLabel="Título del audio"
-          placeholder="Ponle un nombre"
+          accessibilityLabel={t("award.audioTitle")}
+          placeholder={t("award.audioTitlePlaceholder")}
           placeholderTextColor={theme.colors.onSurfaceVariant}
           value={title}
           onChangeText={setTitle}
@@ -1676,8 +1683,8 @@ function AudioTitleSheet({
       </View>
       <View style={sheetStyles.actions}>
         <CTAButton
-          title="Subir audio"
-          loadingText="Subiendo..."
+          title={t("award.uploadAudio")}
+          loadingText={t("common.uploading")}
           iconName="arrow-up"
           onPress={() => onConfirm(title)}
           loading={actionLoading}
@@ -1835,7 +1842,7 @@ function VideoUnavailable() {
     <View
       style={[contentStyles.videoMissing, { backgroundColor: neutralFill }]}
       accessible
-      accessibilityLabel="Este vídeo ya no está disponible"
+      accessibilityLabel={t("media.videoUnavailable")}
     >
       <Ionicons
         name="videocam-off-outline"
@@ -1848,7 +1855,7 @@ function VideoUnavailable() {
           { color: theme.colors.onSurfaceVariant },
         ]}
       >
-        Este vídeo ya no está disponible
+        {t("media.videoUnavailable")}
       </Text>
     </View>
   );
@@ -1872,7 +1879,7 @@ function FullScreenVideoPlayer({ uri }: { uri: string }) {
           color="rgba(255,255,255,0.5)"
         />
         <Text style={contentStyles.viewerErrorText}>
-          No se pudo cargar el vídeo
+          {t("media.videoLoadFailed")}
         </Text>
       </View>
     );
@@ -1917,7 +1924,7 @@ function NomineeAudioPlayer({ title }: { title?: string }) {
           style={[contentStyles.audioTitle, { color: theme.colors.onSurface }]}
           numberOfLines={1}
         >
-          {title || "Audio"}
+          {title || t("award.audio")}
         </Text>
         <View
           style={contentStyles.wave}
@@ -1966,7 +1973,7 @@ function FullScreenAudioPlayer({ uri }: { uri: string }) {
       <Pressable
         onPress={togglePlay}
         accessibilityRole="button"
-        accessibilityLabel={status.playing ? "Pausar" : "Reproducir"}
+        accessibilityLabel={status.playing ? t("media.pause") : t("media.play")}
         style={({ pressed }) => [
           contentStyles.audioFullButton,
           { opacity: pressed ? 0.7 : 1 },

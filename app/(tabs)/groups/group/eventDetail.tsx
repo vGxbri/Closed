@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AgendaInfoRow,
   ParticipantRow,
-  plural,
   RSVP_CHOICES,
   sortParticipants,
   useRsvpStyles,
@@ -40,6 +39,7 @@ import { useAuth, useGroup } from "@/hooks";
 import { getEventScheduleDisplay } from "@/lib/eventSchedule";
 import { eventsService } from "@/services/events.service";
 import { CalendarEventWithDetails, RsvpStatus } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 // Esqueleto de carga: hueco de la tarjeta y dos bloques
 function EventDetailSkeleton() {
@@ -85,7 +85,7 @@ export default function EventDetailScreen() {
       const data = await eventsService.getEvent(eventId);
       setEvent(data);
     } catch {
-      showSnackbar("No se pudo cargar el evento", "error");
+      showSnackbar(t("agenda.event.loadFailed"), "error");
     } finally {
       setIsLoading(false);
     }
@@ -111,7 +111,7 @@ export default function EventDetailScreen() {
         await eventsService.updateRsvp(eventId, status);
         setEvent(await eventsService.getEvent(eventId));
       } catch {
-        showSnackbar("No se pudo guardar tu respuesta", "error");
+        showSnackbar(t("agenda.event.rsvpFailed"), "error");
       } finally {
         setUpdatingRsvp(null);
       }
@@ -124,10 +124,10 @@ export default function EventDetailScreen() {
     try {
       await eventsService.deleteEvent(eventId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSnackbar("Evento eliminado", "success");
+      showSnackbar(t("agenda.event.deleted"), "success");
       router.back();
     } catch {
-      showSnackbar("No se pudo eliminar el evento", "error");
+      showSnackbar(t("agenda.event.deleteFailed"), "error");
     }
   }, [eventId, showSnackbar, router]);
 
@@ -145,7 +145,7 @@ export default function EventDetailScreen() {
 
   const menuOptions: MenuOption[] = [
     {
-      label: "Eliminar evento",
+      label: t("agenda.event.delete"),
       icon: "trash-outline",
       isDestructive: true,
       action: () => setConfirmDelete(true),
@@ -157,12 +157,12 @@ export default function EventDetailScreen() {
       <StatusView
         icon="calendar-clear-outline"
         color={theme.colors.onSurfaceVariant}
-        title="Evento no encontrado"
-        message="Puede que lo hayan eliminado."
+        title={t("agenda.event.notFound")}
+        message={t("agenda.event.maybeDeleted")}
         onClose={() => router.back()}
       >
         <CTAButton
-          title="Volver"
+          title={t("common.goBack")}
           iconName="arrow-back"
           onPress={() => router.back()}
         />
@@ -207,7 +207,7 @@ export default function EventDetailScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Evento
+                {t("agenda.event.label")}
               </Text>
             </View>
             <Text
@@ -229,16 +229,16 @@ export default function EventDetailScreen() {
           </SquircleView>
         </Animated.View>
 
-        <ListSection title="Cuándo y dónde" delay={60}>
+        <ListSection title={t("agenda.event.whenWhere")} delay={60}>
           <AgendaInfoRow
             icon={schedule.isMultiDay ? "calendar" : "calendar-outline"}
-            label="Fecha"
+            label={t("agenda.event.date")}
             text={schedule.dateLabel}
           />
           <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
           <AgendaInfoRow
             icon={event.is_all_day ? "sunny-outline" : "time-outline"}
-            label="Hora"
+            label={t("agenda.event.time")}
             text={schedule.timeLabel}
           />
           {event.location ? (
@@ -246,7 +246,7 @@ export default function EventDetailScreen() {
               <ListSeparator inset={LIST_INFO_SEPARATOR_INSET} />
               <AgendaInfoRow
                 icon="location-outline"
-                label="Lugar"
+                label={t("agenda.event.place")}
                 text={event.location}
               />
             </>
@@ -254,7 +254,7 @@ export default function EventDetailScreen() {
         </ListSection>
 
         {event.description ? (
-          <ListSection title="Notas" delay={100}>
+          <ListSection title={t("agenda.event.notes")} delay={100}>
             <Text
               selectable
               style={[styles.notes, { color: theme.colors.onSurface }]}
@@ -333,17 +333,20 @@ export default function EventDetailScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Aún no has respondido.
+                {t("agenda.event.notReplied")}
               </Text>
             )}
           </Animated.View>
         )}
 
         <ListSection
-          title="Participantes"
+          title={t("agenda.event.participants")}
           aside={
             participants.length > 0
-              ? `${plural(goingCount, "va", "van")} de ${participants.length}`
+              ? t("agenda.event.goingOf", {
+                  count: goingCount,
+                  total: participants.length,
+                })
               : undefined
           }
           delay={180}
@@ -373,7 +376,7 @@ export default function EventDetailScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Nadie invitado todavía
+                {t("agenda.event.nobodyInvited")}
               </Text>
             </View>
           )}
@@ -407,7 +410,7 @@ export default function EventDetailScreen() {
             canManage ? (
               <CircleButton
                 icon="ellipsis-horizontal"
-                label="Opciones del evento"
+                label={t("agenda.event.options")}
                 onPress={() => setMenuVisible(true)}
               />
             ) : undefined
@@ -425,11 +428,11 @@ export default function EventDetailScreen() {
 
       <ConfirmDialog
         visible={confirmDelete}
-        title="Eliminar evento"
-        message={`¿Eliminar «${event?.title ?? ""}»? Desaparecerá para todo el grupo y no se puede deshacer.`}
+        title={t("agenda.event.delete")}
+        message={t("agenda.event.deleteConfirm", { title: event?.title ?? "" })}
         type="warning"
-        confirmText="Eliminar"
-        cancelText="Cancelar"
+        confirmText={t("common.delete")}
+        cancelText={t("common.cancel")}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setConfirmDelete(false)}
         blurTargetRef={backgroundRef}

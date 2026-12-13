@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { CircleButton } from "./CircleButton";
+import { t } from "@/lib/i18n";
 
 // Alto de la barra flotante bajo el área segura: margen, botón y aire hasta el contenido
 export const TOP_BAR_HEIGHT = 8 + 44 + 16;
@@ -60,7 +61,11 @@ export function FloatingTopBar({ onBack, center, right }: FloatingTopBarProps) {
         style={[styles.topBarRow, { top: insets.top + 8 }]}
         pointerEvents="box-none"
       >
-        <CircleButton icon="chevron-back" label="Atrás" onPress={onBack} />
+        <CircleButton
+          icon="chevron-back"
+          label={t("common.back")}
+          onPress={onBack}
+        />
         {center && (
           <View style={styles.center} pointerEvents="box-none">
             {center}

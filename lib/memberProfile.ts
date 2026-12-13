@@ -2,6 +2,7 @@
  * Perfil de miembro en contexto de grupo
  * Resuelve nombre y avatar según overrides por grupo en Closed (Supabase).
  */
+import { t } from "@/lib/i18n";
 
 export interface GroupMemberOverrides {
   group_id?: string;
@@ -130,4 +131,11 @@ export function mapGroupMemberWithProfile(
     username: p.username,
     user_bio: p.bio,
   };
+}
+
+/** Rol en el grupo como texto: "Propietario", "Administrador" o "Miembro". */
+export function roleLabel(role: string | null | undefined): string {
+  if (role === "owner") return t("roles.owner");
+  if (role === "admin") return t("roles.admin");
+  return t("roles.member");
 }

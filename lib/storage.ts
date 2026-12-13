@@ -5,6 +5,7 @@
 
 import { Platform } from 'react-native';
 import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../lib/supabase';
+import { t } from '@/lib/i18n';
 
 export class StorageError extends Error {
   code: string;
@@ -54,7 +55,7 @@ export async function uploadMediaToStorage(options: UploadOptions): Promise<Uplo
   const fileSize = fileInfo.exists ? fileInfo.size : 0;
 
   if (fileSize > 100 * 1024 * 1024) {
-    throw new StorageError('El archivo es demasiado grande (máximo 100MB)', 'FILE_TOO_LARGE');
+    throw new StorageError(t('errors.storage.fileTooLarge'), 'FILE_TOO_LARGE');
   }
 
   if (Platform.OS === 'web') {
@@ -70,7 +71,7 @@ export async function uploadMediaToStorage(options: UploadOptions): Promise<Uplo
 
     if (error) {
       if ((error as any).status === 413 || error.message.includes('too large')) {
-        throw new StorageError('El servidor rechaza el archivo por ser demasiado grande.', 'PAYLOAD_TOO_LARGE');
+        throw new StorageError(t('errors.storage.serverTooLarge'), 'PAYLOAD_TOO_LARGE');
       }
       throw error;
     }
@@ -91,16 +92,16 @@ export async function uploadMediaToStorage(options: UploadOptions): Promise<Uplo
     });
 
     if (result.status < 200 || result.status >= 300) {
-      let errorMessage = 'Error al subir el archivo';
+      let errorMessage = t('errors.storage.uploadFailed');
       let errorCode = 'UPLOAD_FAILED';
 
       try {
         const body = JSON.parse(result.body);
         if (result.status === 413 || body.statusCode === '413' || body.error === 'Payload too large') {
-          errorMessage = 'El vídeo es demasiado grande para el servidor (Límite: 50MB-100MB)';
+          errorMessage = t('errors.storage.videoTooLarge');
           errorCode = 'PAYLOAD_TOO_LARGE';
         } else if (result.status === 403 || body.statusCode === '403' || body.message?.includes('RLS')) {
-          errorMessage = 'No tienes permiso para subir archivos a este grupo.';
+          errorMessage = t('errors.storage.notAllowed');
           errorCode = 'UNAUTHORIZED';
         } else {
           errorMessage = body.message || errorMessage;

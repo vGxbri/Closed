@@ -1,34 +1,11 @@
 /**
  * Formato de agenda de eventos
- * Etiquetas de fecha y hora en español para el calendario grupal de Closed.
+ * Etiquetas de fecha y hora del calendario grupal, en el idioma de la app.
  */
 
+import { capitalize, formatDate, formatTime } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { CalendarEvent } from "@/types/database";
-
-const MONTHS_ES = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
-];
-
-const DAYS_ES = [
-  "Domingo",
-  "Lunes",
-  "Martes",
-  "Miércoles",
-  "Jueves",
-  "Viernes",
-  "Sábado",
-];
 
 export type EventScheduleInput = Pick<
   CalendarEvent,
@@ -45,34 +22,57 @@ function toLocalDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-function formatTime(d: Date): string {
-  return `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
-}
-
+// "Lunes, 5 de diciembre de 2026"
 function formatSingleDate(d: Date): string {
-  const day = toLocalDay(d);
-  return `${DAYS_ES[day.getDay()]} ${day.getDate()} de ${MONTHS_ES[day.getMonth()]} de ${day.getFullYear()}`;
+  return capitalize(
+    formatDate(d, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }),
+  );
 }
 
 function formatDateRange(start: Date, end: Date): string {
   const startDay = toLocalDay(start);
   const endDay = toLocalDay(end);
   const sameYear = startDay.getFullYear() === endDay.getFullYear();
-  const sameMonth =
-    sameYear && startDay.getMonth() === endDay.getMonth();
+  const sameMonth = sameYear && startDay.getMonth() === endDay.getMonth();
 
   if (sameMonth) {
-    return `Del ${DAYS_ES[startDay.getDay()]} ${startDay.getDate()} al ${DAYS_ES[endDay.getDay()]} ${endDay.getDate()} de ${MONTHS_ES[startDay.getMonth()]} de ${startDay.getFullYear()}`;
+    return t("dates.range", {
+      start: formatDate(startDay, { weekday: "long", day: "numeric" }),
+      end: formatDate(endDay, {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    });
   }
   if (sameYear) {
-    return `Del ${startDay.getDate()} de ${MONTHS_ES[startDay.getMonth()]} al ${endDay.getDate()} de ${MONTHS_ES[endDay.getMonth()]} de ${startDay.getFullYear()}`;
+    return t("dates.range", {
+      start: formatDate(startDay, { day: "numeric", month: "long" }),
+      end: formatDate(endDay, {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    });
   }
-  return `Del ${formatSingleDate(startDay)} al ${formatSingleDate(endDay)}`;
+  return t("dates.range", {
+    start: formatSingleDate(startDay),
+    end: formatSingleDate(endDay),
+  });
 }
 
-export function getEventDaySpan(
-  event: EventScheduleInput,
-): { start: Date; end: Date; isMultiDay: boolean; dayCount: number } {
+export function getEventDaySpan(event: EventScheduleInput): {
+  start: Date;
+  end: Date;
+  isMultiDay: boolean;
+  dayCount: number;
+} {
   const start = new Date(event.starts_at);
   const end = event.ends_at ? new Date(event.ends_at) : start;
   const startDay = toLocalDay(start);
@@ -92,10 +92,12 @@ export function getEventScheduleDisplay(
 
   if (event.is_all_day) {
     return {
-      dateLabel: isMultiDay ? formatDateRange(start, end) : formatSingleDate(start),
+      dateLabel: isMultiDay
+        ? formatDateRange(start, end)
+        : formatSingleDate(start),
       timeLabel: isMultiDay
-        ? `Todo el día · ${dayCount} días`
-        : "Todo el día",
+        ? `${t("dates.allDay")} · ${t("dates.dayCount", { count: dayCount })}`
+        : t("dates.allDay"),
       isMultiDay,
     };
   }
@@ -105,7 +107,7 @@ export function getEventScheduleDisplay(
     const endTime = formatTime(end);
     return {
       dateLabel: formatDateRange(start, end),
-      timeLabel: `${startTime} → ${endTime} · ${dayCount} días`,
+      timeLabel: `${startTime} → ${endTime} · ${t("dates.dayCount", { count: dayCount })}`,
       isMultiDay,
     };
   }

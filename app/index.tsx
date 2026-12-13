@@ -11,6 +11,7 @@ import { CTAButton } from "@/components/ui/CTAButton";
 import { StatusView } from "@/components/ui/StatusView";
 import { useAuth } from "@/hooks";
 import { groupsService } from "@/services";
+import { t } from "@/lib/i18n";
 
 export default function Index() {
   const {
@@ -104,11 +105,11 @@ export default function Index() {
       <StatusView
         icon="cloud-offline-outline"
         color={theme.colors.onSurfaceVariant}
-        title="No se ha podido conectar"
-        message="Comprueba tu conexión a internet y vuelve a intentarlo."
+        title={t("startup.offline.title")}
+        message={t("startup.offline.message")}
       >
         <CTAButton
-          title="Reintentar"
+          title={t("common.retry")}
           iconName="refresh"
           onPress={handleRetry}
         />

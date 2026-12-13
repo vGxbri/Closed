@@ -7,10 +7,12 @@ import { CTAButton } from "@/components/ui/CTAButton";
 import { GroupedField, GroupedFields } from "@/components/ui/GroupedFields";
 import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { useAuth } from "@/hooks";
+import { getErrorMessage } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import {
   Platform,
   Pressable,
@@ -51,6 +53,7 @@ export default function RegisterScreen() {
   const theme = useTheme();
   const { signUp } = useAuth();
   const { showSnackbar } = useSnackbar();
+  const { t } = useTranslation();
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -68,61 +71,35 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     if (!displayName.trim() || !email.trim() || !password || !confirmPassword) {
-      showSnackbar("Por favor completa todos los campos", "error");
+      showSnackbar(t("auth.register.missingFields"), "error");
       return;
     }
 
     if (password !== confirmPassword) {
-      showSnackbar("Las contraseñas no coinciden", "error");
+      showSnackbar(t("auth.passwordsDoNotMatch"), "error");
       return;
     }
 
     if (password.length < MIN_PASSWORD_LENGTH) {
       showSnackbar(
-        `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres`,
+        t("auth.passwordMinLength", { count: MIN_PASSWORD_LENGTH }),
         "error",
       );
       return;
     }
 
     if (!acceptedTerms) {
-      showSnackbar(
-        "Acepta los términos de uso y la política de privacidad",
-        "error",
-      );
+      showSnackbar(t("auth.register.acceptTerms"), "error");
       return;
     }
 
     try {
       setLoading(true);
       await signUp(email.trim(), password, displayName.trim());
-      showSnackbar("¡Cuenta creada exitosamente!", "success");
+      showSnackbar(t("auth.register.success"), "success");
       router.replace("/");
-    } catch (err: any) {
-      let message = "Error al registrarse";
-      const errorMessage = err?.message || "";
-      const errorMsg = errorMessage.toLowerCase();
-
-      if (
-        errorMsg.includes("user already registered") ||
-        errorMsg.includes("already exists") ||
-        errorMsg.includes("duplicate")
-      ) {
-        message = "Este correo ya está registrado. Intenta iniciar sesión.";
-      } else if (
-        errorMsg.includes("invalid email") ||
-        errorMsg.includes("email is invalid")
-      ) {
-        message = "El formato del correo no es válido";
-      } else if (errorMsg.includes("password") && errorMsg.includes("weak")) {
-        message = "La contraseña no cumple con los requisitos";
-      } else if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
-        message = "Error de conexión. Verifica tu internet.";
-      } else if (errorMessage) {
-        message = errorMessage;
-      }
-
-      showSnackbar(message, "error");
+    } catch (err) {
+      showSnackbar(getErrorMessage(err, t("auth.register.failed")), "error");
     } finally {
       setLoading(false);
     }
@@ -140,7 +117,7 @@ export default function RegisterScreen() {
 
   // Lo que comparten los campos de iOS y los de Android
   const nameField = {
-    accessibilityLabel: "Nombre de usuario",
+    accessibilityLabel: t("auth.username"),
     value: displayName,
     onChangeText: setDisplayName,
     autoCapitalize: "words",
@@ -152,7 +129,7 @@ export default function RegisterScreen() {
   } satisfies TextInputProps;
 
   const emailField = {
-    accessibilityLabel: "Correo electrónico",
+    accessibilityLabel: t("auth.email"),
     value: email,
     onChangeText: setEmail,
     keyboardType: "email-address",
@@ -167,8 +144,10 @@ export default function RegisterScreen() {
   } satisfies TextInputProps;
 
   const passwordField = {
-    accessibilityLabel: "Contraseña",
-    accessibilityHint: `Mínimo ${MIN_PASSWORD_LENGTH} caracteres`,
+    accessibilityLabel: t("auth.password"),
+    accessibilityHint: t("auth.passwordMinHint", {
+      count: MIN_PASSWORD_LENGTH,
+    }),
     value: password,
     onChangeText: setPassword,
     autoCapitalize: "none",
@@ -182,7 +161,7 @@ export default function RegisterScreen() {
   } satisfies TextInputProps;
 
   const confirmPasswordField = {
-    accessibilityLabel: "Confirmar contraseña",
+    accessibilityLabel: t("auth.confirmPassword"),
     value: confirmPassword,
     onChangeText: setConfirmPassword,
     autoCapitalize: "none",
@@ -261,7 +240,7 @@ export default function RegisterScreen() {
                 maxFontSizeMultiplier={1.4}
                 style={[styles.title, { color: theme.colors.primary }]}
               >
-                Crear Cuenta
+                {t("auth.register.title")}
               </Text>
               <View
                 style={[
@@ -275,7 +254,7 @@ export default function RegisterScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Únete a nuestra familia
+                {t("auth.register.subtitle")}
               </Text>
             </Animated.View>
 
@@ -288,19 +267,19 @@ export default function RegisterScreen() {
                   <GroupedFields>
                     <GroupedField
                       icon="person"
-                      placeholder="Nombre de usuario"
+                      placeholder={t("auth.username")}
                       {...nameField}
                     />
                     <GroupedField
                       ref={emailRef}
                       icon="envelope"
-                      placeholder="Correo electrónico"
+                      placeholder={t("auth.email")}
                       {...emailField}
                     />
                     <GroupedField
                       ref={passwordRef}
                       icon="lock"
-                      placeholder="Contraseña"
+                      placeholder={t("auth.password")}
                       secure
                       error={!!passwordTooShort}
                       {...passwordField}
@@ -308,7 +287,7 @@ export default function RegisterScreen() {
                     <GroupedField
                       ref={confirmPasswordRef}
                       icon="checkmark.shield"
-                      placeholder="Confirmar contraseña"
+                      placeholder={t("auth.confirmPassword")}
                       secure
                       error={!!passwordsDoNotMatch}
                       {...confirmPasswordField}
@@ -330,7 +309,9 @@ export default function RegisterScreen() {
                         },
                       ]}
                     >
-                      Mínimo {MIN_PASSWORD_LENGTH} caracteres
+                      {t("auth.passwordMinHint", {
+                        count: MIN_PASSWORD_LENGTH,
+                      })}
                     </Text>
                     {!!passwordsDoNotMatch && (
                       <Text
@@ -339,7 +320,7 @@ export default function RegisterScreen() {
                           { color: theme.colors.error },
                         ]}
                       >
-                        Las contraseñas no coinciden
+                        {t("auth.passwordsDoNotMatch")}
                       </Text>
                     )}
                   </View>
@@ -347,8 +328,8 @@ export default function RegisterScreen() {
               ) : (
                 <>
                   <TextInput
-                    label="Nombre de usuario"
-                    placeholder="Tu nombre"
+                    label={t("auth.username")}
+                    placeholder={t("auth.usernamePlaceholder")}
                     {...nameField}
                     mode="outlined"
                     left={
@@ -368,8 +349,8 @@ export default function RegisterScreen() {
 
                   <TextInput
                     ref={emailRef}
-                    label="Correo electrónico"
-                    placeholder="tu@email.com"
+                    label={t("auth.email")}
+                    placeholder={t("auth.emailPlaceholder")}
                     {...emailField}
                     mode="outlined"
                     left={
@@ -390,7 +371,7 @@ export default function RegisterScreen() {
                   <View>
                     <TextInput
                       ref={passwordRef}
-                      label="Contraseña"
+                      label={t("auth.password")}
                       placeholder="••••••••"
                       {...passwordField}
                       secureTextEntry={!showPassword}
@@ -410,8 +391,8 @@ export default function RegisterScreen() {
                           forceTextInputFocus={false}
                           accessibilityLabel={
                             showPassword
-                              ? "Ocultar contraseña"
-                              : "Mostrar contraseña"
+                              ? t("auth.hidePassword")
+                              : t("auth.showPassword")
                           }
                         />
                       }
@@ -431,14 +412,16 @@ export default function RegisterScreen() {
                       style={styles.helperText}
                       accessibilityLiveRegion="polite"
                     >
-                      Mínimo {MIN_PASSWORD_LENGTH} caracteres
+                      {t("auth.passwordMinHint", {
+                        count: MIN_PASSWORD_LENGTH,
+                      })}
                     </HelperText>
                   </View>
 
                   <View>
                     <TextInput
                       ref={confirmPasswordRef}
-                      label="Confirmar contraseña"
+                      label={t("auth.confirmPassword")}
                       placeholder="••••••••"
                       {...confirmPasswordField}
                       secureTextEntry={!showConfirmPassword}
@@ -462,8 +445,8 @@ export default function RegisterScreen() {
                           forceTextInputFocus={false}
                           accessibilityLabel={
                             showConfirmPassword
-                              ? "Ocultar contraseña"
-                              : "Mostrar contraseña"
+                              ? t("auth.hidePassword")
+                              : t("auth.showPassword")
                           }
                         />
                       }
@@ -483,7 +466,7 @@ export default function RegisterScreen() {
                         style={styles.helperText}
                         accessibilityLiveRegion="polite"
                       >
-                        Las contraseñas no coinciden
+                        {t("auth.passwordsDoNotMatch")}
                       </HelperText>
                     )}
                   </View>
@@ -495,7 +478,7 @@ export default function RegisterScreen() {
                   onPress={() => setAcceptedTerms(!acceptedTerms)}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: acceptedTerms }}
-                  accessibilityLabel="Acepto los términos de uso y la política de privacidad"
+                  accessibilityLabel={t("auth.register.acceptTermsLabel")}
                   hitSlop={11}
                   style={[
                     styles.termsCheck,
@@ -528,29 +511,37 @@ export default function RegisterScreen() {
                     { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  Acepto los{" "}
-                  <Text
-                    accessibilityRole="link"
-                    onPress={() => router.push("/legal/terminos" as any)}
-                    style={[styles.termsLink, { color: linkColor }]}
-                  >
-                    términos de uso
-                  </Text>{" "}
-                  y la{" "}
-                  <Text
-                    accessibilityRole="link"
-                    onPress={() => router.push("/legal/privacidad" as any)}
-                    style={[styles.termsLink, { color: linkColor }]}
-                  >
-                    política de privacidad
-                  </Text>
-                  . No se tolera el contenido ofensivo ni el abuso.
+                  <Trans
+                    i18nKey="auth.register.terms"
+                    components={{
+                      terms: (
+                        <Text
+                          accessibilityRole="link"
+                          onPress={() => router.push("/legal/terminos" as any)}
+                          style={[styles.termsLink, { color: linkColor }]}
+                        >
+                          {t("auth.terms")}
+                        </Text>
+                      ),
+                      privacy: (
+                        <Text
+                          accessibilityRole="link"
+                          onPress={() =>
+                            router.push("/legal/privacidad" as any)
+                          }
+                          style={[styles.termsLink, { color: linkColor }]}
+                        >
+                          {t("auth.privacy")}
+                        </Text>
+                      ),
+                    }}
+                  />
                 </Text>
               </View>
 
               <CTAButton
-                title="Crear Cuenta"
-                loadingText="Creando..."
+                title={t("auth.register.submit")}
+                loadingText={t("auth.register.submitting")}
                 onPress={handleRegister}
                 disabled={!isFormValid}
                 loading={loading}
@@ -564,7 +555,7 @@ export default function RegisterScreen() {
               renderToHardwareTextureAndroid={true}
             >
               <Text style={{ color: theme.colors.onSurfaceVariant }}>
-                ¿Ya tienes cuenta?
+                {t("auth.register.haveAccount")}
               </Text>
               <TouchableOpacity
                 onPress={() => router.push("/auth/login")}
@@ -572,7 +563,7 @@ export default function RegisterScreen() {
                 hitSlop={LINK_HIT_SLOP}
               >
                 <Text style={[styles.loginLink, { color: linkColor }]}>
-                  Inicia sesión
+                  {t("auth.register.login")}
                 </Text>
               </TouchableOpacity>
             </Animated.View>

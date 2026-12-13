@@ -40,6 +40,7 @@ import { formatCents } from "@/lib/sharedExpenses";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { sharedExpensesService } from "@/services/sharedExpenses.service";
 import { GroupMemberView } from "@/types/database";
+import { t } from "@/lib/i18n";
 
 // Solo cifras y una coma con dos decimales como mucho; el punto también vale como coma
 function sanitizeAmount(text: string): string {
@@ -137,7 +138,7 @@ export default function CreateExpenseScreen() {
   const nameOf = useCallback(
     (member: GroupMemberView) =>
       member.user_id === user?.id
-        ? `${getMemberDisplayName(member)} (tú)`
+        ? `${getMemberDisplayName(member)} ${t("common.youParenthesis")}`
         : getMemberDisplayName(member),
     [user?.id],
   );
@@ -215,8 +216,11 @@ export default function CreateExpenseScreen() {
 
   const splitFooter =
     amountCents > 0
-      ? `${formatCents(perPersonCents)} por persona entre ${selectedSplitIds.size}.`
-      : "Elige quién comparte el gasto. Se reparte a partes iguales.";
+      ? t("expenses.form.perPerson", {
+          amount: formatCents(perPersonCents),
+          count: selectedSplitIds.size,
+        })
+      : t("expenses.form.splitHint");
 
   return (
     <>
@@ -228,7 +232,7 @@ export default function CreateExpenseScreen() {
           <View style={styles.topBar}>
             <CircleButton
               icon="close"
-              label="Cerrar"
+              label={t("common.close")}
               onPress={() => router.back()}
             />
           </View>
@@ -242,7 +246,7 @@ export default function CreateExpenseScreen() {
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.titleWrapper}>
-                <StepTitle main="Nuevo" accent="gasto" />
+                <StepTitle main={t("award.create.titleMain")} accent="gasto" />
               </View>
 
               {/* Importe grande y, debajo, en qué se ha gastado */}
@@ -280,7 +284,7 @@ export default function CreateExpenseScreen() {
                         </View>
                       )}
                       <TextInput
-                        accessibilityLabel="Importe en euros"
+                        accessibilityLabel={t("expenses.form.amountLabel")}
                         value={amount}
                         onChangeText={(text) => setAmount(sanitizeAmount(text))}
                         keyboardType="decimal-pad"
@@ -306,8 +310,8 @@ export default function CreateExpenseScreen() {
                   <RowSeparator inset={18} />
                   <TextInput
                     ref={descriptionRef}
-                    accessibilityLabel="Descripción del gasto"
-                    placeholder="¿En qué se ha gastado?"
+                    accessibilityLabel={t("expenses.form.descriptionLabel")}
+                    placeholder={t("expenses.form.descriptionPlaceholder")}
                     placeholderTextColor={theme.colors.onSurfaceVariant}
                     value={description}
                     onChangeText={setDescription}
@@ -322,15 +326,17 @@ export default function CreateExpenseScreen() {
                 </SquircleView>
               </Animated.View>
 
-              <ExpenseSection title="Pagó" delay={100}>
+              <ExpenseSection title={t("expenses.form.paidBy")} delay={100}>
                 <Pressable
                   onPress={() => {
                     Keyboard.dismiss();
                     setPayerMenuVisible(true);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Pagó ${payer ? nameOf(payer) : "nadie"}`}
-                  accessibilityHint="Elige quién ha pagado"
+                  accessibilityLabel={t("expenses.form.paidByName", {
+                    name: payer ? nameOf(payer) : t("expenses.form.nobody"),
+                  })}
+                  accessibilityHint={t("expenses.form.choosePayerHint")}
                   style={({ pressed }) => [
                     styles.row,
                     { opacity: pressed ? 0.55 : 1 },
@@ -348,7 +354,7 @@ export default function CreateExpenseScreen() {
                     style={[styles.rowTitle, { color: theme.colors.onSurface }]}
                     numberOfLines={1}
                   >
-                    {payer ? nameOf(payer) : "Elige quién pagó"}
+                    {payer ? nameOf(payer) : t("expenses.form.choosePayer")}
                   </Text>
                   <Ionicons
                     name="chevron-expand"
@@ -359,7 +365,7 @@ export default function CreateExpenseScreen() {
               </ExpenseSection>
 
               <ExpenseSection
-                title="Dividir entre"
+                title={t("expenses.form.splitBetween")}
                 footer={splitFooter}
                 delay={160}
                 action={
@@ -368,7 +374,7 @@ export default function CreateExpenseScreen() {
                     <Pressable
                       onPress={() => setChosenSplitIds(null)}
                       accessibilityRole="button"
-                      accessibilityLabel="Dividir entre todos"
+                      accessibilityLabel={t("expenses.form.splitAll")}
                       hitSlop={12}
                     >
                       <Text
@@ -377,7 +383,7 @@ export default function CreateExpenseScreen() {
                           { color: theme.colors.primary },
                         ]}
                       >
-                        Todos
+                        {t("agenda.form.all")}
                       </Text>
                     </Pressable>
                   )
@@ -410,7 +416,7 @@ export default function CreateExpenseScreen() {
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}
             <KeyboardFooter>
               <CTAButton
-                title="Guardar gasto"
+                title={t("expenses.form.save")}
                 loadingText="Guardando..."
                 iconName="checkmark"
                 onPress={handleSave}
@@ -432,7 +438,7 @@ export default function CreateExpenseScreen() {
 
       <OptionsMenu
         visible={payerMenuVisible}
-        title="¿Quién pagó?"
+        title={t("expenses.form.whoPaid")}
         options={payerOptions}
         onDismiss={() => setPayerMenuVisible(false)}
         blurTarget={backgroundRef}
@@ -440,8 +446,8 @@ export default function CreateExpenseScreen() {
 
       <ConfirmDialog
         visible={errorVisible}
-        title="No se pudo guardar"
-        message="Revisa la conexión e inténtalo de nuevo."
+        title={t("expenses.form.saveFailed")}
+        message={t("errors.checkConnection")}
         type="error"
         onCancel={() => setErrorVisible(false)}
         showCancel={false}
