@@ -118,7 +118,7 @@ export const MemberListBottomSheet: React.FC<MemberListBottomSheetProps> = ({
             { color: theme.colors.onSurfaceVariant },
           ]}
         >
-          {members.length} {members.length === 1 ? "persona" : "personas"}
+          {t("common.peopleCount", { count: members.length })}
         </Text>
       </View>
 

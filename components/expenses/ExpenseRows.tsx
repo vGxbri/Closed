@@ -246,7 +246,9 @@ export const ExpenseRow = React.memo<ExpenseRowProps>(
                 { color: theme.colors.onSurfaceVariant },
               ]}
             >
-              Tu parte {formatCents(myShare)}
+              {t("expenses.row.yourShareShort", {
+                amount: formatCents(myShare),
+              })}
             </Text>
           )}
         </View>
@@ -410,7 +412,7 @@ export const SettlementRow = React.memo<SettlementRowProps>(
             onPress={() => onSettle(debt)}
             disabled={isSettling}
             accessibilityRole="button"
-            accessibilityLabel={`Marcar como pagado: ${title}, ${amount}`}
+            accessibilityLabel={`${t("expenses.markAsPaid")}: ${title}, ${amount}`}
             accessibilityState={{ busy: isSettling }}
             hitSlop={6}
             style={({ pressed }) => [

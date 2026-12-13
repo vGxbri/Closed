@@ -625,7 +625,11 @@ function FlashbackPhotoViewer({
           contentStyle={styles.viewerInfoContent}
         >
           <Text style={styles.viewerInfoText}>
-            Foto n.º {photo.shot_number} · {currentIndex + 1} de {photos.length}
+            {t("flashback.party.photoPosition", {
+              number: photo.shot_number,
+              position: currentIndex + 1,
+              total: photos.length,
+            })}
           </Text>
         </ViewerGlass>
         <View style={styles.viewerSpacer} />

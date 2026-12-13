@@ -558,7 +558,7 @@ export default function ProfileScreen() {
               style={[styles.role, { color: theme.colors.onSurfaceVariant }]}
               numberOfLines={1}
             >
-              {roleName} de{" "}
+              {t("profile.roleOf", { role: roleName })}{" "}
               <Text style={[styles.roleGroup, { color: theme.colors.primary }]}>
                 {group.name}
               </Text>

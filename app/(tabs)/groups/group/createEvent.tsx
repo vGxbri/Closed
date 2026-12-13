@@ -352,7 +352,7 @@ export default function CreateEventScreen() {
                     <TextInput
                       ref={locationRef}
                       accessibilityLabel={t("agenda.event.place")}
-                      placeholder="Lugar (opcional)"
+                      placeholder={t("agenda.form.placePlaceholder")}
                       placeholderTextColor={theme.colors.onSurfaceVariant}
                       value={location}
                       onChangeText={setLocation}
@@ -376,7 +376,7 @@ export default function CreateEventScreen() {
                     />
                     <TextInput
                       accessibilityLabel={t("agenda.event.notes")}
-                      placeholder="Notas (opcional)"
+                      placeholder={t("agenda.form.notesPlaceholder")}
                       placeholderTextColor={theme.colors.onSurfaceVariant}
                       value={description}
                       onChangeText={setDescription}

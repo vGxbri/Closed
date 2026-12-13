@@ -13,6 +13,7 @@ import {
   IconName,
 } from "../constants/icons";
 import { theme as appTheme } from "../constants/theme";
+import { t } from "@/lib/i18n";
 import { GroupWithDetails } from "../types/database";
 
 interface GroupCardProps {
@@ -63,7 +64,7 @@ export const GroupCard: React.FC<GroupCardProps> = ({ group, onPress }) => {
                 variant="labelMedium"
                 style={{ color: theme.colors.onSurfaceVariant }}
               >
-                {group.member_count} miembros
+                {t("common.memberCount", { count: group.member_count })}
               </Text>
               {awardCount > 0 && (
                 <>
@@ -82,7 +83,7 @@ export const GroupCard: React.FC<GroupCardProps> = ({ group, onPress }) => {
                     variant="labelMedium"
                     style={{ color: theme.colors.onSurfaceVariant }}
                   >
-                    {awardCount} premios
+                    {t("common.awardCount", { count: awardCount })}
                   </Text>
                 </>
               )}

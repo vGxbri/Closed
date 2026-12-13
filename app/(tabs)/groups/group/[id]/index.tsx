@@ -20,6 +20,7 @@ import { useGroupRouteId } from "@/hooks/useGroupRouteId";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import {
   capitalize,
+  formatBytes,
   formatDate,
   formatMonthShort,
   formatTime,
@@ -98,14 +99,6 @@ interface WidgetCardProps {
 }
 
 const STORAGE_LIMIT_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB
-
-const formatBytes = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  if (bytes < 1024 * 1024 * 1024)
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-};
 
 const startOfDay = (date: Date): number =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -1893,9 +1886,9 @@ export default function GroupDetailScreen() {
               <Pressable
                 onPress={() => setShowMembersBottomSheet(true)}
                 accessibilityRole="button"
-                accessibilityLabel={`${group.member_count} ${
-                  group.member_count === 1 ? "miembro" : "miembros"
-                }. Ver la lista`}
+                accessibilityLabel={`${t("common.memberCount", {
+                  count: group.member_count,
+                })}. ${t("home.seeMemberList")}`}
                 style={({ pressed }) => [
                   styles.membersInfo,
                   { opacity: pressed ? 0.7 : 1 },
@@ -1909,8 +1902,7 @@ export default function GroupDetailScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {group.member_count}{" "}
-                  {group.member_count === 1 ? "miembro" : "miembros"}
+                  {t("common.memberCount", { count: group.member_count })}
                 </Text>
               </Pressable>
 

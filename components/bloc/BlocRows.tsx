@@ -93,7 +93,7 @@ export const NoteRow = React.memo<NoteRowProps>(
         delayLongPress={400}
         accessibilityRole="button"
         accessibilityLabel={[
-          note.is_pinned ? `${title}, fijada` : title,
+          note.is_pinned ? t("bloc.row.pinnedLabel", { title }) : title,
           date,
           preview,
           progressLabel,

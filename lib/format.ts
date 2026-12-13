@@ -67,6 +67,38 @@ export const relativeDayLabel = (value: DateInput): string | null => {
   return null;
 };
 
+/** Tamaño de archivo con el separador decimal del idioma: "1,5 MB" / "1.5 MB". */
+export const formatBytes = (bytes: number): string => {
+  const number = (value: number, digits: number) =>
+    new Intl.NumberFormat(getFormatLocale(), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${number(bytes / 1024, 0)} KB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${number(bytes / (1024 * 1024), 1)} MB`;
+  return `${number(bytes / (1024 * 1024 * 1024), 2)} GB`;
+};
+
+/** Separador decimal del idioma: "," en español, "." en inglés. */
+export const decimalSeparator = () =>
+  new Intl.NumberFormat(getFormatLocale())
+    .formatToParts(1.5)
+    .find((part) => part.type === "decimal")?.value ?? ",";
+
+/** Si el símbolo del euro va delante de la cantidad ("€12.50") o detrás ("12,50 €"). */
+export const currencyBeforeAmount = () => {
+  const parts = new Intl.NumberFormat(getFormatLocale(), {
+    style: "currency",
+    currency: "EUR",
+  }).formatToParts(1);
+  return (
+    parts.findIndex((part) => part.type === "currency") <
+    parts.findIndex((part) => part.type === "integer")
+  );
+};
+
 /** Céntimos a euros: "12,50 €" en español, "€12.50" en inglés. */
 export const formatCents = (cents: number) =>
   new Intl.NumberFormat(getFormatLocale(), {

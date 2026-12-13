@@ -5,12 +5,7 @@
 
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useRef } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { ActivityIndicator, Text, useTheme } from "react-native-paper";
 import { useSharedValue } from "react-native-reanimated";
 import { MemberAvatar } from "../MemberAvatar";
@@ -61,7 +56,7 @@ export const MemberSelectMenu: React.FC<MemberSelectMenuProps> = ({
     (event: { nativeEvent: { contentOffset: { y: number } } }) => {
       isScrolledToTop.value = event.nativeEvent.contentOffset.y <= 0;
     },
-    [isScrolledToTop]
+    [isScrolledToTop],
   );
 
   const toggleMember = (userId: string) => {
@@ -109,7 +104,7 @@ export const MemberSelectMenu: React.FC<MemberSelectMenuProps> = ({
               fontWeight: "700",
             }}
           >
-            {selectedIds.length} seleccionados
+            {t("common.selectedCount", { count: selectedIds.length })}
           </Text>
         </View>
       </View>

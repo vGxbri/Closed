@@ -84,7 +84,11 @@ import { isCached, readCache, writeCache } from "@/lib/queryCache";
 import { GALLERY_PAGE_SIZE, galleryService } from "@/services/gallery.service";
 import { GalleryImageWithUser } from "@/types/database";
 import { getErrorMessage } from "@/lib/errors";
-import { formatDate, formatTime as formatClockTime } from "@/lib/format";
+import {
+  formatBytes,
+  formatDate,
+  formatTime as formatClockTime,
+} from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
@@ -95,14 +99,6 @@ const STORAGE_LIMIT_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB
 // Cuadrícula como la de Fotos: tres columnas cuadradas con una separación mínima
 const GRID_COLUMNS = 3;
 const GRID_GAP = 2;
-
-const formatBytes = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  if (bytes < 1024 * 1024 * 1024)
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-};
 
 const formatShortDate = (date: string) =>
   formatDate(date, {
@@ -345,7 +341,7 @@ const StorageCard = React.memo(({ used }: { used: number }) => {
             { color: theme.colors.onSurfaceVariant },
           ]}
         >
-          {formatBytes(used)} de 1 GB
+          {t("gallery.storageOf", { used: formatBytes(used) })}
         </Text>
       </View>
       <View
@@ -1287,7 +1283,10 @@ const MediaViewer = React.memo<ViewerProps>(
               contentStyle={styles.viewerInfoContent}
             >
               <Text style={styles.viewerInfoText}>
-                {currentIndex + 1} de {images.length}
+                {t("common.positionOf", {
+                  position: currentIndex + 1,
+                  total: images.length,
+                })}
                 {currentImage.file_size
                   ? ` · ${formatBytes(currentImage.file_size)}`
                   : ""}
@@ -1515,7 +1514,7 @@ export default function GalleryScreen() {
       );
 
       showSnackbar(
-        `${assets.length} ${assets.length === 1 ? "archivo subido" : "archivos subidos"}`,
+        t("gallery.uploadedCount", { count: assets.length }),
         "success",
       );
     } catch (error: any) {
@@ -1745,7 +1744,7 @@ export default function GalleryScreen() {
             deleted.push(img);
           }
           showSnackbar(
-            `${deleted.length} ${deleted.length === 1 ? "archivo eliminado" : "archivos eliminados"}`,
+            t("gallery.deletedCount", { count: deleted.length }),
             "success",
           );
         } catch {

@@ -86,7 +86,7 @@ export default function GroupMembersScreen() {
     <>
       <BlurTargetView ref={backgroundRef} style={styles.container}>
         <CustomHeader
-          title={`Miembros (${group.members.length})`}
+          title={`${t("groupSettings.members")} (${group.members.length})`}
           showBackButton={true}
         />
 

@@ -238,7 +238,7 @@ export default function BlocScreen() {
                 { color: theme.colors.onSurfaceVariant },
               ]}
             >
-              Ninguna nota contiene «{searchQuery.trim()}»
+              {t("bloc.noSearchResults", { query: searchQuery.trim() })}
             </Text>
           </View>
         </ListSection>

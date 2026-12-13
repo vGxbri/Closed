@@ -165,8 +165,7 @@ const GroupCardItem = React.memo<GroupCardItemProps>(
                     { color: theme.colors.onSurfaceVariant },
                   ]}
                 >
-                  {group.member_count} miembro
-                  {group.member_count !== 1 ? "s" : ""}
+                  {t("common.memberCount", { count: group.member_count })}
                 </Text>
               </View>
 

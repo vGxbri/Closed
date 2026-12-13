@@ -223,7 +223,7 @@ export default function EventDetailScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                Creado por {creator}
+                {t("agenda.event.createdBy", { name: creator })}
               </Text>
             )}
           </SquircleView>
@@ -276,7 +276,7 @@ export default function EventDetailScreen() {
                 { color: theme.colors.onSurfaceVariant },
               ]}
             >
-              ¿Vas?
+              {t("agenda.event.areYouGoing")}
             </Text>
             <View style={styles.rsvpRow} accessibilityRole="radiogroup">
               {RSVP_CHOICES.map((status) => {

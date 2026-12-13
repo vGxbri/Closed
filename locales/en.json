@@ -45,7 +45,16 @@
     "clearSearch": "Clear search",
     "okUpper": "OK",
     "next": "Next",
-    "hideKeyboard": "Hide keyboard"
+    "hideKeyboard": "Hide keyboard",
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members",
+    "awardCount_one": "{{count}} award",
+    "awardCount_other": "{{count}} awards",
+    "peopleCount_one": "{{count}} person",
+    "peopleCount_other": "{{count}} people",
+    "selectedCount_one": "{{count}} selected",
+    "selectedCount_other": "{{count}} selected",
+    "positionOf": "{{position}} of {{total}}"
   },
   "dates": {
     "tomorrow": "Tomorrow",
@@ -294,7 +303,8 @@
     "inviteShort": "Invite",
     "exploreWidgets": "Explore widgets",
     "onlyAdminsWidgets": "Only admins can manage widgets",
-    "groupSettings": "Group settings"
+    "groupSettings": "Group settings",
+    "seeMemberList": "See the list"
   },
   "award": {
     "videoAdded": "Video added",
@@ -574,7 +584,12 @@
     },
     "upload": "Upload photos",
     "endSelection": "End selection",
-    "uploadPhotosOrVideos": "Upload photos or videos"
+    "uploadPhotosOrVideos": "Upload photos or videos",
+    "storageOf": "{{used}} of 1 GB",
+    "uploadedCount_one": "{{count}} file uploaded",
+    "uploadedCount_other": "{{count}} files uploaded",
+    "deletedCount_one": "{{count}} file deleted",
+    "deletedCount_other": "{{count}} files deleted"
   },
   "moderation": {
     "thisUser": "this user",
@@ -715,7 +730,8 @@
     "chooseNewOwner": "Choose who will be the new owner.",
     "yourPhotoInGroup": "Your photo in this group",
     "transfer": "Transfer",
-    "leaving": "Leaving..."
+    "leaving": "Leaving...",
+    "roleOf": "{{role}} of"
   },
   "chat": {
     "memberCount_one": "{{count}} member",
@@ -752,7 +768,9 @@
     "goToOriginal": "Goes to the original message",
     "longPressHint": "Press and hold to see the options",
     "edited": "edited",
-    "sending": "sending"
+    "sending": "sending",
+    "sendingEllipsis": "Sending…",
+    "deletedBy": "{{name}}: message deleted"
   },
   "tabs": {
     "feed": "Feed",
@@ -835,7 +853,9 @@
       "notReplied": "You haven't replied yet.",
       "participants": "Participants",
       "nobodyInvited": "Nobody invited yet",
-      "options": "Event options"
+      "options": "Event options",
+      "createdBy": "Created by {{name}}",
+      "areYouGoing": "Are you going?"
     },
     "form": {
       "lastDayBeforeFirst": "The last day can't be before the first.",
@@ -856,7 +876,9 @@
       "inviteAll": "Invite everyone",
       "none": "None",
       "all": "All",
-      "noMoreMembers": "No more members"
+      "noMoreMembers": "No more members",
+      "placePlaceholder": "Place (optional)",
+      "notesPlaceholder": "Notes (optional)"
     }
   },
   "colors": {
@@ -929,7 +951,8 @@
       "splitAll": "Split between everyone",
       "save": "Save expense",
       "whoPaid": "Who paid?",
-      "saveFailed": "Couldn't save"
+      "saveFailed": "Couldn't save",
+      "titleAccent": "expense"
     },
     "row": {
       "youPaid": "You paid",
@@ -944,7 +967,8 @@
       "owes": "Owes",
       "even": "Even",
       "saving": "Saving",
-      "paid": "Paid"
+      "paid": "Paid",
+      "yourShareShort": "Your share {{amount}}"
     }
   },
   "bloc": {
@@ -1002,8 +1026,10 @@
     "row": {
       "progressDone": "{{checked}} of {{total}} done",
       "noContent": "No content",
-      "hint": "Opens the note. Press and hold for more options"
-    }
+      "hint": "Opens the note. Press and hold for more options",
+      "pinnedLabel": "{{title}}, pinned"
+    },
+    "noSearchResults": "No notes contain “{{query}}”"
   },
   "planes": {
     "pending": "To do",
@@ -1132,7 +1158,8 @@
         "title": "No photos",
         "message": "Nobody took photos in this flashback."
       },
-      "options": "Flashback options"
+      "options": "Flashback options",
+      "photoPosition": "Photo #{{number}} · {{position}} of {{total}}"
     },
     "new": "New flashback",
     "form": {
@@ -1183,7 +1210,9 @@
       "titleMain": "Join a",
       "codeLabel": "Invite code",
       "paste": "Paste code",
-      "find": "Find group"
+      "find": "Find group",
+      "titleAccent": "group",
+      "codeHint": "{{count}} characters"
     }
   },
   "createGroup": {
@@ -1242,7 +1271,8 @@
     "choosePhoto": "Choose profile photo",
     "tapToChange": "Tap to change your photo",
     "tapToAdd": "Tap to add your photo",
-    "uploading": "Uploading photo..."
+    "uploading": "Uploading photo...",
+    "namePlaceholder": "E.g. Alex"
   },
   "welcome": {
     "label": "Welcome to Closed",

@@ -3,6 +3,7 @@
  * Chat del grupo con vistas en Supabase y respuestas en hilo.
  */
 
+import { t } from "@/lib/i18n";
 import { enrichMessagesWithReplies } from "@/lib/messageReplies";
 import { groupsService } from "@/services/groups.service";
 import { realtimeChannel } from "@/lib/realtime";
@@ -280,7 +281,7 @@ class MessagesService {
         reply_to_content: message.reply_to_content?.trim()
           ? message.reply_to_content
           : parentMsg.is_deleted
-            ? "Mensaje eliminado"
+            ? t("chat.deleted")
             : (parentMsg.content?.slice(0, 100) ?? null),
         reply_to_sender_name: message.reply_to_sender_name?.trim()
           ? message.reply_to_sender_name
@@ -301,7 +302,7 @@ class MessagesService {
       is_deleted: Boolean(raw.is_deleted),
       reply_to_id: raw.reply_to_id ? String(raw.reply_to_id) : null,
       created_at: String(raw.created_at),
-      sender_name: String(raw.sender_name ?? "Usuario"),
+      sender_name: String(raw.sender_name ?? t("common.user")),
       sender_avatar: (raw.sender_avatar as string | null) ?? null,
       reply_to_content: (raw.reply_to_content as string | null) ?? null,
       reply_to_sender_name: (raw.reply_to_sender_name as string | null) ?? null,

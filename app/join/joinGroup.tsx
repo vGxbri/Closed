@@ -97,7 +97,7 @@ export default function JoinGroupInputScreen() {
           >
             <StepTitle
               main={t("join.manual.titleMain")}
-              accent="grupo"
+              accent={t("join.manual.titleAccent")}
               subtitle={t("join.manual.subtitle", { length: CODE_LENGTH })}
             />
 
@@ -153,7 +153,9 @@ export default function JoinGroupInputScreen() {
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 accessibilityLabel={t("join.manual.codeLabel")}
-                accessibilityHint={`${CODE_LENGTH} caracteres`}
+                accessibilityHint={t("join.manual.codeHint", {
+                  count: CODE_LENGTH,
+                })}
                 style={styles.codeInput}
                 selectionColor="transparent"
                 caretHidden

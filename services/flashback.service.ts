@@ -3,6 +3,7 @@
  * Fiestas retrospectivas y fotos colaborativas del grupo en Supabase.
  */
 
+import { t } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { preparePhoto } from "../lib/mediaProcessing";
 import { uploadMediaToStorage } from "../lib/storage";
@@ -280,7 +281,8 @@ class FlashbackService {
     return data.map(
       (row: { taken_by: string; created_at: string; photo_url: string }) => ({
         user_id: row.taken_by,
-        user_name: memberMap.get(row.taken_by)?.display_name || "Alguien",
+        user_name:
+          memberMap.get(row.taken_by)?.display_name || t("common.someone"),
         avatar_url: memberMap.get(row.taken_by)?.avatar_url || null,
         taken_at: row.created_at,
         photo_url: row.photo_url,

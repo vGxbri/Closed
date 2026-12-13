@@ -45,7 +45,16 @@
     "clearSearch": "Borrar búsqueda",
     "okUpper": "OK",
     "next": "Siguiente",
-    "hideKeyboard": "Ocultar teclado"
+    "hideKeyboard": "Ocultar teclado",
+    "memberCount_one": "{{count}} miembro",
+    "memberCount_other": "{{count}} miembros",
+    "awardCount_one": "{{count}} premio",
+    "awardCount_other": "{{count}} premios",
+    "peopleCount_one": "{{count}} persona",
+    "peopleCount_other": "{{count}} personas",
+    "selectedCount_one": "{{count}} seleccionado",
+    "selectedCount_other": "{{count}} seleccionados",
+    "positionOf": "{{position}} de {{total}}"
   },
   "dates": {
     "tomorrow": "Mañana",
@@ -294,7 +303,8 @@
     "inviteShort": "Invitar",
     "exploreWidgets": "Explorar widgets",
     "onlyAdminsWidgets": "Solo los administradores pueden gestionar widgets",
-    "groupSettings": "Ajustes del grupo"
+    "groupSettings": "Ajustes del grupo",
+    "seeMemberList": "Ver la lista"
   },
   "award": {
     "videoAdded": "Vídeo añadido",
@@ -574,7 +584,12 @@
     },
     "upload": "Subir fotos",
     "endSelection": "Terminar selección",
-    "uploadPhotosOrVideos": "Subir fotos o vídeos"
+    "uploadPhotosOrVideos": "Subir fotos o vídeos",
+    "storageOf": "{{used}} de 1 GB",
+    "uploadedCount_one": "{{count}} archivo subido",
+    "uploadedCount_other": "{{count}} archivos subidos",
+    "deletedCount_one": "{{count}} archivo eliminado",
+    "deletedCount_other": "{{count}} archivos eliminados"
   },
   "moderation": {
     "thisUser": "este usuario",
@@ -715,7 +730,8 @@
     "chooseNewOwner": "Elige quién será el nuevo propietario.",
     "yourPhotoInGroup": "Tu foto en este grupo",
     "transfer": "Transferir",
-    "leaving": "Saliendo..."
+    "leaving": "Saliendo...",
+    "roleOf": "{{role}} de"
   },
   "chat": {
     "memberCount_one": "{{count}} miembro",
@@ -752,7 +768,9 @@
     "goToOriginal": "Va al mensaje original",
     "longPressHint": "Mantén pulsado para ver las opciones",
     "edited": "editado",
-    "sending": "enviando"
+    "sending": "enviando",
+    "sendingEllipsis": "Enviando…",
+    "deletedBy": "{{name}}: mensaje eliminado"
   },
   "tabs": {
     "feed": "Feed",
@@ -835,7 +853,9 @@
       "notReplied": "Aún no has respondido.",
       "participants": "Participantes",
       "nobodyInvited": "Nadie invitado todavía",
-      "options": "Opciones del evento"
+      "options": "Opciones del evento",
+      "createdBy": "Creado por {{name}}",
+      "areYouGoing": "¿Vas?"
     },
     "form": {
       "lastDayBeforeFirst": "El último día no puede ser anterior al primero.",
@@ -856,7 +876,9 @@
       "inviteAll": "Invitar a todos",
       "none": "Ninguno",
       "all": "Todos",
-      "noMoreMembers": "Sin más miembros"
+      "noMoreMembers": "Sin más miembros",
+      "placePlaceholder": "Lugar (opcional)",
+      "notesPlaceholder": "Notas (opcional)"
     }
   },
   "colors": {
@@ -929,7 +951,8 @@
       "splitAll": "Dividir entre todos",
       "save": "Guardar gasto",
       "whoPaid": "¿Quién pagó?",
-      "saveFailed": "No se pudo guardar"
+      "saveFailed": "No se pudo guardar",
+      "titleAccent": "gasto"
     },
     "row": {
       "youPaid": "Pagaste tú",
@@ -944,7 +967,8 @@
       "owes": "Debe",
       "even": "En paz",
       "saving": "Guardando",
-      "paid": "Pagado"
+      "paid": "Pagado",
+      "yourShareShort": "Tu parte {{amount}}"
     }
   },
   "bloc": {
@@ -1002,8 +1026,10 @@
     "row": {
       "progressDone": "{{checked}} de {{total}} hechos",
       "noContent": "Sin contenido",
-      "hint": "Abre la nota. Mantén pulsado para más opciones"
-    }
+      "hint": "Abre la nota. Mantén pulsado para más opciones",
+      "pinnedLabel": "{{title}}, fijada"
+    },
+    "noSearchResults": "Ninguna nota contiene «{{query}}»"
   },
   "planes": {
     "pending": "Por hacer",
@@ -1132,7 +1158,8 @@
         "title": "Sin fotos",
         "message": "Nadie sacó fotos en este flashback."
       },
-      "options": "Opciones del flashback"
+      "options": "Opciones del flashback",
+      "photoPosition": "Foto n.º {{number}} · {{position}} de {{total}}"
     },
     "new": "Nuevo flashback",
     "form": {
@@ -1183,7 +1210,9 @@
       "titleMain": "Únete a un",
       "codeLabel": "Código de invitación",
       "paste": "Pegar código",
-      "find": "Buscar grupo"
+      "find": "Buscar grupo",
+      "titleAccent": "grupo",
+      "codeHint": "{{count}} caracteres"
     }
   },
   "createGroup": {
@@ -1242,7 +1271,8 @@
     "choosePhoto": "Elegir foto de perfil",
     "tapToChange": "Toca para cambiar tu foto",
     "tapToAdd": "Toca para añadir tu foto",
-    "uploading": "Subiendo foto..."
+    "uploading": "Subiendo foto...",
+    "namePlaceholder": "Ej: Gabri"
   },
   "welcome": {
     "label": "Bienvenido a Closed",

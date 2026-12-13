@@ -36,19 +36,22 @@ import { MenuOption, OptionsMenu } from "@/components/ui/OptionsMenu";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { getAvatarSeed, UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth, useGroup } from "@/hooks";
+import { currencyBeforeAmount, decimalSeparator } from "@/lib/format";
 import { formatCents } from "@/lib/sharedExpenses";
 import { getMemberAvatarUrl, getMemberDisplayName } from "@/lib/memberProfile";
 import { sharedExpensesService } from "@/services/sharedExpenses.service";
 import { GroupMemberView } from "@/types/database";
 import { t } from "@/lib/i18n";
 
-// Solo cifras y una coma con dos decimales como mucho; el punto también vale como coma
+// Solo cifras y un separador decimal (el del idioma) con dos decimales como mucho;
+// el punto y la coma valen los dos
 function sanitizeAmount(text: string): string {
-  const normalized = text.replace(/\./g, ",").replace(/[^\d,]/g, "");
-  const [whole, ...rest] = normalized.split(",");
+  const separator = decimalSeparator();
+  const normalized = text.replace(/[.,]/g, separator).replace(/[^\d.,]/g, "");
+  const [whole, ...rest] = normalized.split(separator);
   const integer = whole.replace(/^0+(?=\d)/, "").slice(0, 7);
   if (rest.length === 0) return integer;
-  return `${integer || "0"},${rest.join("").slice(0, 2)}`;
+  return `${integer || "0"}${separator}${rest.join("").slice(0, 2)}`;
 }
 
 interface MemberRowProps {
@@ -246,7 +249,10 @@ export default function CreateExpenseScreen() {
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.titleWrapper}>
-                <StepTitle main={t("award.create.titleMain")} accent="gasto" />
+                <StepTitle
+                  main={t("award.create.titleMain")}
+                  accent={t("expenses.form.titleAccent")}
+                />
               </View>
 
               {/* Importe grande y, debajo, en qué se ha gastado */}
@@ -261,7 +267,13 @@ export default function CreateExpenseScreen() {
                   ]}
                   cornerSmoothing={1}
                 >
-                  <View style={styles.amountRow}>
+                  <View
+                    style={[
+                      styles.amountRow,
+                      // En inglés el euro va delante: "€12.50"
+                      currencyBeforeAmount() && styles.amountRowCurrencyFirst,
+                    ]}
+                  >
                     <View style={styles.amountField}>
                       {/* «0,00» dibujado aparte: el placeholder de iOS no respeta la fuente
                           personalizada a este tamaño y queda descolocado respecto al número */}
@@ -279,7 +291,7 @@ export default function CreateExpenseScreen() {
                               { color: theme.colors.onSurfaceVariant },
                             ]}
                           >
-                            0,00
+                            {`0${decimalSeparator()}00`}
                           </Text>
                         </View>
                       )}
@@ -488,6 +500,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 6,
     gap: 8,
+  },
+  amountRowCurrencyFirst: {
+    flexDirection: "row-reverse",
   },
   // Sin lineHeight: en un campo de una línea iOS la usa para desplazar el texto y lo recorta por arriba
   amountField: {

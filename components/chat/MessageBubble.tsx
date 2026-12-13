@@ -258,7 +258,7 @@ const MessageBubble = React.memo(
           { color: theme.colors.onSurfaceVariant },
         ]}
       >
-        {isSending ? "Enviando…" : time}
+        {isSending ? t("chat.sendingEllipsis") : time}
       </Text>
     );
 
@@ -290,7 +290,9 @@ const MessageBubble = React.memo(
             <View
               style={[s.deletedBubble, { borderColor: theme.colors.outline }]}
               accessible
-              accessibilityLabel={`${isMine ? t("common.you") : message.sender_name}: mensaje eliminado`}
+              accessibilityLabel={t("chat.deletedBy", {
+                name: isMine ? t("common.you") : message.sender_name,
+              })}
             >
               <Ionicons
                 name="ban-outline"

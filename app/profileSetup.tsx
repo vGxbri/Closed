@@ -249,7 +249,7 @@ export default function ProfileSetup() {
                 ) : (
                   <TextInput
                     label={t("profileSetup.nameLabel")}
-                    placeholder="Ej: Gabri"
+                    placeholder={t("profileSetup.namePlaceholder")}
                     {...nameField}
                     mode="outlined"
                     style={styles.input}

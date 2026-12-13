@@ -1040,7 +1040,7 @@ export default function AwardDetailScreen() {
                         name,
                         subtitle,
                         award.is_revealed
-                          ? `${nominee.vote_count} ${nominee.vote_count === 1 ? "voto" : "votos"}`
+                          ? t("award.votes", { count: nominee.vote_count })
                           : null,
                       ]
                         .filter(Boolean)
@@ -1083,8 +1083,7 @@ export default function AwardDetailScreen() {
                           { color: theme.colors.onSurfaceVariant },
                         ]}
                       >
-                        {nominee.vote_count}{" "}
-                        {nominee.vote_count === 1 ? "voto" : "votos"}
+                        {t("award.votes", { count: nominee.vote_count })}
                       </Text>
                     )}
 
@@ -1604,7 +1603,7 @@ function TextNominationSheet({
       <Text
         style={[sheetStyles.counter, { color: theme.colors.onSurfaceVariant }]}
       >
-        {text.length} de 500
+        {t("common.positionOf", { position: text.length, total: 500 })}
       </Text>
       <View style={sheetStyles.actions}>
         <CTAButton
