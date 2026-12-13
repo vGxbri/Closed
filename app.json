@@ -11,7 +11,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.vgxbri.closed",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleAllowMixedLocalizations": true
       }
     },
     "android": {
@@ -37,7 +38,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Closed usa la cámara para hacer las fotos de los Flashbacks y compartirlas con tu grupo.",
+          "cameraPermission": "Closed uses the camera to take Flashback photos and share them with your group.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
@@ -46,16 +47,16 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Closed accede a tus fotos para que elijas la foto de perfil, la portada del grupo o las fotos y vídeos que compartes en él.",
-          "cameraPermission": "Closed usa la cámara para hacer las fotos de los Flashbacks y compartirlas con tu grupo.",
+          "photosPermission": "Closed accesses your photos so you can choose your profile picture, the group cover or the photos and videos you share in it.",
+          "cameraPermission": "Closed uses the camera to take Flashback photos and share them with your group.",
           "microphonePermission": false
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Closed accede a tus fotos para que elijas las que quieres compartir con tu grupo.",
-          "savePhotosPermission": "Closed guarda en tu fototeca las fotos y vídeos del grupo que eliges guardar.",
+          "photosPermission": "Closed accesses your photos so you can choose your profile picture, the group cover or the photos and videos you share in it.",
+          "savePhotosPermission": "Closed saves to your photo library the group photos and videos you choose to save.",
           "isAccessMediaLocationEnabled": false
         }
       ],
@@ -106,7 +107,16 @@
           }
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": ["es", "en"],
+            "android": ["es", "en"]
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -118,6 +128,10 @@
         "projectId": "ea61171c-c75f-47ef-822f-0377ce3f889b"
       }
     },
-    "owner": "vgxbri"
+    "owner": "vgxbri",
+    "locales": {
+      "es": "./locales/native/es.json",
+      "en": "./locales/native/en.json"
+    }
   }
 }

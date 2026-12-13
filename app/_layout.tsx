@@ -2,17 +2,21 @@
  * Layout raíz de la aplicación
  * Configura fuentes, temas y la navegación de la app.
  */
+// Primero los idiomas: el resto de módulos ya pueden traducir al cargarse
+import { syncLanguageWithDevice } from "@/lib/i18n";
 import {
   DarkTheme as NavigationDarkTheme,
   DefaultTheme as NavigationDefaultTheme,
   ThemeProvider,
 } from "expo-router/react-navigation";
 import { useFonts } from "expo-font";
+import { useLocales } from "expo-localization";
 import { Stack, usePathname, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
+import { useTranslation } from "react-i18next";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import {
@@ -90,6 +94,13 @@ function RootLayoutNav({ paperTheme, navigationTheme, colorScheme }: any) {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  // Android cambia el idioma sin reiniciar la app (iOS la reinicia): se vuelve a
+  // montar la navegación para que todos los textos salgan en el idioma nuevo
+  const locales = useLocales();
+  const { i18n } = useTranslation();
+  useEffect(() => {
+    syncLanguageWithDevice();
+  }, [locales]);
   const [loaded] = useFonts({
     "Archivo-Black": require("../assets/fonts/Archivo/Archivo-Black.otf"),
     "Archivo-BlackItalic": require("../assets/fonts/Archivo/Archivo-BlackItalic.otf"),
@@ -176,6 +187,7 @@ export default function RootLayout() {
         <AuthProvider>
           <SafeAreaProvider>
             <RootLayoutNav
+              key={i18n.language}
               paperTheme={paperTheme}
               navigationTheme={navigationTheme}
               colorScheme={colorScheme}

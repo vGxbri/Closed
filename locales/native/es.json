@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Closed",
+    "NSCameraUsageDescription": "Closed usa la cámara para hacer las fotos de los Flashbacks y compartirlas con tu grupo.",
+    "NSPhotoLibraryUsageDescription": "Closed accede a tus fotos para que elijas la foto de perfil, la portada del grupo o las fotos y vídeos que compartes en él.",
+    "NSPhotoLibraryAddUsageDescription": "Closed guarda en tu fototeca las fotos y vídeos del grupo que eliges guardar."
+  },
+  "android": {
+    "app_name": "Closed"
+  }
+}

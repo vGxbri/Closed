@@ -1,0 +1,1296 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "close": "Close",
+    "done": "Done",
+    "edit": "Edit",
+    "retry": "Retry",
+    "continue": "Continue",
+    "back": "Back",
+    "ok": "OK",
+    "you": "You",
+    "options": "Options",
+    "loading": "Loading...",
+    "moreOptions": "More options",
+    "gotIt": "Got it",
+    "untitled": "Untitled",
+    "comingSoon": "Coming soon",
+    "goBack": "Go back",
+    "someone": "Someone",
+    "writeHere": "Write here…",
+    "adding": "Adding...",
+    "uploading": "Uploading...",
+    "noPermission": "No permission",
+    "creating": "Creating...",
+    "discardChanges": {
+      "title": "Discard changes",
+      "message": "You have unsaved changes. Are you sure you want to leave?",
+      "confirm": "Leave without saving"
+    },
+    "saveFailed": "Couldn't save",
+    "share": "Share",
+    "deleteFailed": "Couldn't delete",
+    "notice": "Notice",
+    "select": "Select",
+    "uploadingEllipsis": "Uploading…",
+    "accept": "Accept",
+    "youParenthesis": "(you)",
+    "user": "User",
+    "copy": "Copy",
+    "saveChanges": "Save changes",
+    "add": "Add",
+    "search": "Search",
+    "clearSearch": "Clear search",
+    "okUpper": "OK",
+    "next": "Next",
+    "hideKeyboard": "Hide keyboard"
+  },
+  "dates": {
+    "tomorrow": "Tomorrow",
+    "allDay": "All day",
+    "dayCount_one": "{{count}} day",
+    "dayCount_other": "{{count}} days",
+    "range": "{{start}} – {{end}}",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "now": "Now",
+    "minutesAgo": "{{count}} min ago",
+    "hoursAgo": "{{count}} h ago",
+    "daysAgo_one": "{{count}} day ago",
+    "daysAgo_other": "{{count}} days ago",
+    "monthCount_one": "{{count}} month",
+    "monthCount_other": "{{count}} months",
+    "yearCount_one": "{{count}} year",
+    "yearCount_other": "{{count}} years"
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "network": "Connection error. Check your internet.",
+    "notAuthenticated": "Your session has expired. Please sign in again.",
+    "auth": {
+      "invalid_credentials": "Incorrect email or password",
+      "email_not_confirmed": "Confirm your email before signing in",
+      "user_not_found": "There's no account with this email",
+      "user_already_exists": "This email is already registered. Try signing in.",
+      "email_exists": "This email is already registered. Try signing in.",
+      "email_address_invalid": "The email format isn't valid",
+      "weak_password": "The password doesn't meet the requirements",
+      "same_password": "The new password must be different from the current one",
+      "over_request_rate_limit": "Too many attempts. Wait a moment and try again.",
+      "over_email_send_rate_limit": "Too many emails have been sent. Wait a while and try again.",
+      "signup_disabled": "Sign-up isn't available right now"
+    },
+    "checkConnection": "Check your connection and try again.",
+    "unexpected": "Unexpected error",
+    "storage": {
+      "fileTooLarge": "The file is too large (100 MB max)",
+      "serverTooLarge": "The server rejected the file because it's too large.",
+      "uploadFailed": "Couldn't upload the file",
+      "videoTooLarge": "The video is too large for the server (limit: 50–100 MB)",
+      "notAllowed": "You don't have permission to upload files to this group."
+    }
+  },
+  "auth": {
+    "email": "Email",
+    "emailPlaceholder": "you@email.com",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "username": "Username",
+    "usernamePlaceholder": "Your name",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "passwordsDoNotMatch": "Passwords don't match",
+    "passwordMinLength": "The password must be at least {{count}} characters",
+    "passwordMinHint": "At least {{count}} characters",
+    "orContinueWith": "or continue with",
+    "continueWithApple": "Continue with Apple",
+    "continueWithGoogle": "Continue with Google",
+    "terms": "Terms of Use",
+    "privacy": "Privacy Policy",
+    "login": {
+      "title": "Welcome back!",
+      "subtitle": "Sign in to continue",
+      "submit": "Sign In",
+      "submitting": "Signing in...",
+      "legal": "By continuing you accept the <terms>Terms of Use</terms> and the <privacy>Privacy Policy</privacy>",
+      "noAccount": "Don't have an account?",
+      "register": "Sign up",
+      "missingFields": "Enter your email and password",
+      "failed": "Couldn't sign in",
+      "googleUnavailable": "Google sign-in isn't available right now",
+      "playServicesUnavailable": "Google Play Services isn't available",
+      "googleFailed": "Couldn't sign in with Google",
+      "appleFailed": "Couldn't sign in with Apple"
+    },
+    "register": {
+      "title": "Create Account",
+      "subtitle": "Join our family",
+      "submit": "Create Account",
+      "submitting": "Creating...",
+      "acceptTermsLabel": "I accept the terms of use and the privacy policy",
+      "terms": "I accept the <terms>terms of use</terms> and the <privacy>privacy policy</privacy>. Offensive content and abuse are not tolerated.",
+      "haveAccount": "Already have an account?",
+      "login": "Sign in",
+      "missingFields": "Fill in all the fields",
+      "acceptTerms": "Accept the terms of use and the privacy policy",
+      "success": "Account created!",
+      "failed": "Couldn't create the account"
+    },
+    "appleNoToken": "Apple didn't return an access token"
+  },
+  "groups": {
+    "count_one": "{{count}} group",
+    "count_other": "{{count}} groups",
+    "add": "Add group",
+    "create": "Create group",
+    "joinWithCode": "Join with code",
+    "title": "Your Groups",
+    "empty": {
+      "title": "Start your legacy",
+      "message": "Create a group to start nominating and rewarding your friends.",
+      "cta": "Create a group"
+    }
+  },
+  "account": {
+    "supportSubject": "Help with Closed",
+    "blockedUsers": "Blocked users",
+    "contactSupport": "Contact support",
+    "signOut": "Sign out",
+    "delete": "Delete account",
+    "signOutConfirm": {
+      "title": "Sign out?",
+      "message": "You'll have to sign in again to access your groups."
+    },
+    "deleteConfirm": {
+      "title": "Delete your account?",
+      "message": "Your profile and everything you've created or uploaded will be deleted: messages, photos, events, notes, expenses you paid and votes. Groups you own will pass to another member, and if nobody is left they'll be deleted. This can't be undone."
+    },
+    "deleting": {
+      "title": "Deleting your account…",
+      "message": "This may take a few seconds. Don't close the app."
+    },
+    "deleteFailed": {
+      "title": "Couldn't delete the account",
+      "message": "Check your connection and try again. Your account is still active."
+    }
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member",
+    "adminShort": "Admin"
+  },
+  "widgets": {
+    "archivo": {
+      "name": "Archive",
+      "subtitle": "The shared gallery"
+    },
+    "agenda": {
+      "name": "Calendar",
+      "subtitle": "Calendar and events"
+    },
+    "bloc": {
+      "name": "Notes",
+      "subtitle": "Collaborative lists"
+    },
+    "premios": {
+      "name": "Awards",
+      "subtitle": "Votes and decisions"
+    },
+    "planes": {
+      "name": "Plans",
+      "subtitle": "Things you want to do together"
+    },
+    "gastos": {
+      "name": "Expenses",
+      "subtitle": "Shared trip expenses"
+    },
+    "flashback": {
+      "name": "Flashback",
+      "subtitle": "Shared disposable camera"
+    }
+  },
+  "time": {
+    "votingOpen": "Voting open",
+    "votingClosing": "Voting closing",
+    "lessThanHourLeft": "Less than 1 hour left",
+    "hoursLeft_one": "{{count}} h left",
+    "hoursLeft_other": "{{count}} h left",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "closing": "Closing"
+  },
+  "home": {
+    "archivo": {
+      "photos_one": "{{count}} photo",
+      "photos_other": "{{count}} photos",
+      "empty": "Shared gallery"
+    },
+    "bloc": {
+      "notes_one": "{{count}} note",
+      "notes_other": "{{count}} notes",
+      "pinned": "pinned note",
+      "latest": "latest note"
+    },
+    "agenda": {
+      "thisMonth_one": "{{count}} event this month",
+      "thisMonth_other": "{{count}} events this month",
+      "tapToAdd": "Tap to add one",
+      "empty": "No upcoming events"
+    },
+    "planes": {
+      "progress_one": "{{count}} of {{total}} done",
+      "progress_other": "{{count}} of {{total}} done",
+      "next": "Next: {{plan}}",
+      "allDoneShort": "All done",
+      "allDone": "All done!",
+      "nextLabel": "next plan",
+      "nothingLeft": "nothing left to do"
+    },
+    "gastos": {
+      "owedToYou": "You're owed",
+      "youOwe": "You owe",
+      "yourBalance": "Your balance",
+      "settled": "Settled up",
+      "count_one": "{{count}} expense",
+      "count_other": "{{count}} expenses",
+      "summary": "{{label}}: {{value}}. {{total}} in total"
+    },
+    "premios": {
+      "count_one": "award",
+      "count_other": "awards",
+      "voting": "Voting",
+      "votingSummary": "Voting: {{name}}. {{timeLeft}}"
+    },
+    "flashback": {
+      "scheduled": "Next party",
+      "active": "Live",
+      "filmUsed": "Film used up",
+      "revealing": "Photos ready!",
+      "startsSoon": "Starting soon...",
+      "shots_one": "{{count}} of {{total}} shots",
+      "shots_other": "{{count}} of {{total}} shots",
+      "revealingSoon": "Developing soon...",
+      "tapToSee": "Tap to see them",
+      "create": "Create party"
+    },
+    "defaultDescription": "Your private space to get organized together.",
+    "noWidgets": {
+      "admin": "Add widgets to organize your group your way. Expenses, gallery, to-dos and much more.",
+      "member": "The group admin hasn't added any widgets yet.",
+      "title": "Customize your group"
+    },
+    "loadError": {
+      "title": "Couldn't load",
+      "message": "Couldn't load the group. Please try again."
+    },
+    "notFound": {
+      "title": "Group not found",
+      "message": "This group no longer exists or you don't have access."
+    },
+    "invite": "Invite to group",
+    "inviteShort": "Invite",
+    "exploreWidgets": "Explore widgets",
+    "onlyAdminsWidgets": "Only admins can manage widgets",
+    "groupSettings": "Group settings"
+  },
+  "award": {
+    "videoAdded": "Video added",
+    "photoAdded": "Photo added",
+    "uploadFailed": "Couldn't upload",
+    "voteFailed": "Couldn't register the vote",
+    "finishFailed": "Couldn't end voting",
+    "accent": {
+      "voting": "voting",
+      "nominations": "in nominations",
+      "void": "void",
+      "withWinner": "with a winner",
+      "toReveal": "to be revealed",
+      "draft": "draft"
+    },
+    "noDeadline": "No closing date",
+    "votes_one": "{{count}} vote",
+    "votes_other": "{{count}} votes",
+    "closesOn": "closes {{date}}",
+    "void": "Void",
+    "winnerVotes_one": "{{count}} of {{total}} votes",
+    "winnerVotes_other": "{{count}} of {{total}} votes",
+    "nominationsOpen": "Nominations open",
+    "nouns": {
+      "photo": "photos",
+      "video": "videos",
+      "audio": "audios",
+      "text": "texts",
+      "person": "nominees"
+    },
+    "startNeedsTwo": "At least 2 {{noun}} are needed to open voting. There are {{count}} now.",
+    "deadline": {
+      "h24": "24 hours",
+      "h48": "48 hours",
+      "week": "One week",
+      "custom": "Until a date"
+    },
+    "yourVoteFor": "Your vote: {{name}}",
+    "voteFor": "Vote for {{name}}",
+    "removeNominationOf": "Remove {{name}}'s nomination",
+    "watchVideoOf": "Watch {{name}}'s video",
+    "listenAudioOf": "Listen to {{name}}'s audio",
+    "seePhotoOf": "See {{name}}'s photo",
+    "votingEnded": "Voting has ended",
+    "loadFailed": "Couldn't load the award",
+    "nomineesUpdated": "Nominee list updated",
+    "nomineesUpdateFailed": "Couldn't update nominees",
+    "removeNomination": {
+      "title": "Remove nomination",
+      "message": "Are you sure you want to remove this nomination?",
+      "done": "Nomination removed",
+      "failed": "Couldn't remove the nomination"
+    },
+    "invalidDate": "Invalid date format. Use DD/MM/YYYY and HH:MM",
+    "dateMustBeFuture": "The date must be in the future",
+    "needTwoCandidates": "At least 2 candidates are needed to start voting",
+    "startFailed": "Couldn't start voting",
+    "voteRemoved": "Vote removed",
+    "voteChanged": "Your vote has been changed",
+    "voteRegistered": "Your vote has been registered",
+    "finish": {
+      "title": "End Voting",
+      "message": "Are you sure? Voting will close and the winner will be decided.",
+      "confirm": "End"
+    },
+    "reveal": {
+      "title": "Reveal Winner",
+      "message": "Do you want to show the winner to all members?",
+      "confirm": "Reveal",
+      "failed": "Couldn't reveal the winner"
+    },
+    "delete": {
+      "title": "Delete Award",
+      "message": "Are you sure? This action can't be undone.",
+      "failed": "Couldn't delete"
+    },
+    "invalidAudio": "Select a valid audio file (.mp3, .wav, .m4a, etc.)",
+    "audioTitleRequired": "Add a title to the audio",
+    "audioAdded": "Audio added",
+    "textAdded": "Text added",
+    "notFound": {
+      "title": "Award not found",
+      "message": "We couldn't load this award. It may have been deleted."
+    },
+    "result": "Result",
+    "notEnoughVotes": "There weren't enough votes to decide a winner.",
+    "winner": "Winner",
+    "toReveal": "To be revealed",
+    "revealFromAdmin": "Reveal it from Administration whenever you want.",
+    "adminWillReveal": "An admin will reveal it soon.",
+    "nominees": "Nominees",
+    "needTwoToOpen": "At least 2 are needed to open voting.",
+    "canOpenVoting": "You can open voting now.",
+    "votingNotStarted": "Voting hasn't started yet.",
+    "titles": {
+      "photo": "Photos",
+      "video": "Videos",
+      "audio": "Audios",
+      "text": "Texts"
+    },
+    "manageNominees": "Manage nominees",
+    "addVideo": "Add video",
+    "addAudio": "Add audio",
+    "addText": "Add text",
+    "addPhoto": "Add photo",
+    "footer": {
+      "votedCanChange": "You've voted. You can change your vote until voting closes.",
+      "voted": "You've voted. Results will show when it ends.",
+      "nominated": "You're nominated, so you can't vote in this award.",
+      "choose": "Choose your favorite. Votes aren't shown until the end."
+    },
+    "admin": {
+      "start": "Start voting",
+      "startDescription": "Open the award to receive votes",
+      "finish": "End voting",
+      "finishDescription": "Close voting and decide the winner",
+      "reveal": "Reveal winner",
+      "revealDescription": "Show the result to the whole group",
+      "edit": "Edit award",
+      "editDescription": "Icon, name and description",
+      "delete": "Delete award",
+      "deleteDescription": "It's deleted along with its votes. This can't be undone."
+    },
+    "noNominees": "No nominees yet.",
+    "yourVote": "Your vote",
+    "vote": "Vote",
+    "audio": "Audio",
+    "administration": "Administration",
+    "manageNomineesTitle": "Manage Nominees",
+    "manageNomineesSubtitle": "Select who will be nominated",
+    "openVoting": "Open voting",
+    "openVotingHint": "Choose how long it will stay open. When it closes, the winner is decided.",
+    "closes": "Closes",
+    "addTextHint": "A phrase, a message or whatever you want to vote on.",
+    "text": "Text",
+    "audioTitle": "Audio title",
+    "audioTitlePlaceholder": "Give it a name",
+    "uploadAudio": "Upload audio",
+    "voteTypes": {
+      "person": {
+        "label": "People",
+        "description": "Vote for group members",
+        "footer": "You'll choose the nominees just below."
+      },
+      "photo": {
+        "label": "Photos",
+        "description": "Vote for the best photo",
+        "footer": "Photos are uploaded from the award before voting opens."
+      },
+      "video": {
+        "label": "Videos",
+        "description": "Vote for the best video",
+        "footer": "Videos are uploaded from the award before voting opens."
+      },
+      "audio": {
+        "label": "Audios",
+        "description": "Vote for the best audio",
+        "footer": "Audios are uploaded from the award before voting opens."
+      },
+      "text": {
+        "label": "Texts",
+        "description": "Phrases or short texts",
+        "footer": "Texts are added from the award before voting opens."
+      }
+    },
+    "form": {
+      "selectedOf": "{{count}} of {{total}}",
+      "memberYou": "{{name}} (you)",
+      "iconLabel": "Icon {{name}}",
+      "name": "Award name",
+      "descriptionLabel": "Award description",
+      "descriptionPlaceholder": "Description (optional)",
+      "icon": "Icon",
+      "voteType": "What's voted on",
+      "voteTypeLocked": "The vote type can't be changed once the award is created.",
+      "chooseTwo": "Choose at least 2 people.",
+      "canChangeNominees": "You can change them while the award is a draft.",
+      "voting": "Voting",
+      "changeVote": "Change vote",
+      "changeVoteDescription": "It can be changed until voting closes",
+      "nomineesVote": "Nominees vote",
+      "nomineesVoteDescription": "Nominees can vote too",
+      "selfVote": "Vote for themselves",
+      "selfVoteDescription": "Each nominee can vote for themselves"
+    },
+    "unpublished": "Unpublished",
+    "created": "Award created",
+    "create": {
+      "groupLoadFailed": "We couldn't load this group.",
+      "onlyAdmins": "In this group only admins can create awards.",
+      "titleMain": "New",
+      "submit": "Create award",
+      "failed": "Couldn't create"
+    },
+    "titleAccent": "award",
+    "edit": {
+      "nameRequired": "The award needs a name.",
+      "updated": "Award updated"
+    },
+    "list": {
+      "tabActive": "Active",
+      "tabCompleted": "Completed",
+      "nominations": "Nominations",
+      "drafts": "Drafts",
+      "more": "{{count}} more",
+      "activeCount_one": "{{count}} active",
+      "activeCount_other": "{{count}} active",
+      "completedCount_one": "{{count}} completed",
+      "completedCount_other": "{{count}} completed",
+      "noActive": "No active awards",
+      "noActiveMessage": "Create an award, nominate the candidates and let the whole group vote.",
+      "noCompleted": "No completed awards",
+      "noCompletedMessage": "When a vote ends, the award will appear here with its winner.",
+      "titleMain": "Group",
+      "titleAccent": "awards",
+      "openToVote": "Opens the award to vote"
+    },
+    "errors": {
+      "memberVotingDisabled": "Voting for members is turned off in this group.",
+      "nomineeCannotVote": "You can't vote in this award because you're nominated.",
+      "cannotVoteSelf": "You can't vote for yourself.",
+      "alreadyVoted": "You've already voted in this award.",
+      "cannotChangeVote": "Changing or withdrawing your vote isn't allowed in this award.",
+      "noNominees": "No nominees found."
+    }
+  },
+  "media": {
+    "videoUnavailable": "This video is no longer available",
+    "videoLoadFailed": "Couldn't load the video",
+    "pause": "Pause",
+    "play": "Play",
+    "positionOf": "{{current}} of {{total}}",
+    "photo": "Photo",
+    "videoPosition": "Video position",
+    "unmute": "Unmute",
+    "mute": "Mute",
+    "video": "Video",
+    "zoomHint": "Pinch or double-tap to zoom",
+    "videoOf": "Video by {{name}}"
+  },
+  "gallery": {
+    "storageUsed": "Storage: {{used}} of 1 GB used",
+    "selectPhotos": "Select photos",
+    "selectedCount_one": "{{count}} selected",
+    "selectedCount_other": "{{count}} selected",
+    "viewerTitleBy": "{{kind}} by {{name}}, {{date}} at {{time}}",
+    "viewerTitle": "{{kind}}, {{date}} at {{time}}",
+    "uploadFailed": "Couldn't upload the files",
+    "deleteVideoConfirm": "Are you sure you want to delete this video? This action can't be undone.",
+    "deletePhotoConfirm": "Are you sure you want to delete this photo? This action can't be undone.",
+    "deleteSelectionConfirm_one": "Are you sure you want to delete 1 file? This action can't be undone.",
+    "deleteSelectionConfirm_other": "Are you sure you want to delete {{count}} files? This action can't be undone.",
+    "sharedCount_one": "{{count}} shared file",
+    "sharedCount_other": "{{count}} shared files",
+    "uploadingProgress": "Uploading {{current}} of {{total}}…",
+    "longPressToSelect": "Press and hold to select",
+    "storage": "Storage",
+    "loadFailed": "Couldn't load the gallery",
+    "onlyAdminsUpload": "In this group only admins can upload to the archive",
+    "deleteVideo": "Delete video",
+    "deletePhoto": "Delete photo",
+    "videoDeleted": "Video deleted",
+    "photoDeleted": "Photo deleted",
+    "preparingShare": "Preparing files to share...",
+    "shareTitle": "Media from Closed",
+    "shareOneFailed": "There was a problem sharing the file",
+    "shareManyFailed": "There was a problem sharing the files",
+    "deleteSelection": "Delete selection",
+    "deleteOnlyOwn": "You can only delete files you uploaded, unless you're a group admin.",
+    "subtitleEmpty": "The group's photos and videos",
+    "titleMain": "Group",
+    "titleAccent": "archive",
+    "empty": {
+      "title": "No photos yet",
+      "canUpload": "Upload the first photo and start filling the group's memory archive.",
+      "cannotUpload": "The group's memory archive is still empty."
+    },
+    "upload": "Upload photos",
+    "endSelection": "End selection",
+    "uploadPhotosOrVideos": "Upload photos or videos"
+  },
+  "moderation": {
+    "thisUser": "this user",
+    "photoOf": "Photo by {{name}}",
+    "blockName": "Block {{name}}",
+    "reportOrBlock": "Report or block",
+    "reportPhoto": "Report photo",
+    "report": "Report",
+    "reportMessage": "Report message",
+    "reportUser": "Report user",
+    "blocked": "You blocked {{name}}",
+    "reportNote": "Why are you reporting it? We'll review it within 24 hours and {{name}} won't know it was you.",
+    "otherPerson": "the other person",
+    "blockConfirm": "Block {{name}}?",
+    "reasons": {
+      "harassment": "Harassment or insults",
+      "sexual": "Sexual content",
+      "violence": "Violence or threats",
+      "hate": "Hate or discrimination",
+      "spam": "Spam",
+      "other": "Other reason"
+    },
+    "reportThanks": "Thanks for letting us know. We'll review it within 24 hours",
+    "reportFailed": "Couldn't send the report",
+    "blockFailed": "Couldn't block the user",
+    "blockMessage": "You'll stop seeing their messages and photos in every group, and they won't be told. You can unblock them from “Blocked users” in the Your groups menu.",
+    "block": "Block"
+  },
+  "groupSettings": {
+    "promoteConfirm": "Do you want to promote {{name}} to Admin?",
+    "demoteConfirm": "Do you want to demote {{name}} to member?",
+    "kick": {
+      "message": "Are you sure you want to remove {{name}} from the group?",
+      "title": "Remove member",
+      "confirm": "Remove",
+      "done": "Member removed",
+      "failed": "Couldn't remove the member"
+    },
+    "manageMember": "Manage {{name}}",
+    "nameRequired": "The group name is required",
+    "updated": "Group updated",
+    "updateFailed": "Couldn't update the group",
+    "delete": {
+      "title": "Delete Group",
+      "message": "Are you sure? This will permanently delete the group and all its data.",
+      "failed": "Couldn't delete the group",
+      "notAllowed": "You don't have permission to delete this group, or it doesn't exist"
+    },
+    "noAccess": {
+      "title": "No access",
+      "message": "You don't have admin permissions to see this screen."
+    },
+    "perm": {
+      "manageWidgets": "Manage widgets",
+      "manageWidgetsDescription": "Members can add or remove widgets",
+      "createAwards": "Create awards",
+      "createAwardsDescription": "Members can create awards",
+      "createEvents": "Create events",
+      "createEventsDescription": "Members can create events in the calendar",
+      "editOthersEvents": "Edit others' events",
+      "editOthersEventsDescription": "Members can edit other people's events",
+      "uploadArchive": "Upload to the archive",
+      "uploadArchiveDescription": "Members can upload photos and videos",
+      "createNotes": "Create notes",
+      "createNotesDescription": "Members can create notes",
+      "createExpenses": "Create expenses",
+      "createExpensesDescription": "Members can log shared expenses",
+      "settleExpenses": "Settle expenses",
+      "settleExpensesDescription": "Members can mark settlements",
+      "createFlashback": "Create Flashback parties",
+      "createFlashbackDescription": "Members can create Flashback parties"
+    },
+    "roleUpdateFailed": "Couldn't update the role",
+    "makeAdmin": "Make Admin",
+    "promote": "Promote",
+    "promoted": "Member promoted to Admin",
+    "removeAdmin": "Remove Admin",
+    "demote": "Demote",
+    "demoted": "Admin demoted to member",
+    "kickFromGroup": "Remove from group",
+    "titleMain": "Group",
+    "titleAccent": "settings",
+    "changeCover": "Change the group cover",
+    "coverFallback": "Group",
+    "name": "Group name",
+    "descriptionLabel": "Group description",
+    "permissions": "Permissions",
+    "permissionsFooter": "What members who aren't admins can do. Only permissions for the widgets you have active are shown.",
+    "dangerZone": "Danger zone",
+    "dangerFooter": "Deleting the group erases all its data for every member. This can't be undone.",
+    "deleteGroup": "Delete group",
+    "members": "Members"
+  },
+  "profile": {
+    "newOwner": "{{name}} is the new owner",
+    "inTheGroup": "in the group",
+    "messagesWord_one": "message",
+    "messagesWord_other": "messages",
+    "photosWord_one": "photo",
+    "photosWord_other": "photos",
+    "memberSince": "Member since {{date}}",
+    "identityFooter": "Only members of {{group}} see it. Your general profile doesn't change.",
+    "transferConfirm": "{{name}} will be the new owner of {{group}}. You'll become an admin.",
+    "leaveConfirm": {
+      "message": "You'll stop seeing {{group}}'s content. You can rejoin with an invite.",
+      "title": "Leave the group?",
+      "confirm": "Leave"
+    },
+    "aliasSaved": "Alias saved",
+    "aliasRemoved": "Alias removed",
+    "aliasSaveFailed": "Couldn't save the alias",
+    "photoChangeFailed": "Couldn't change the photo",
+    "photoUpdated": "Photo updated",
+    "photoUploadFailed": "Couldn't upload the photo",
+    "leaveFailed": "Couldn't leave the group",
+    "transferFailed": "Couldn't transfer ownership",
+    "photoGroupOnly": "Only for this group",
+    "photoFromProfile": "Your profile's",
+    "noPhoto": "No photo",
+    "chooseAnotherPhoto": "Choose another photo",
+    "chooseFromLibrary": "Choose from library",
+    "useProfilePhoto": "Use my profile photo",
+    "usingProfilePhoto": "You're now using your profile photo",
+    "removePhoto": "Remove photo",
+    "photoRemoved": "Photo removed",
+    "sinceToday": "Since today",
+    "changePhotoInGroup": "Change your photo in this group",
+    "identityHere": "Your identity here",
+    "aliasInGroup": "Alias in this group",
+    "aliasHint": "Leave it empty to use your profile name",
+    "alias": "Alias",
+    "clearAlias": "Clear alias",
+    "yourPlace": "Your place in the group",
+    "ownerLeaveFooter": "To leave the group, you first have to pass ownership to another member. You'll stay on as admin.",
+    "transferOwnership": "Transfer ownership",
+    "noOneToTransfer": "There are no other members to pass it to yet",
+    "leaveGroup": "Leave group",
+    "chooseNewOwner": "Choose who will be the new owner.",
+    "yourPhotoInGroup": "Your photo in this group",
+    "transfer": "Transfer",
+    "leaving": "Leaving..."
+  },
+  "chat": {
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members",
+    "youObject": "you",
+    "showMembers": "Shows the group members",
+    "loadFailed": "Couldn't load the messages",
+    "loadMoreFailed": "Couldn't load more messages",
+    "editFailed": "Couldn't edit the message",
+    "deleted": "Message deleted",
+    "sendFailed": "Couldn't send the message",
+    "deleteFailed": "Couldn't delete the message",
+    "originalTooOld": "The original message is older",
+    "reply": "Reply",
+    "copied": "Message copied",
+    "loading": "Loading messages",
+    "empty": {
+      "title": "No messages yet",
+      "message": "Write the first one and start the conversation."
+    },
+    "jumpToLatest": "Go to latest message",
+    "yourMessage": "Your message",
+    "deleteConfirm": {
+      "title": "Delete message",
+      "message": "The message will be deleted for all group members."
+    },
+    "replyingTo": "Replying to {{name}}",
+    "editing": "Editing message",
+    "cancelEdit": "Cancel editing",
+    "cancelReply": "Cancel reply",
+    "placeholder": "Message",
+    "send": "Send message",
+    "inReplyTo": "In reply to {{name}}: {{preview}}",
+    "goToOriginal": "Goes to the original message",
+    "longPressHint": "Press and hold to see the options",
+    "edited": "edited",
+    "sending": "sending"
+  },
+  "tabs": {
+    "feed": "Feed",
+    "messages": "Messages",
+    "profile": "Profile"
+  },
+  "members": {
+    "loading": "Loading members..."
+  },
+  "widgetsScreen": {
+    "removeName": "Remove {{name}}",
+    "addName": "Add {{name}}",
+    "removeConfirm": {
+      "message": "Do you want to remove \"{{name}}\" from this group? Its data won't be deleted.",
+      "title": "Remove Widget"
+    },
+    "removed": "\"{{name}}\" removed from the group",
+    "added": "\"{{name}}\" added to the group",
+    "remove": "Remove",
+    "loadFailed": "Couldn't load the widgets",
+    "removeFailed": "Couldn't remove the widget",
+    "addFailed": "Couldn't add the widget",
+    "onlyAdmins": "Only admins can manage widgets.",
+    "titleMain": "Explore the",
+    "subtitle": "Add or remove widgets to organize the group your way.",
+    "active": "Active",
+    "available": "Available"
+  },
+  "startup": {
+    "offline": {
+      "title": "Couldn't connect",
+      "message": "Check your internet connection and try again."
+    }
+  },
+  "agenda": {
+    "withEvents": "with events",
+    "eventCount_one": "{{count}} event",
+    "eventCount_other": "{{count}} events",
+    "addEventOn": "Add event on {{date}}",
+    "dayPhotos": "Photos from this day",
+    "loadFailed": "Couldn't load the events",
+    "dayLoadFailed": "Couldn't load the day's events",
+    "onlyAdmins": "In this group only admins can create events",
+    "noEventsDay": "No events this day",
+    "addEvent": "Add event",
+    "titleMain": "Group",
+    "titleAccent": "calendar",
+    "goToToday": "Go to today",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "createEvent": "Create event",
+    "rsvp": {
+      "accepted": "Going",
+      "acceptedStatus": "Going",
+      "maybe": "Maybe",
+      "declined": "Not going",
+      "declinedStatus": "Not going",
+      "pending": "No reply"
+    },
+    "goingCount_one": "{{count}} going",
+    "goingCount_other": "{{count}} going",
+    "openEvent": "Opens the event",
+    "event": {
+      "goingOf_one": "{{count}} of {{total}} going",
+      "goingOf_other": "{{count}} of {{total}} going",
+      "deleteConfirm": "Delete “{{title}}”? It will disappear for the whole group and can't be undone.",
+      "loadFailed": "Couldn't load the event",
+      "rsvpFailed": "Couldn't save your reply",
+      "deleted": "Event deleted",
+      "deleteFailed": "Couldn't delete the event",
+      "delete": "Delete event",
+      "notFound": "Event not found",
+      "maybeDeleted": "It may have been deleted.",
+      "label": "Event",
+      "whenWhere": "When and where",
+      "date": "Date",
+      "time": "Time",
+      "place": "Place",
+      "notes": "Notes",
+      "notReplied": "You haven't replied yet.",
+      "participants": "Participants",
+      "nobodyInvited": "Nobody invited yet",
+      "options": "Event options"
+    },
+    "form": {
+      "lastDayBeforeFirst": "The last day can't be before the first.",
+      "endBeforeStart": "It has to end after it starts.",
+      "created": "Event created",
+      "nobodyElse": "There's nobody else in the group yet.",
+      "onlyYou": "Only you will go.",
+      "inviteFooter": "They'll get the event and can say if they're going. You're always going.",
+      "titleAccent": "event",
+      "titleLabel": "Event title",
+      "titlePlaceholder": "Title",
+      "when": "When",
+      "starts": "Starts",
+      "ends": "Ends",
+      "color": "Color",
+      "invited": "Invited",
+      "inviteNone": "Invite nobody",
+      "inviteAll": "Invite everyone",
+      "none": "None",
+      "all": "All",
+      "noMoreMembers": "No more members"
+    }
+  },
+  "colors": {
+    "indigo": "Indigo",
+    "pink": "Pink",
+    "amber": "Amber",
+    "green": "Green",
+    "blue": "Blue",
+    "red": "Red",
+    "violet": "Violet",
+    "orange": "Orange"
+  },
+  "expenses": {
+    "tabs": {
+      "expenses": "Expenses",
+      "balances": "Balances",
+      "settle": "Payments"
+    },
+    "settleConfirm": {
+      "youPaid": "You paid {{to}} {{amount}}.",
+      "paidYou": "{{from}} paid you {{amount}}.",
+      "paid": "{{from}} paid {{to}} {{amount}}.",
+      "footer": "Balances will update for the whole group."
+    },
+    "totalLabel_one": "{{count}} expense · {{total}} total",
+    "totalLabel_other": "{{count}} expenses · {{total}} total",
+    "titleMain": "Shared",
+    "titleAccent": "expenses",
+    "deleteConfirm": "Delete “{{title}}”? Balances will be recalculated and this can't be undone.",
+    "deleted": "Expense deleted",
+    "deleteFailed": "Couldn't delete the expense",
+    "onlyAdmins": "In this group only admins can add expenses",
+    "settled": "Payment marked as done",
+    "settleFailed": "Couldn't mark the payment",
+    "delete": "Delete expense",
+    "empty": {
+      "title": "No expenses yet",
+      "message": "Log what each person pays and Closed works out who owes whom."
+    },
+    "add": "Add expense",
+    "noBalances": {
+      "title": "No balances",
+      "message": "Once there are expenses, you'll see here how much each person has put in."
+    },
+    "balancesFooter": "What each person has paid minus their share, counting payments already made.",
+    "nothingToPay": "Nothing to pay",
+    "allSquare": "All square",
+    "settleEmpty": "Once you log expenses, you'll see here how to settle up.",
+    "nobodyOwes": "Nobody owes anybody anything.",
+    "settleFooter": "This is the way to settle up with the fewest payments. Mark it as paid once the money has arrived.",
+    "settleFooterAdminsOnly": "This is the way to settle up with the fewest payments. In this group only admins can mark payments.",
+    "youAreOwed": "You're owed",
+    "youOwe": "You owe",
+    "yourBalance": "Your balance",
+    "settledUp": "Settled up",
+    "markAsPaid": "Mark as paid",
+    "markPaid": "Mark paid",
+    "form": {
+      "perPerson": "{{amount}} per person between {{count}}.",
+      "paidByName": "Paid by {{name}}",
+      "nobody": "nobody",
+      "splitHint": "Choose who shares the expense. It's split equally.",
+      "amountLabel": "Amount in euros",
+      "descriptionLabel": "Expense description",
+      "descriptionPlaceholder": "What was it spent on?",
+      "paidBy": "Paid by",
+      "choosePayerHint": "Choose who paid",
+      "choosePayer": "Choose who paid",
+      "splitBetween": "Split between",
+      "splitAll": "Split between everyone",
+      "save": "Save expense",
+      "whoPaid": "Who paid?",
+      "saveFailed": "Couldn't save"
+    },
+    "row": {
+      "youPaid": "You paid",
+      "people_one": "{{count}} person",
+      "people_other": "{{count}} people",
+      "yourShare": "Your share: {{amount}}",
+      "youPay": "You pay {{to}}",
+      "paysYou": "{{from}} pays you",
+      "pays": "{{from}} pays {{to}}",
+      "optionsHint": "Opens the expense options",
+      "isOwed": "Is owed",
+      "owes": "Owes",
+      "even": "Even",
+      "saving": "Saving",
+      "paid": "Paid"
+    }
+  },
+  "bloc": {
+    "noteCount_one": "{{count}} note",
+    "noteCount_other": "{{count}} notes",
+    "deleteConfirm": "Delete “{{title}}”? It will disappear for the whole group and can't be undone.",
+    "loadFailed": "Couldn't load the notes",
+    "onlyAdmins": "In this group only admins can create notes",
+    "createFailed": "Couldn't create the note",
+    "pinFailed": "Couldn't pin the note",
+    "deleted": "Note deleted",
+    "deleteFailed": "Couldn't delete the note",
+    "unpin": "Unpin",
+    "pin": "Pin to top",
+    "delete": "Delete note",
+    "empty": {
+      "title": "No notes yet",
+      "message": "Shopping lists, trip ideas or anything you all need to remember."
+    },
+    "create": "Create note",
+    "pinned": "Pinned",
+    "notes": "Notes",
+    "all": "All",
+    "footer": "Press and hold a note to pin it or delete it.",
+    "titleMain": "Group",
+    "titleAccent": "notes",
+    "search": "Search notes",
+    "new": "New note",
+    "editor": {
+      "heading": "Subheading",
+      "text": "Text",
+      "writeHere": "Write here",
+      "removeHeading": "Remove subheading",
+      "removeText": "Remove text",
+      "list": "List",
+      "removeList": "Remove list",
+      "emptyItem": "Item without text",
+      "itemText": "Item text",
+      "item": "Item",
+      "addItemToList": "Add item to the list",
+      "addItem": "Add item",
+      "loadFailed": "Couldn't load the note",
+      "pinned": "Pinned",
+      "titleLabel": "Note title",
+      "startWriting": "Start writing",
+      "emptyHint": "Tap to write, or add a list from the bar below.",
+      "saving": "Saving…",
+      "options": "Note options",
+      "deleteMessage": "It will disappear for the whole group and can't be undone.",
+      "removeName": "Remove {{name}}",
+      "itemLower": "item",
+      "addName": "Add {{name}}"
+    },
+    "progress": "{{checked}} of {{total}}",
+    "row": {
+      "progressDone": "{{checked}} of {{total}} done",
+      "noContent": "No content",
+      "hint": "Opens the note. Press and hold for more options"
+    }
+  },
+  "planes": {
+    "pending": "To do",
+    "done": "Done",
+    "updateFailed": "Couldn't update the plan",
+    "deleted": "Plan deleted",
+    "deleteFailed": "Couldn't delete the plan",
+    "markPending": "Mark as to do",
+    "markDone": "Mark as done",
+    "delete": "Delete plan",
+    "empty": {
+      "pendingCategory": "Nothing left to do in this category.",
+      "pendingAll": "You've done it all. Add the next plan.",
+      "doneCategory": "You haven't done anything in this category yet.",
+      "doneAll": "When you mark a plan, it'll show up here as a memory."
+    },
+    "footer": "Tap a plan to mark it as done. Press and hold for more options.",
+    "emptyAll": {
+      "title": "No plans yet",
+      "message": "Restaurants, trips, movies or whatever you want to do together. Write it down here and tick it off when you do it."
+    },
+    "add": "Add plan",
+    "titleMain": "Group",
+    "titleAccent": "plans",
+    "form": {
+      "added": "Plan added",
+      "titleAccent": "plan",
+      "titleLabel": "What you want to do",
+      "titlePlaceholder": "What do you want to do?",
+      "notesPlaceholder": "Notes: where, when, a link… (optional)",
+      "category": "Category",
+      "photoFooter": "Optional. It shows next to the plan in the list.",
+      "photoLabel": "Plan photo",
+      "changePhoto": "Change photo",
+      "addPhoto": "Add photo"
+    },
+    "categories": {
+      "restaurants": "Restaurants",
+      "travel": "Trips",
+      "movies": "Movies and shows",
+      "gifts": "Gifts",
+      "other": "Ideas"
+    },
+    "summary": {
+      "doneOf_one": "{{completed}} of {{count}} done",
+      "doneOf_other": "{{completed}} of {{count}} done",
+      "noneDone": "None done yet",
+      "allDone": "All done"
+    },
+    "row": {
+      "doneOn": "Done on {{date}}",
+      "longPressHint": "Press and hold for more options"
+    },
+    "all": "All"
+  },
+  "flashback": {
+    "features": {
+      "blind": {
+        "title": "Blind photos",
+        "description": "Nobody sees the photos until they develop."
+      },
+      "roll": {
+        "title": "Limited roll",
+        "description": "24 or 36 photos for everyone, like a real camera."
+      },
+      "reveal": {
+        "title": "Surprise reveal",
+        "description": "Relive the night the next day, all at once."
+      }
+    },
+    "photoCount_one": "{{count}} photo",
+    "photoCount_other": "{{count}} photos",
+    "revealedPhotos_one": "{{count}} developed photo",
+    "revealedPhotos_other": "{{count}} developed photos",
+    "startsIn": "Starts in",
+    "revealsIn": "Develops in",
+    "schedule": "Schedule",
+    "scheduleFooterScheduled": "Once it starts, the camera opens when you go into Flashback.",
+    "scheduleFooterActive": "The roll is sealed. Nobody sees the photos until they develop.",
+    "reveals": "Develops",
+    "roll": "Roll",
+    "empty": {
+      "title": "No flashbacks",
+      "message": "A shared disposable camera for your next party."
+    },
+    "create": "Create flashback",
+    "howItWorks": "How it works",
+    "revealed": "Developed",
+    "titleMain": "Group",
+    "titleAccent": "flashback",
+    "camera": {
+      "counter": "{{taken}} of {{limit}} photos. {{remaining}} left.",
+      "captureError": "Couldn't take the photo",
+      "captureFailed": "Couldn't take the photo",
+      "uploadFailed": "Couldn't upload the photo",
+      "rollFinished": "The roll is used up",
+      "partyOver": "The party is over",
+      "access": "Camera access",
+      "enableInSettings": "Turn on the camera for Closed in Settings and come back to take flashback photos.",
+      "needed": "The camera is needed to take flashback photos.",
+      "openSettings": "Open Settings",
+      "allow": "Allow camera",
+      "flashOff": "Turn off flash",
+      "flashOn": "Turn on flash",
+      "latest": "The group's latest photos",
+      "shoot": "Take photo",
+      "front": "Use the front camera",
+      "back": "Use the back camera"
+    },
+    "party": {
+      "photoBy": "Photo by {{name}}",
+      "photoByAt": "Photo by {{name}}, {{date}} at {{time}}",
+      "revealedOn": "Developed on {{date}}",
+      "photographers_one": "{{count}} photographer",
+      "photographers_other": "{{count}} photographers",
+      "deleteConfirm": "Delete “{{name}}”? All its photos will be deleted and this can't be undone.",
+      "anonymous": "Anonymous",
+      "deleted": "Flashback deleted",
+      "deleteFailed": "Couldn't delete the flashback",
+      "preparingShare": "Getting the photo ready to share...",
+      "shareFailed": "There was a problem sharing the photo",
+      "others": "Other flashbacks",
+      "delete": "Delete flashback",
+      "titleAccent": "developed",
+      "noPhotos": {
+        "title": "No photos",
+        "message": "Nobody took photos in this flashback."
+      },
+      "options": "Flashback options"
+    },
+    "new": "New flashback",
+    "form": {
+      "subtitle": "A disposable camera for the whole group: nobody sees the photos until they develop.",
+      "revealAfterEnd": "Photos develop after it ends.",
+      "created": "Flashback created",
+      "createFailed": "Couldn't create it. Check your connection and try again.",
+      "nameLabel": "Flashback name",
+      "namePlaceholder": "Summer night"
+    }
+  },
+  "join": {
+    "success": {
+      "message": "You've joined \"{{name}}\". Opening the group…",
+      "title": "You're in!"
+    },
+    "already": {
+      "message": "You're already part of \"{{name}}\".",
+      "title": "You're already a member"
+    },
+    "codeLabel": "Code {{code}}",
+    "invalidOrExpired": "This invite code isn't valid or has expired.",
+    "loadFailed": "Couldn't load the group's details.",
+    "invalid": "The invite code isn't valid.",
+    "signIn": {
+      "title": "Sign in",
+      "message": "You need to sign in to join a group",
+      "confirm": "Sign In"
+    },
+    "joinFailed": "Couldn't join the group",
+    "loading": "Loading invite",
+    "oneMoment": "One moment, please.",
+    "joining": "Joining the group",
+    "invalidTitle": "Invalid invite",
+    "tryAnother": "Try another code",
+    "goHome": "Go home",
+    "goToGroup": "Go to group",
+    "titleMain": "You've been",
+    "titleAccent": "invited",
+    "subtitle": "Take a look at the group and join whenever you like.",
+    "subtitleSignedOut": "Sign in to join this group.",
+    "privateGroup": "Private group",
+    "join": "Join the group",
+    "signInToJoin": "Sign in to join",
+    "manual": {
+      "subtitle": "Type or paste the {{length}}-character code someone in the group gave you.",
+      "noClipboard": "There's no invite code copied",
+      "titleMain": "Join a",
+      "codeLabel": "Invite code",
+      "paste": "Paste code",
+      "find": "Find group"
+    }
+  },
+  "createGroup": {
+    "types": {
+      "standard": {
+        "title": "Standard",
+        "description": "For any occasion"
+      },
+      "trip": {
+        "title": "Trip",
+        "description": "Shared adventures"
+      },
+      "party": {
+        "title": "Party",
+        "description": "Events and celebrations"
+      },
+      "couple": {
+        "title": "Couple",
+        "description": "Expenses for two"
+      }
+    },
+    "defaultDescription": "A {{type}} group",
+    "step2": {
+      "subtitle": "You chose \"{{type}}\". Now give your group a unique name.",
+      "main": "Give it a",
+      "accent": "name"
+    },
+    "step3": {
+      "subtitle": "An image to recognize \"{{name}}\" at a glance.",
+      "main": "Add a",
+      "accent": "photo"
+    },
+    "createFailed": "Couldn't create the group. Check your connection and try again.",
+    "photoFailed": "Group created, but the photo couldn't be uploaded. You can change it in the group settings.",
+    "step1": {
+      "main": "Choose your",
+      "accent": "group type"
+    },
+    "choosePhoto": "Choose photo",
+    "tapToChoose": "Tap to choose",
+    "create": "Create group",
+    "skip": "Skip for now"
+  },
+  "profileSetup": {
+    "uploadFailed": "Couldn't upload the image",
+    "nameRequired": {
+      "title": "Name required",
+      "message": "Please enter a name or nickname."
+    },
+    "updateFailed": "Couldn't update the profile",
+    "nameLabel": "Name or nickname",
+    "titleMain": "What's your",
+    "titleAccent": "name?",
+    "subtitle": "Choose the name and photo people will see in your groups.",
+    "changePhoto": "Change profile photo",
+    "choosePhoto": "Choose profile photo",
+    "tapToChange": "Tap to change your photo",
+    "tapToAdd": "Tap to add your photo",
+    "uploading": "Uploading photo..."
+  },
+  "welcome": {
+    "label": "Welcome to Closed",
+    "main": "Welcome to",
+    "tagline": "Your circle, your rules.",
+    "createDescription": "Start something new with your people",
+    "join": "Join a group",
+    "joinDescription": "I have an invite code",
+    "signOutTitle": "Sign Out",
+    "signOutMessage": "Are you sure you want to sign out?",
+    "signOutConfirm": "Sign out"
+  },
+  "blocked": {
+    "unblocked": "You unblocked {{name}}",
+    "empty": "You haven't blocked anyone. You can do it by pressing and holding a message or from a photo in the archive.",
+    "unblockName": "Unblock {{name}}",
+    "loadFailed": "Couldn't load the list",
+    "unblockFailed": "Couldn't unblock",
+    "titleMain": "Blocked",
+    "titleAccent": "users",
+    "subtitle": "You don't see their messages or photos in any group. They don't know you blocked them.",
+    "unblock": "Unblock"
+  },
+  "invite": {
+    "shareTitle": "Join {{name}} on Closed",
+    "copied": "Code copied",
+    "titleLead": "Invite people to",
+    "subtitle": "Give them this code or share the invite so they can join.",
+    "copyHint": "Copies the code",
+    "tapToCopy": "Tap to copy",
+    "share": "Share invite",
+    "message": {
+      "intro": "Join the group \"{{name}}\" on Closed.",
+      "code": "Code: {{code}}",
+      "openLink": "If you have the app installed, open this link:",
+      "fallback": "If the link doesn't open the app, go to Closed → Join a group and enter the code."
+    }
+  },
+  "dateTime": {
+    "hideDate": "Hides the date picker",
+    "hideDateTime": "Hides the date and time picker",
+    "showDate": "Shows the date picker",
+    "showDateTime": "Shows the date and time picker"
+  },
+  "memberSelect": {
+    "empty": "There are no members to select."
+  },
+  "legal": {
+    "updatedOn": "Updated {{date}}"
+  }
+}
