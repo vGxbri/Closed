@@ -81,23 +81,20 @@ export const formatBytes = (bytes: number): string => {
   return `${number(bytes / (1024 * 1024 * 1024), 2)} GB`;
 };
 
+// En iOS no se puede usar `formatToParts` de Intl.NumberFormat: Hermes no lo implementa
+// y cierra la app sin lanzar un error. Se mira el texto ya formateado.
+
 /** Separador decimal del idioma: "," en español, "." en inglés. */
 export const decimalSeparator = () =>
-  new Intl.NumberFormat(getFormatLocale())
-    .formatToParts(1.5)
-    .find((part) => part.type === "decimal")?.value ?? ",";
+  new Intl.NumberFormat(getFormatLocale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+    .format(1.5)
+    .match(/[.,]/)?.[0] ?? ",";
 
 /** Si el símbolo del euro va delante de la cantidad ("€12.50") o detrás ("12,50 €"). */
-export const currencyBeforeAmount = () => {
-  const parts = new Intl.NumberFormat(getFormatLocale(), {
-    style: "currency",
-    currency: "EUR",
-  }).formatToParts(1);
-  return (
-    parts.findIndex((part) => part.type === "currency") <
-    parts.findIndex((part) => part.type === "integer")
-  );
-};
+export const currencyBeforeAmount = () => !/^\d/.test(formatCents(100));
 
 /** Céntimos a euros: "12,50 €" en español, "€12.50" en inglés. */
 export const formatCents = (cents: number) =>

@@ -57,6 +57,7 @@ iOS primero; Android se mejora donde ayude. Accesibilidad en todo: roles, etique
 - **expo-image**: recarga la imagen en cada cambio de props. No aplicarle estilos animados; envolverla en `Animated.View`.
 - **Teclado**: se gestiona con `react-native-keyboard-controller` (`KeyboardProvider` en el layout raíz), igual en iOS y Android. Pie fijo con el botón principal: `components/ui/KeyboardFooter`. Formularios con scroll: `KeyboardAwareScrollView` con `bottomOffset`. Animaciones propias: `useReanimatedKeyboardAnimation` (la altura llega en negativo). No usar el `KeyboardAvoidingView` de React Native (calcula mal si no está en lo alto de la ventana) ni `keyboardDismissMode="on-drag"`.
 - **Borde discontinuo** en `SquircleView`: no se dibuja.
+- **`Intl.NumberFormat.formatToParts`**: Hermes no lo implementa en iOS y cierra la app al llamarlo, sin error de JS (en Android sí funciona). Usar `format` y mirar el texto, como en `lib/format.ts`.
 
 ## Componentes compartidos
 
