@@ -1,21 +1,22 @@
 /**
  * Widget Bloc
- * Notas y listas compartidas del grupo en bloques agrupados: las fijadas arriba, buscador y
- * opciones de cada nota al mantenerla pulsada.
+ * Notas y listas compartidas del grupo: las fijadas arriba y el resto por fecha, con buscador.
+ * Cada nota se desliza para fijarla o eliminarla, o se mantiene pulsada para ver sus opciones.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router/react-navigation";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { NoteRow } from "@/components/bloc/BlocRows";
+import { groupNotesByDate, NoteRow } from "@/components/bloc/BlocRows";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CTAButton } from "@/components/ui/CTAButton";
@@ -31,9 +32,17 @@ import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { useAuth, useGroup } from "@/hooks";
 import { isCached, useCachedState } from "@/lib/queryCache";
+import { realtimeChannel } from "@/lib/realtime";
 import { notesService } from "@/services/notes.service";
 import { Note } from "@/types/database";
 import { t } from "@/lib/i18n";
+
+// La nota nueva no se guarda hasta que tiene texto, así que el id lo pone el móvil (UUID v4)
+const newNoteId = () =>
+  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    return (char === "x" ? random : (random % 4) + 8).toString(16);
+  });
 
 // Todo el texto de una nota, para buscar también dentro de ella
 const searchableText = (note: Note) =>
@@ -67,16 +76,22 @@ export default function BlocScreen() {
   // esqueleto solo sale la primera vez, sin nada que mostrar
   const [notes, setNotes] = useCachedState<Note[]>(`notes:${id}`, []);
   const [isLoading, setIsLoading] = useState(() => !isCached(`notes:${id}`));
-  const [isCreating, setIsCreating] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [menuNote, setMenuNote] = useState<Note | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Note | null>(null);
 
+  const openRowRef = useRef<SwipeableMethods | null>(null);
+  const fetchSeqRef = useRef(0);
+  const openingRef = useRef(false);
+
   const fetchNotes = useCallback(async () => {
     if (!id) return;
+    // Con los avisos en directo se pueden cruzar dos lecturas: solo vale la última
+    fetchSeqRef.current += 1;
+    const seq = fetchSeqRef.current;
     try {
       const data = await notesService.getNotes(id);
-      setNotes(data);
+      if (seq === fetchSeqRef.current) setNotes(data);
     } catch {
       showSnackbar(t("bloc.loadFailed"), "error");
     } finally {
@@ -86,30 +101,62 @@ export default function BlocScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (!id) return;
+      openingRef.current = false;
       fetchNotes();
-    }, [fetchNotes]),
+
+      const channel = realtimeChannel(`notes:${id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "notes",
+            filter: `group_id=eq.${id}`,
+          },
+          () => fetchNotes(),
+        )
+        .on(
+          "postgres_changes",
+          // Los borrados no se pueden filtrar por grupo: solo traen el id
+          { event: "DELETE", schema: "public", table: "notes" },
+          (payload) => {
+            const deletedId = (payload.old as { id?: string }).id;
+            setNotes((prev) =>
+              prev.some((n) => n.id === deletedId)
+                ? prev.filter((n) => n.id !== deletedId)
+                : prev,
+            );
+          },
+        )
+        .subscribe();
+
+      return () => {
+        channel.unsubscribe();
+      };
+    }, [fetchNotes, id, setNotes]),
   );
 
-  const handleCreateNote = useCallback(async () => {
-    if (!id || isCreating) return;
+  const handleCreateNote = useCallback(() => {
+    if (!id) return;
     if (!canCreateNotes) {
       showSnackbar(t("bloc.onlyAdmins"), "info");
       return;
     }
-    try {
-      setIsCreating(true);
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const note = await notesService.createNote(id);
-      router.push({
-        pathname: "/groups/group/noteEditor",
-        params: { id, noteId: note.id, isNew: "true" },
-      } as any);
-    } catch {
-      showSnackbar(t("bloc.createFailed"), "error");
-    } finally {
-      setIsCreating(false);
-    }
-  }, [id, isCreating, router, showSnackbar, canCreateNotes]);
+    // Dos toques seguidos abrirían dos notas
+    if (openingRef.current) return;
+    openingRef.current = true;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push({
+      pathname: "/groups/group/noteEditor",
+      params: { id, noteId: newNoteId(), isNew: "true" },
+    } as any);
+  }, [id, router, showSnackbar, canCreateNotes]);
+
+  const handleSwipeOpen = useCallback((row: SwipeableMethods | null) => {
+    if (openRowRef.current !== row) openRowRef.current?.close();
+    openRowRef.current = row;
+  }, []);
 
   const handleOpenNote = useCallback(
     (note: Note) => {
@@ -165,7 +212,9 @@ export default function BlocScreen() {
   }, [notes, searchQuery]);
 
   const pinned = filteredNotes.filter((n) => n.is_pinned);
-  const others = filteredNotes.filter((n) => !n.is_pinned);
+  const sections = groupNotesByDate(filteredNotes.filter((n) => !n.is_pinned));
+
+  const canDelete = (note: Note) => note.created_by === user?.id || isAdmin;
 
   const menuOptions: MenuOption[] = menuNote
     ? [
@@ -174,7 +223,7 @@ export default function BlocScreen() {
           icon: menuNote.is_pinned ? "pin-outline" : "pin",
           action: () => handleTogglePin(menuNote),
         },
-        ...(menuNote.created_by === user?.id || isAdmin
+        ...(canDelete(menuNote)
           ? [
               {
                 label: t("bloc.delete"),
@@ -190,11 +239,15 @@ export default function BlocScreen() {
   const renderNotes = (list: Note[]) =>
     list.map((note, index) => (
       <React.Fragment key={note.id}>
-        {index > 0 && <ListSeparator />}
+        {index > 0 && <ListSeparator inset={16} />}
         <NoteRow
           note={note}
+          canDelete={canDelete(note)}
           onPress={handleOpenNote}
           onLongPress={handleLongPress}
+          onTogglePin={handleTogglePin}
+          onDelete={setDeleteTarget}
+          onSwipeOpen={handleSwipeOpen}
         />
       </React.Fragment>
     ));
@@ -215,8 +268,6 @@ export default function BlocScreen() {
               title={t("bloc.create")}
               iconName="add"
               onPress={handleCreateNote}
-              loading={isCreating}
-              loadingText="Creando..."
             />
           )}
         </ListEmpty>
@@ -256,18 +307,23 @@ export default function BlocScreen() {
             {renderNotes(pinned)}
           </ListSection>
         )}
-        {others.length > 0 && (
+        {sections.map((section, index) => (
           <ListSection
-            title={pinned.length > 0 ? t("bloc.notes") : t("bloc.all")}
-            aside={String(others.length)}
-            delay={pinned.length > 0 ? 100 : 60}
+            key={section.key}
+            title={section.title}
+            aside={String(section.notes.length)}
+            delay={Math.min(60 + (index + (pinned.length ? 1 : 0)) * 40, 220)}
             footer={
-              pinned.length === 0 && !searchQuery ? t("bloc.footer") : undefined
+              index === sections.length - 1 &&
+              pinned.length === 0 &&
+              !searchQuery
+                ? t("bloc.footer")
+                : undefined
             }
           >
-            {renderNotes(others)}
+            {renderNotes(section.notes)}
           </ListSection>
-        )}
+        ))}
       </>
     );
   };

@@ -3,46 +3,60 @@
  * Notas con bloques editables por grupo, persistidas en Supabase.
  */
 
-import { supabase } from '../lib/supabase';
-import { Note, NoteBlock } from '../types/database';
+import { supabase } from "../lib/supabase";
+import { Note, NoteBlock } from "../types/database";
+
+interface NoteContent {
+  title: string;
+  content: NoteBlock[];
+}
 
 class NotesService {
   async getNotes(groupId: string): Promise<Note[]> {
     const { data, error } = await supabase
-      .from('notes')
-      .select('*')
-      .eq('group_id', groupId)
-      .order('is_pinned', { ascending: false })
-      .order('updated_at', { ascending: false });
+      .from("notes")
+      .select("*")
+      .eq("group_id", groupId)
+      .order("is_pinned", { ascending: false })
+      .order("updated_at", { ascending: false });
 
     if (error) throw error;
 
     return (data || []).map(this.parseNote);
   }
 
+  /** La nota, o null si ya no existe. Lanza el error si falla la conexión. */
   async getNote(noteId: string): Promise<Note | null> {
     const { data, error } = await supabase
-      .from('notes')
-      .select('*')
-      .eq('id', noteId)
-      .single();
+      .from("notes")
+      .select("*")
+      .eq("id", noteId)
+      .maybeSingle();
 
-    if (error) return null;
+    if (error) throw error;
 
-    return this.parseNote(data);
+    return data ? this.parseNote(data) : null;
   }
 
-  async createNote(groupId: string, title: string = ''): Promise<Note> {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+  /** El id lo pone el móvil: la nota se escribe antes de existir en la base de datos. */
+  async createNote(
+    groupId: string,
+    noteId: string,
+    { title, content }: NoteContent,
+  ): Promise<Note> {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) throw new Error("Not authenticated");
 
     const { data, error } = await supabase
-      .from('notes')
+      .from("notes")
       .insert({
+        id: noteId,
         group_id: groupId,
         title,
-        content: [],
-        created_by: user.id,
+        content,
+        created_by: session.user.id,
       })
       .select()
       .single();
@@ -52,39 +66,39 @@ class NotesService {
     return this.parseNote(data);
   }
 
-  async updateNote(
+  /**
+   * Guarda solo si nadie la ha cambiado desde `knownUpdatedAt`; si no, devuelve null.
+   * La fecha nueva la pone el servidor (trigger `notes_touch`).
+   */
+  async saveNote(
     noteId: string,
-    updates: { title?: string; content?: NoteBlock[] }
-  ): Promise<void> {
-    const payload: Record<string, unknown> = {
-      updated_at: new Date().toISOString(),
-    };
-
-    if (updates.title !== undefined) payload.title = updates.title;
-    if (updates.content !== undefined) payload.content = updates.content;
-
-    const { error } = await supabase
-      .from('notes')
-      .update(payload)
-      .eq('id', noteId);
+    knownUpdatedAt: string,
+    { title, content }: NoteContent,
+  ): Promise<Note | null> {
+    const { data, error } = await supabase
+      .from("notes")
+      .update({ title, content })
+      .eq("id", noteId)
+      .eq("updated_at", knownUpdatedAt)
+      .select()
+      .maybeSingle();
 
     if (error) throw error;
+
+    return data ? this.parseNote(data) : null;
   }
 
   async togglePin(noteId: string, currentlyPinned: boolean): Promise<void> {
     const { error } = await supabase
-      .from('notes')
-      .update({ is_pinned: !currentlyPinned, updated_at: new Date().toISOString() })
-      .eq('id', noteId);
+      .from("notes")
+      .update({ is_pinned: !currentlyPinned })
+      .eq("id", noteId);
 
     if (error) throw error;
   }
 
   async deleteNote(noteId: string): Promise<void> {
-    const { error } = await supabase
-      .from('notes')
-      .delete()
-      .eq('id', noteId);
+    const { error } = await supabase.from("notes").delete().eq("id", noteId);
 
     if (error) throw error;
   }
