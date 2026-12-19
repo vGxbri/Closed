@@ -12,8 +12,11 @@ import {
 import { useSegments } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import React, { useState } from "react";
-import { Keyboard, Platform, Pressable, StyleSheet } from "react-native";
-import { useGenericKeyboardHandler } from "react-native-keyboard-controller";
+import { Platform, Pressable, StyleSheet } from "react-native";
+import {
+  KeyboardController,
+  useGenericKeyboardHandler,
+} from "react-native-keyboard-controller";
 import { useTheme } from "react-native-paper";
 import Animated, {
   runOnJS,
@@ -29,6 +32,11 @@ export const KEYBOARD_DISMISS_RIGHT = 16;
 export const KEYBOARD_DISMISS_GAP = 16;
 
 const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+
+// `Keyboard.dismiss` solo conoce los campos de React Native y no cierra el editor del Bloc
+const hideKeyboard = () => {
+  KeyboardController.dismiss();
+};
 
 export function KeyboardDismissButton() {
   const theme = useTheme();
@@ -100,7 +108,7 @@ export function KeyboardDismissButton() {
         {glassAvailable ? (
           <GlassView style={styles.button} isInteractive>
             <Pressable
-              onPress={Keyboard.dismiss}
+              onPress={hideKeyboard}
               accessibilityRole="button"
               accessibilityLabel={t("common.hideKeyboard")}
               hitSlop={6}
@@ -111,7 +119,7 @@ export function KeyboardDismissButton() {
           </GlassView>
         ) : (
           <Pressable
-            onPress={Keyboard.dismiss}
+            onPress={hideKeyboard}
             accessibilityRole="button"
             accessibilityLabel={t("common.hideKeyboard")}
             hitSlop={6}

@@ -374,6 +374,27 @@ index c363608f9705b566f77bfb44c942e16fc53d4766..6e5d400f0e77a779c053b88df3e643bc
  // UITextView places the cursor at the leading edge when a paragraph contains
  // zero (or invisible) glyphs because the layout engine has nothing to align.
  // We fix this by reading the active alignment and repositioning the caret rect
+diff --git a/ios/extensions/FontExtension.mm b/ios/extensions/FontExtension.mm
+index b0228bcda232980bd16e5e5faf7188fa9b8ce0f4..d387e3b7eeb21e052ccf95a1d92a59b4469d52c8 100644
+--- a/ios/extensions/FontExtension.mm
++++ b/ios/extensions/FontExtension.mm
+@@ -20,8 +20,14 @@
+   if (fontDescriptor != nullptr) {
+     return [UIFont fontWithDescriptor:fontDescriptor size:0];
+   } else {
+-    RCTLogWarn(@"[EnrichedTextInput]: Couldn't apply bold trait to the font.");
+-    return self;
++    // Closed: fonts loaded at runtime have no family to look the bold face up
++    // in, so it is found by name: Archivo-Regular -> Archivo-Bold
++    UIFont *boldFont =
++        [UIFont fontWithName:[self.fontName
++                                 stringByReplacingOccurrencesOfString:@"-Regular"
++                                                           withString:@"-Bold"]
++                        size:self.pointSize];
++    return boldFont ?: self;
+   }
+ }
+ 
 diff --git a/ios/styles/CheckboxListStyle.mm b/ios/styles/CheckboxListStyle.mm
 index 9c2a680d068cf152005e3c132745996acc78c62a..954fe141f318f85be36549c98a4f02fdf0ad2053 100644
 --- a/ios/styles/CheckboxListStyle.mm
