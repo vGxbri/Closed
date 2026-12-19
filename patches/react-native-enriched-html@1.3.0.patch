@@ -69,7 +69,7 @@ index 76e54b1533835347333b94aca591b86ad0d7f583..938ce9b48510df3cba06730d8ff39488
        val fm = paint.fontMetricsInt
        val textCenter = baseline + (fm.ascent + fm.descent) / 2f
 diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
-index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0dce3a3c8 100644
+index c3babc3d131acec5990c4e10171099d94c7b43a5..3727da5ccac90f99d50a4a966625b0bbda51bf7f 100644
 --- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
 +++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
 @@ -24,6 +24,7 @@ import android.view.KeyEvent
@@ -97,7 +97,16 @@ index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0
    private var fontFamily: String? = null
    private var fontStyle: Int = ReactConstants.UNSET
    private var fontWeight: Int = ReactConstants.UNSET
-@@ -339,12 +343,15 @@ class EnrichedTextInputView :
+@@ -252,6 +256,8 @@ class EnrichedTextInputView :
+     isSingleLine = false
+     isHorizontalScrollBarEnabled = false
+     isVerticalScrollBarEnabled = true
++    // Closed: the scroll bar sits at the screen edge, not next to the text
++    scrollBarStyle = SCROLLBARS_OUTSIDE_OVERLAY
+     gravity = Gravity.TOP or Gravity.START
+     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+ 
+@@ -339,12 +345,15 @@ class EnrichedTextInputView :
      when (ev.action) {
        MotionEvent.ACTION_DOWN -> {
          detectScrollMovement = true
@@ -113,7 +122,7 @@ index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0
          if (detectScrollMovement) {
            if (!canScrollVertically(-1) &&
              !canScrollVertically(1) &&
-@@ -357,6 +364,16 @@ class EnrichedTextInputView :
+@@ -357,6 +366,16 @@ class EnrichedTextInputView :
            detectScrollMovement = false
          }
        }
@@ -130,7 +139,7 @@ index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0
      }
  
      return super.onTouchEvent(ev)
-@@ -542,6 +559,7 @@ class EnrichedTextInputView :
+@@ -542,6 +561,7 @@ class EnrichedTextInputView :
      shouldParseHtml: Boolean = true,
    ) {
      if (value == null) return
@@ -138,7 +147,7 @@ index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0
  
      runAsATransaction {
        val newText = if (shouldParseHtml) parseText(value) else value
-@@ -554,6 +572,15 @@ class EnrichedTextInputView :
+@@ -554,6 +574,15 @@ class EnrichedTextInputView :
        setSelection(text?.length ?: 0)
      }
      layoutManager.invalidateLayout()
@@ -154,7 +163,7 @@ index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0
    }
  
    fun setCustomSelection(
-@@ -1154,6 +1181,8 @@ class EnrichedTextInputView :
+@@ -1154,6 +1183,8 @@ class EnrichedTextInputView :
      Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && isLocalePreferredLineHeightForMinimumUsed
  
    private fun forceScrollToSelection() {
@@ -164,7 +173,7 @@ index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0
      val cursorOffset = selectionStart
      if (cursorOffset <= 0) return
 diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
-index b38d56f54cd3101eea61f44310aa4fd81c327630..ac1a13f15a3ccc3fc19192a1ec769407320b5a5a 100644
+index b38d56f54cd3101eea61f44310aa4fd81c327630..2dd809f1a73b71d7644fe9afc337610019738cba 100644
 --- a/ios/EnrichedTextInputView.mm
 +++ b/ios/EnrichedTextInputView.mm
 @@ -58,6 +58,8 @@ using namespace facebook::react;
@@ -187,26 +196,28 @@ index b38d56f54cd3101eea61f44310aa4fd81c327630..ac1a13f15a3ccc3fc19192a1ec769407
    textView.delegate = self;
    textView.input = self;
    textView.layoutManager.input = self;
-@@ -1001,6 +1007,52 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+@@ -1001,6 +1007,54 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
                                         maxWidth:maxWidth];
  }
  
-+// Closed: vertical padding scrolls with the text (contentInset) instead of
-+// clipping it, so the text can go under floating bars.
++// Closed: the text view fills the whole component. Vertical padding scrolls
++// with the text (contentInset), so it can go under floating bars, and
++// horizontal padding goes inside, so the scroll bar sits at the screen edge.
 +- (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
 +           oldLayoutMetrics:(const LayoutMetrics &)oldLayoutMetrics {
-+  [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
++  // Without padding, super gives the text view its full size at once
++  LayoutMetrics fullMetrics = layoutMetrics;
++  fullMetrics.contentInsets = layoutMetrics.borderWidth;
++  [super updateLayoutMetrics:fullMetrics oldLayoutMetrics:oldLayoutMetrics];
 +
 +  UIEdgeInsets border =
 +      RCTUIEdgeInsetsFromEdgeInsets(layoutMetrics.borderWidth);
 +  UIEdgeInsets content =
 +      RCTUIEdgeInsetsFromEdgeInsets(layoutMetrics.contentInsets);
-+  CGRect frame = RCTCGRectFromRect(layoutMetrics.getContentFrame());
-+  frame.origin.y = border.top;
-+  frame.size.height = MAX(
-+      0, layoutMetrics.frame.size.height - border.top - border.bottom);
-+  if (!CGRectEqualToRect(textView.frame, frame)) {
-+    textView.frame = frame;
++  UIEdgeInsets sides = UIEdgeInsetsMake(0, content.left - border.left, 0,
++                                        content.right - border.right);
++  if (!UIEdgeInsetsEqualToEdgeInsets(textView.textContainerInset, sides)) {
++    textView.textContainerInset = sides;
 +  }
 +
 +  UIEdgeInsets oldInsets = textView.contentInset;
@@ -240,7 +251,7 @@ index b38d56f54cd3101eea61f44310aa4fd81c327630..ac1a13f15a3ccc3fc19192a1ec769407
  // make sure the newest state is kept in _state property
  - (void)updateState:(State::Shared const &)state
             oldState:(State::Shared const &)oldState {
-@@ -1392,6 +1444,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+@@ -1392,6 +1446,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
  }
  
  - (void)setValue:(NSString *)value {
@@ -248,8 +259,16 @@ index b38d56f54cd3101eea61f44310aa4fd81c327630..ac1a13f15a3ccc3fc19192a1ec769407
    NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
    if (initiallyProcessedHtml == nullptr) {
      // reset the text first and reset typing attributes
-@@ -1935,6 +1988,17 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
-     CGSize measuredSize = [self measureSize:self->textView.frame.size.width];
+@@ -1932,9 +1987,24 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+     // That way textView knows if content overflows and if should be scrollable
+     // We recall measureSize here because value returned from previous
+     // measureSize may not be up-to date at that point
+-    CGSize measuredSize = [self measureSize:self->textView.frame.size.width];
++    UIEdgeInsets sides = self->textView.textContainerInset;
++    CGFloat fullWidth = self->textView.frame.size.width;
++    CGSize measuredSize =
++        [self measureSize:fullWidth - sides.left - sides.right];
++    measuredSize.width = fullWidth;
      self->textView.contentSize = measuredSize;
  
 +    if (self->_offsetToRestore != nil) {
@@ -266,7 +285,7 @@ index b38d56f54cd3101eea61f44310aa4fd81c327630..ac1a13f15a3ccc3fc19192a1ec769407
      // Re-position attachment image views after the forced full re-layout
      [self layoutAttachments];
    });
-@@ -2284,7 +2348,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+@@ -2284,7 +2354,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
  - (void)onTextBlockTap:(TextBlockTapGestureRecognizer *)gr {
    if (gr.state != UIGestureRecognizerStateEnded)
      return;
@@ -277,7 +296,7 @@ index b38d56f54cd3101eea61f44310aa4fd81c327630..ac1a13f15a3ccc3fc19192a1ec769407
      [self->textView becomeFirstResponder];
    }
  
-@@ -2316,7 +2382,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+@@ -2316,7 +2388,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
        // Move the cursor to the end of the currently tapped checkbox line.
        // Without this, the cursor may remain at its previous position,
        // potentially inside a different checkbox line.
