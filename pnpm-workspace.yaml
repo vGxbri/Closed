@@ -1,3 +1,7 @@
+# pnpm 11 ya no lee node-linker de .npmrc. Sin esto las rutas de node_modules/.pnpm
+# superan el límite de Windows y la compilación de Android falla en CMake.
+nodeLinker: hoisted
+
 # pnpm 11 (local)
 allowBuilds:
   '@shopify/react-native-skia': true
