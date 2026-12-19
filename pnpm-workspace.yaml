@@ -2,13 +2,10 @@
 # superan el límite de Windows y la compilación de Android falla en CMake.
 nodeLinker: hoisted
 
-# pnpm 11 (local)
 allowBuilds:
   '@shopify/react-native-skia': true
   unrs-resolver: false
 
-# pnpm 10 (GitHub Actions)
-onlyBuiltDependencies:
-  - '@shopify/react-native-skia'
-ignoredBuiltDependencies:
-  - unrs-resolver
+# Casillas redondas, lo marcado tachado y el scroll del editor del Bloc
+patchedDependencies:
+  react-native-enriched-html@1.3.0: patches/react-native-enriched-html@1.3.0.patch

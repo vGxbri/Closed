@@ -1,0 +1,399 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt b/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
+index 6fda806cc0cb42de0980df35e30c10c973a473d0..af6c4082677e893d1fbe03ed17cb116da6eeadcc 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/CheckboxDrawable.kt
+@@ -17,8 +17,15 @@ class CheckboxDrawable(
+   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+   private val path = Path()
+ 
+-  fun update(checked: Boolean) {
++  // Closed: round checkboxes, grey until they are ticked
++  private var uncheckedColor: Int = color
++
++  fun update(
++    checked: Boolean,
++    textColor: Int = color,
++  ) {
+     this.isChecked = checked
++    this.uncheckedColor = (textColor and 0x00FFFFFF) or (0x59 shl 24)
+     invalidateSelf()
+   }
+ 
+@@ -30,7 +37,7 @@ class CheckboxDrawable(
+ 
+     // Full square background with transparent checkmark
+     if (isChecked) {
+-      val cornerRadius = size * 0.15f
++      val cornerRadius = size / 2f
+       canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), cornerRadius, cornerRadius, paint)
+ 
+       paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.XOR)
+@@ -51,10 +58,11 @@ class CheckboxDrawable(
+     }
+ 
+     // Border only square for unchecked state
++    paint.color = uncheckedColor
+     paint.style = Paint.Style.STROKE
+-    paint.strokeWidth = size * 0.1f
++    paint.strokeWidth = size * 0.08f
+     val margin = paint.strokeWidth / 2f
+-    val cornerRadius = size * 0.15f
++    val cornerRadius = size / 2f
+     canvas.drawRoundRect(
+       margin,
+       margin,
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
+index 76e54b1533835347333b94aca591b86ad0d7f583..938ce9b48510df3cba06730d8ff39488f2676a18 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedCheckboxListSpan.kt
+@@ -31,7 +31,11 @@ open class EnrichedCheckboxListSpan(
+   }
+ 
+   override fun updateDrawState(tp: TextPaint) {
+-    // Do nothing, but inform layout that this span affects text metrics
++    // Closed: done items look done
++    if (isChecked) {
++      tp.isStrikeThruText = true
++      tp.alpha = 128
++    }
+   }
+ 
+   // Include checkbox size in text measurements to avoid clipping
+@@ -78,7 +82,7 @@ open class EnrichedCheckboxListSpan(
+     val spannedText = text as Spanned
+ 
+     if (spannedText.getSpanStart(this) == start) {
+-      checkboxDrawable.update(isChecked)
++      checkboxDrawable.update(isChecked, paint.color)
+ 
+       val fm = paint.fontMetricsInt
+       val textCenter = baseline + (fm.ascent + fm.descent) / 2f
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index c3babc3d131acec5990c4e10171099d94c7b43a5..9aee2951a1fadbe22992cc45a8eaa8a0dce3a3c8 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -24,6 +24,7 @@ import android.view.KeyEvent
+ import android.view.Menu
+ import android.view.MenuItem
+ import android.view.MotionEvent
++import android.view.ViewConfiguration
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InputConnection
+ import android.view.inputmethod.InputMethodManager
+@@ -83,6 +84,7 @@ import com.swmansion.enriched.textinput.watchers.EnrichedSpanWatcher
+ import com.swmansion.enriched.textinput.watchers.EnrichedTextWatcher
+ import java.util.regex.Pattern
+ import java.util.regex.PatternSyntaxException
++import kotlin.math.abs
+ import kotlin.math.ceil
+ 
+ class EnrichedTextInputView :
+@@ -152,6 +154,8 @@ class EnrichedTextInputView :
+   private var typefaceDirty = false
+   private var didAttachToWindow = false
+   private var detectScrollMovement = false
++  private var touchStartY = 0f
++  private var isDragging = false
+   private var fontFamily: String? = null
+   private var fontStyle: Int = ReactConstants.UNSET
+   private var fontWeight: Int = ReactConstants.UNSET
+@@ -339,12 +343,15 @@ class EnrichedTextInputView :
+     when (ev.action) {
+       MotionEvent.ACTION_DOWN -> {
+         detectScrollMovement = true
++        touchStartY = ev.y
++        isDragging = false
+         // Disallow parent views to intercept touch events, until we can detect if we should be
+         // capturing these touches or not.
+         this.parent.requestDisallowInterceptTouchEvent(true)
+       }
+ 
+       MotionEvent.ACTION_MOVE -> {
++        if (abs(ev.y - touchStartY) > ViewConfiguration.get(context).scaledTouchSlop) isDragging = true
+         if (detectScrollMovement) {
+           if (!canScrollVertically(-1) &&
+             !canScrollVertically(1) &&
+@@ -357,6 +364,16 @@ class EnrichedTextInputView :
+           detectScrollMovement = false
+         }
+       }
++
++      MotionEvent.ACTION_UP -> {
++        // Closed: scrolling a focused note must not open the keyboard
++        if (isDragging) {
++          showSoftInputOnFocus = false
++          val handled = super.onTouchEvent(ev)
++          showSoftInputOnFocus = true
++          return handled
++        }
++      }
+     }
+ 
+     return super.onTouchEvent(ev)
+@@ -542,6 +559,7 @@ class EnrichedTextInputView :
+     shouldParseHtml: Boolean = true,
+   ) {
+     if (value == null) return
++    val previousScrollY = scrollY
+ 
+     runAsATransaction {
+       val newText = if (shouldParseHtml) parseText(value) else value
+@@ -554,6 +572,15 @@ class EnrichedTextInputView :
+       setSelection(text?.length ?: 0)
+     }
+     layoutManager.invalidateLayout()
++
++    // Closed: replacing the whole text keeps the scroll position
++    if (shouldParseHtml) {
++      post {
++        val textHeight = layout?.height ?: return@post
++        val maxScrollY = (textHeight + paddingTop + paddingBottom - height).coerceAtLeast(0)
++        scrollTo(0, previousScrollY.coerceAtMost(maxScrollY))
++      }
++    }
+   }
+ 
+   fun setCustomSelection(
+@@ -1154,6 +1181,8 @@ class EnrichedTextInputView :
+     Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && isLocalePreferredLineHeightForMinimumUsed
+ 
+   private fun forceScrollToSelection() {
++    // Closed: never move the text of a note that is only being read
++    if (!isFocused) return
+     val textLayout = layout ?: return
+     val cursorOffset = selectionStart
+     if (cursorOffset <= 0) return
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index b38d56f54cd3101eea61f44310aa4fd81c327630..ac1a13f15a3ccc3fc19192a1ec769407320b5a5a 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -58,6 +58,8 @@ using namespace facebook::react;
+   BOOL _emitFocusBlur;
+   BOOL _emitTextChange;
+   BOOL _emitScroll;
++  // Closed: scroll position to keep while the whole text is replaced
++  NSValue *_offsetToRestore;
+   CGPoint _lastEmittedContentOffset;
+   NSMutableDictionary<NSValue *, UIImageView *> *_attachmentViews;
+   NSArray<NSDictionary *> *_contextMenuItems;
+@@ -164,6 +166,10 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+   textView.backgroundColor = UIColor.clearColor;
+   textView.textContainerInset = UIEdgeInsetsMake(0, 0, 0, 0);
+   textView.textContainer.lineFragmentPadding = 0;
++  // Closed: padding is applied as contentInset in updateLayoutMetrics
++  textView.contentInsetAdjustmentBehavior =
++      UIScrollViewContentInsetAdjustmentNever;
++  textView.alwaysBounceVertical = YES;
+   textView.delegate = self;
+   textView.input = self;
+   textView.layoutManager.input = self;
+@@ -1001,6 +1007,52 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+                                        maxWidth:maxWidth];
+ }
+ 
++// Closed: vertical padding scrolls with the text (contentInset) instead of
++// clipping it, so the text can go under floating bars.
++- (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
++           oldLayoutMetrics:(const LayoutMetrics &)oldLayoutMetrics {
++  [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
++
++  UIEdgeInsets border =
++      RCTUIEdgeInsetsFromEdgeInsets(layoutMetrics.borderWidth);
++  UIEdgeInsets content =
++      RCTUIEdgeInsetsFromEdgeInsets(layoutMetrics.contentInsets);
++  CGRect frame = RCTCGRectFromRect(layoutMetrics.getContentFrame());
++  frame.origin.y = border.top;
++  frame.size.height = MAX(
++      0, layoutMetrics.frame.size.height - border.top - border.bottom);
++  if (!CGRectEqualToRect(textView.frame, frame)) {
++    textView.frame = frame;
++  }
++
++  UIEdgeInsets oldInsets = textView.contentInset;
++  UIEdgeInsets insets = UIEdgeInsetsMake(content.top - border.top, 0,
++                                         content.bottom - border.bottom, 0);
++  if (UIEdgeInsetsEqualToEdgeInsets(oldInsets, insets)) {
++    return;
++  }
++  BOOL wasAtTop = textView.contentOffset.y <= -oldInsets.top + 0.5;
++  CGPoint offset = textView.contentOffset;
++  textView.contentInset = insets;
++  textView.verticalScrollIndicatorInsets = insets;
++  if (wasAtTop) {
++    offset.y = -insets.top;
++  }
++  [textView setContentOffset:offset animated:NO];
++
++  if (insets.bottom > oldInsets.bottom) {
++    // the keyboard has just opened
++    [textView revealCaret];
++  } else {
++    CGFloat maxOffset =
++        MAX(-insets.top, textView.contentSize.height + insets.bottom -
++                             textView.bounds.size.height);
++    if (offset.y > maxOffset) {
++      [textView setContentOffset:CGPointMake(offset.x, maxOffset) animated:YES];
++    }
++  }
++}
++
+ // make sure the newest state is kept in _state property
+ - (void)updateState:(State::Shared const &)state
+            oldState:(State::Shared const &)oldState {
+@@ -1392,6 +1444,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+ }
+ 
+ - (void)setValue:(NSString *)value {
++  _offsetToRestore = [NSValue valueWithCGPoint:textView.contentOffset];
+   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
+   if (initiallyProcessedHtml == nullptr) {
+     // reset the text first and reset typing attributes
+@@ -1935,6 +1988,17 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+     CGSize measuredSize = [self measureSize:self->textView.frame.size.width];
+     self->textView.contentSize = measuredSize;
+ 
++    if (self->_offsetToRestore != nil) {
++      CGPoint offset = [self->_offsetToRestore CGPointValue];
++      self->_offsetToRestore = nil;
++      UIEdgeInsets insets = self->textView.contentInset;
++      CGFloat maxOffset =
++          MAX(-insets.top, measuredSize.height + insets.bottom -
++                               self->textView.bounds.size.height);
++      offset.y = MIN(offset.y, maxOffset);
++      [self->textView setContentOffset:offset animated:NO];
++    }
++
+     // Re-position attachment image views after the forced full re-layout
+     [self layoutAttachments];
+   });
+@@ -2284,7 +2348,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+ - (void)onTextBlockTap:(TextBlockTapGestureRecognizer *)gr {
+   if (gr.state != UIGestureRecognizerStateEnded)
+     return;
+-  if (![self->textView isFirstResponder]) {
++  // Closed: ticking a checkbox must not open the keyboard
++  BOOL wasEditing = [self->textView isFirstResponder];
++  if (!wasEditing && gr.tapKind != TextBlockTapKindCheckbox) {
+     [self->textView becomeFirstResponder];
+   }
+ 
+@@ -2316,7 +2382,9 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
+       // Move the cursor to the end of the currently tapped checkbox line.
+       // Without this, the cursor may remain at its previous position,
+       // potentially inside a different checkbox line.
+-      textView.selectedRange = NSMakeRange(endOfLineIndex, 0);
++      if (wasEditing) {
++        textView.selectedRange = NSMakeRange(endOfLineIndex, 0);
++      }
+     }
+     break;
+   }
+diff --git a/ios/config/EnrichedConfig.mm b/ios/config/EnrichedConfig.mm
+index fbb1829e410b0a5a4b7472095d55226fcde60be5..cfed4facbc991b7f5e8ea3020ca9c43931ece39e 100644
+--- a/ios/config/EnrichedConfig.mm
++++ b/ios/config/EnrichedConfig.mm
+@@ -611,8 +611,9 @@
+ 
+   UIGraphicsBeginImageContextWithOptions(CGSizeMake(boxSize, boxSize), NO, 0.0);
+   CGRect localRect = CGRectMake(0, 0, boxSize, boxSize);
+-  CGFloat cornerRadius = boxSize * 0.15f;
+-  CGFloat strokeWidth = boxSize * 0.1f;
++  // Closed: round checkboxes, grey until they are ticked
++  CGFloat strokeWidth = boxSize * 0.08f;
++  CGFloat cornerRadius = (boxSize - strokeWidth) / 2.0;
+   CGRect insetRect =
+       CGRectInset(localRect, strokeWidth / 2.0, strokeWidth / 2.0);
+ 
+@@ -646,7 +647,7 @@
+     [checkPath setLineJoinStyle:kCGLineJoinRound];
+     [checkPath stroke];
+   } else {
+-    [[boxColor colorWithAlphaComponent:1.0] setStroke];
++    [[self.primaryColor colorWithAlphaComponent:0.35] setStroke];
+     [boxPath stroke];
+   }
+ 
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.h b/ios/enrichedInputTextView/EnrichedInputTextView.h
+index 3f517cbcdc573e207fe6b89d006a206674a0d07a..5858630d7d1859ced9581f7fd99843cd09ba6372 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.h
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.h
+@@ -3,4 +3,6 @@
+ 
+ @interface EnrichedInputTextView : UITextView
+ @property(nonatomic, weak) id input;
++// Closed: scrolls just enough to show the caret while editing.
++- (void)revealCaret;
+ @end
+diff --git a/ios/enrichedInputTextView/EnrichedInputTextView.mm b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+index c363608f9705b566f77bfb44c942e16fc53d4766..6e5d400f0e77a779c053b88df3e643bcc79fceb6 100644
+--- a/ios/enrichedInputTextView/EnrichedInputTextView.mm
++++ b/ios/enrichedInputTextView/EnrichedInputTextView.mm
+@@ -29,6 +29,45 @@
+   }
+ }
+ 
++// Closed: scrolls just enough to show the caret while editing.
++- (void)revealCaret {
++  __weak EnrichedInputTextView *weakSelf = self;
++  // Waits for the relayout scheduled by the same update
++  dispatch_after(
++      dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
++      dispatch_get_main_queue(), ^{
++        EnrichedInputTextView *textView = weakSelf;
++        if (textView == nil || !textView.isFirstResponder ||
++            textView.isDragging || textView.isDecelerating) {
++          return;
++        }
++        UITextRange *selection = textView.selectedTextRange;
++        if (selection == nil || !selection.isEmpty) {
++          return;
++        }
++        CGRect caret = [textView caretRectForPosition:selection.end];
++        if (CGRectIsNull(caret) || CGRectIsInfinite(caret)) {
++          return;
++        }
++
++        const CGFloat margin = 12;
++        UIEdgeInsets insets = textView.contentInset;
++        CGPoint offset = textView.contentOffset;
++        CGFloat visibleTop = offset.y + insets.top;
++        CGFloat visibleBottom =
++            offset.y + textView.bounds.size.height - insets.bottom;
++        if (CGRectGetMaxY(caret) + margin > visibleBottom) {
++          offset.y += CGRectGetMaxY(caret) + margin - visibleBottom;
++        } else if (CGRectGetMinY(caret) < visibleTop) {
++          offset.y += CGRectGetMinY(caret) - visibleTop;
++        } else {
++          return;
++        }
++        offset.y = MAX(offset.y, -insets.top);
++        [textView setContentOffset:offset animated:YES];
++      });
++}
++
+ // UITextView places the cursor at the leading edge when a paragraph contains
+ // zero (or invisible) glyphs because the layout engine has nothing to align.
+ // We fix this by reading the active alignment and repositioning the caret rect
+diff --git a/ios/styles/CheckboxListStyle.mm b/ios/styles/CheckboxListStyle.mm
+index 9c2a680d068cf152005e3c132745996acc78c62a..954fe141f318f85be36549c98a4f02fdf0ad2053 100644
+--- a/ios/styles/CheckboxListStyle.mm
++++ b/ios/styles/CheckboxListStyle.mm
+@@ -56,6 +56,18 @@
+                     addAttribute:NSParagraphStyleAttributeName
+                            value:pStyle
+                            range:range];
++                // Closed: done items look done
++                if ([TextListsUtils textLists:pStyle.textLists
++                                containsValue:@"EnrichedCheckbox1"]) {
++                  UIColor *color = [[self.host.config primaryColor]
++                      colorWithAlphaComponent:0.5];
++                  [self.host.textView.textStorage addAttributes:@{
++                    NSForegroundColorAttributeName : color,
++                    NSStrikethroughColorAttributeName : color,
++                    NSStrikethroughStyleAttributeName : @(NSUnderlineStyleSingle)
++                  }
++                                                          range:range];
++                }
+               }];
+ }
+ 
