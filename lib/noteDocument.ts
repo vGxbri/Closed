@@ -1,20 +1,42 @@
 /**
  * Documento de una nota
- * El editor trabaja con líneas (texto seguido, subtítulos y casillas) y en la base de datos
- * siguen los bloques de siempre. Aquí están la conversión, las operaciones de escritura y la
- * mezcla de cambios cuando varias personas editan la misma nota. Sin React: son funciones puras.
+ * El editor trabaja con líneas (texto seguido, subtítulos, citas y elementos de lista) y en la
+ * base de datos siguen los bloques de siempre. Aquí están la conversión y la mezcla de cambios
+ * cuando varias personas editan la misma nota. Sin React: son funciones puras.
  */
 
-import type { NoteBlock } from "@/types/database";
+import {
+  changedRange,
+  fromCells,
+  IMAGE_CHAR,
+  joinRich,
+  makeCell,
+  mergeRich,
+  RichText,
+  sameRich,
+  toCells,
+  withoutImages,
+} from "@/lib/richText";
+import type { NoteBlock, NoteMark } from "@/types/database";
 
-export type NoteLineType = "text" | "heading" | "check";
+export type NoteLineType =
+  "text" | "heading" | "check" | "bullet" | "number" | "quote";
 
-/** El texto normal seguido va en una sola línea con saltos; cada casilla es la suya. */
-export interface NoteLine {
-  id: string;
+export type HeadingLevel = 1 | 2 | 3;
+
+/** Los subtítulos de antes de que hubiera niveles. */
+const DEFAULT_LEVEL: HeadingLevel = 2;
+
+/** Lo que es un renglón, sin saber cuál. */
+export interface LineContent extends RichText {
   type: NoteLineType;
-  value: string;
   checked?: boolean;
+  level?: HeadingLevel;
+}
+
+/** El texto normal seguido va en una sola línea con saltos; todo lo demás, una por renglón. */
+export interface NoteLine extends LineContent {
+  id: string;
 }
 
 export interface NoteDoc {
@@ -22,38 +44,31 @@ export interface NoteDoc {
   lines: NoteLine[];
 }
 
-/** Selección dentro de una línea. */
+/** Sitio del cursor dentro de una línea. */
 export interface Caret {
   id: string;
-  start: number;
-  end: number;
-}
-
-interface Edit {
-  lines: NoteLine[];
-  caret: Caret;
+  offset: number;
 }
 
 export const genLineId = () =>
   `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const caretAt = (id: string, offset: number): Caret => ({
-  id,
-  start: offset,
-  end: offset,
-});
-
-const newLine = (type: NoteLineType, value = ""): NoteLine =>
-  type === "check"
-    ? { id: genLineId(), type, value, checked: false }
-    : { id: genLineId(), type, value };
-
-const withType = (line: NoteLine, type: NoteLineType): NoteLine =>
-  type === "check"
-    ? { id: line.id, type, value: line.value, checked: line.checked ?? false }
-    : { id: line.id, type, value: line.value };
+/** La línea solo con los datos que le tocan a su tipo. */
+export function makeLine(id: string, content: LineContent): NoteLine {
+  const { type, value, marks, checked, level } = content;
+  const line: NoteLine = { id, type, value };
+  // Los subtítulos ya van en negrita y el campo no deja ponérsela
+  const kept =
+    type === "heading" ? marks?.filter((mark) => mark.type !== "b") : marks;
+  if (kept?.length) line.marks = kept;
+  if (type === "check") line.checked = !!checked;
+  if (type === "heading") line.level = level ?? DEFAULT_LEVEL;
+  return line;
+}
 
 // --- Conversión con los bloques guardados ---
+
+const LINE_TYPES = new Set<string>(["heading", "bullet", "number", "quote"]);
 
 export function fromBlocks(blocks: NoteBlock[]): NoteLine[] {
   const seen = new Set<string>();
@@ -63,7 +78,7 @@ export function fromBlocks(blocks: NoteBlock[]): NoteLine[] {
     let id = line.id;
     for (let n = 2; seen.has(id); n += 1) id = `${line.id}-${n}`;
     seen.add(id);
-    lines.push({ ...line, id });
+    lines.push(makeLine(id, line));
   };
 
   (blocks ?? []).forEach((block, index) => {
@@ -74,29 +89,47 @@ export function fromBlocks(blocks: NoteBlock[]): NoteLine[] {
           id: item.id || `${id}-i${itemIndex}`,
           type: "check",
           value: item.text ?? "",
+          marks: item.marks,
           checked: !!item.checked,
         }),
       );
     } else {
       add({
         id,
-        type: block.type === "heading" ? "heading" : "text",
+        type: LINE_TYPES.has(block.type)
+          ? (block.type as NoteLineType)
+          : "text",
         value: block.value ?? "",
+        marks: block.marks,
+        level: block.level,
       });
     }
   });
 
-  return joinTexts(lines).lines;
+  return joinTexts(lines);
 }
+
+const withMarks = (marks?: NoteMark[]) => (marks?.length ? { marks } : {});
 
 export function toBlocks(lines: NoteLine[]): NoteBlock[] {
   const blocks: NoteBlock[] = [];
   for (const line of lines) {
     if (line.type !== "check") {
-      blocks.push({ id: line.id, type: line.type, value: line.value });
+      blocks.push({
+        id: line.id,
+        type: line.type,
+        value: line.value,
+        ...(line.level ? { level: line.level } : {}),
+        ...withMarks(line.marks),
+      });
       continue;
     }
-    const item = { id: line.id, text: line.value, checked: !!line.checked };
+    const item = {
+      id: line.id,
+      text: line.value,
+      checked: !!line.checked,
+      ...withMarks(line.marks),
+    };
     const last = blocks[blocks.length - 1];
     if (last?.type === "checklist") {
       last.items!.push(item);
@@ -112,8 +145,11 @@ export function toBlocks(lines: NoteLine[]): NoteBlock[] {
   return blocks;
 }
 
-const sameLine = (a: NoteLine, b: NoteLine) =>
-  a.type === b.type && a.value === b.value && !!a.checked === !!b.checked;
+export const sameLine = (a: LineContent, b: LineContent) =>
+  a.type === b.type &&
+  !!a.checked === !!b.checked &&
+  a.level === b.level &&
+  sameRich(a, b);
 
 export const sameDoc = (a: NoteDoc, b: NoteDoc) =>
   a === b ||
@@ -124,147 +160,140 @@ export const sameDoc = (a: NoteDoc, b: NoteDoc) =>
 export const isEmptyDoc = (doc: NoteDoc) =>
   !doc.title.trim() && doc.lines.every((line) => !line.value.trim());
 
-// --- Cambios desde la barra ---
+// --- Cambios de renglones ---
 
-/** Une los textos seguidos en una sola línea, la primera, y recoloca el cursor. */
-export function joinTexts(
-  lines: NoteLine[],
-  caret?: Caret,
-): { lines: NoteLine[]; caret?: Caret } {
+/** Une los textos seguidos en una sola línea, la primera. */
+export function joinTexts(lines: NoteLine[]): NoteLine[] {
   const out: NoteLine[] = [];
-  let nextCaret = caret;
   for (const line of lines) {
     const prev = out[out.length - 1];
     if (prev?.type === "text" && line.type === "text") {
-      const shift = prev.value.length + 1;
-      if (nextCaret?.id === line.id) {
-        nextCaret = {
-          id: prev.id,
-          start: nextCaret.start + shift,
-          end: nextCaret.end + shift,
-        };
-      }
-      out[out.length - 1] = { ...prev, value: `${prev.value}\n${line.value}` };
+      out[out.length - 1] = makeLine(prev.id, {
+        type: "text",
+        ...joinRich(prev, line),
+      });
     } else {
       out.push(line);
     }
   }
-  return { lines: out, caret: nextCaret };
+  return out;
 }
 
-const joined = (lines: NoteLine[], caret: Caret): Edit => {
-  const result = joinTexts(lines, caret);
-  return { lines: result.lines, caret: result.caret ?? caret };
-};
-
-/** Convierte los renglones seleccionados en casillas o subtítulos, o los devuelve a texto. */
-export function toggleType(
-  lines: NoteLine[],
-  caret: Caret,
-  target: "check" | "heading",
-): Edit {
-  const index = lines.findIndex((l) => l.id === caret.id);
-  const line = lines[index];
-  if (!line) return { lines, caret };
-
-  if (line.type !== "text") {
-    const next = [...lines];
-    next[index] = withType(line, line.type === target ? "text" : target);
-    return joined(next, caret);
-  }
-
-  const rows = line.value.split("\n");
-  const rowAt = (offset: number) =>
-    line.value.slice(0, offset).split("\n").length - 1;
-  const from = rowAt(caret.start);
-  const to = rowAt(caret.end);
-  const before = rows.slice(0, from);
-  const after = rows.slice(to + 1);
-  const picked = rows.slice(from, to + 1);
-  const filled = picked.filter((row) => row.trim());
-  const converted = (filled.length ? filled : [""]).map((row) =>
-    newLine(target, row),
-  );
-  // El texto de antes conserva el id; si no hay, lo hereda la primera línea convertida
-  if (!before.length) converted[0] = { ...converted[0], id: line.id };
-
-  const last = converted[converted.length - 1];
-  const rowStart = before.length ? before.join("\n").length + 1 : 0;
-  const offset =
-    from === to
-      ? Math.min(caret.start - rowStart, last.value.length)
-      : last.value.length;
-
-  return {
-    lines: [
-      ...lines.slice(0, index),
-      ...(before.length ? [{ ...line, value: before.join("\n") }] : []),
-      ...converted,
-      ...(after.length ? [newLine("text", after.join("\n"))] : []),
-      ...lines.slice(index + 1),
-    ],
-    caret: caretAt(last.id, offset),
-  };
-}
-
-/** Deja el cursor al final de la nota, en un texto; con `blankRow`, en un renglón vacío. */
-export function caretAtEnd(lines: NoteLine[], blankRow = false): Edit {
+/** Añade a la nota un renglón vacío al final, si no lo hay ya, con el cursor en él. */
+export function withBlankEnd(lines: NoteLine[]): {
+  lines: NoteLine[];
+  caret: Caret;
+} {
   const last = lines[lines.length - 1];
   if (last?.type !== "text") {
-    const line = newLine("text");
-    return { lines: [...lines, line], caret: caretAt(line.id, 0) };
+    const line = makeLine(genLineId(), { type: "text", value: "" });
+    return { lines: [...lines, line], caret: { id: line.id, offset: 0 } };
   }
-  if (!blankRow || !last.value || last.value.endsWith("\n")) {
-    return { lines, caret: caretAt(last.id, last.value.length) };
+  if (!last.value || last.value.endsWith("\n")) {
+    return { lines, caret: { id: last.id, offset: last.value.length } };
   }
   const value = `${last.value}\n`;
   return {
     lines: [...lines.slice(0, -1), { ...last, value }],
-    caret: caretAt(last.id, value.length),
+    caret: { id: last.id, offset: value.length },
   };
 }
 
+/**
+ * Intro en un renglón vacío de una cita sale de ella, como en las listas. Devuelve null si entre
+ * las dos notas no ha pasado eso.
+ */
+export function leaveQuote(
+  before: NoteLine[],
+  after: NoteLine[],
+): { lines: NoteLine[]; caret: Caret } | null {
+  if (after.length !== before.length + 1) return null;
+  const isBlankQuote = (line?: NoteLine) =>
+    line?.type === "quote" && !line.value;
+  const index = after.findIndex(
+    (line, i) => isBlankQuote(line) && isBlankQuote(after[i + 1]),
+  );
+  if (index < 0 || !isBlankQuote(before[index])) return null;
+  if (isBlankQuote(before[index + 1])) return null;
+  const line = makeLine(after[index].id, { type: "text", value: "" });
+  const lines = joinTexts([
+    ...after.slice(0, index),
+    line,
+    ...after.slice(index + 2),
+  ]);
+  // Si debajo había texto se ha unido a este renglón, que sigue siendo el primero
+  return { lines, caret: { id: line.id, offset: 0 } };
+}
+
+/**
+ * Pone imágenes en renglones propios donde estaba el cursor, o al final de la nota, y lo deja en
+ * el renglón de debajo.
+ */
+export function insertImages(
+  lines: NoteLine[],
+  paths: string[],
+  at: Caret | null,
+): { lines: NoteLine[]; caret: Caret } {
+  const images = paths.flatMap((path, i) => [
+    ...(i > 0 ? ["\n"] : []),
+    makeCell(IMAGE_CHAR, { img: path }),
+  ]);
+  const found = at ? lines.findIndex((line) => line.id === at.id) : -1;
+  const end = withBlankEnd(lines);
+  const target = found >= 0 ? lines : end.lines;
+  const index = found >= 0 ? found : target.length - 1;
+  const line = target[index];
+
+  if (line.type !== "text") {
+    const added = makeLine(genLineId(), {
+      type: "text",
+      ...fromCells([...images, "\n"]),
+    });
+    return {
+      lines: [...target.slice(0, index + 1), added, ...target.slice(index + 1)],
+      caret: { id: added.id, offset: images.length + 1 },
+    };
+  }
+
+  const cells = toCells(line);
+  const offset = found >= 0 ? at!.offset : end.caret.offset;
+  const before = cells.slice(0, offset);
+  const after = cells.slice(offset);
+  if (before.length > 0 && before[before.length - 1] !== "\n") {
+    before.push("\n");
+  }
+  if (after[0] !== "\n") after.unshift("\n");
+  const start = before.length + images.length;
+  return {
+    lines: target.map((l, i) =>
+      i === index
+        ? makeLine(line.id, {
+            type: "text",
+            ...fromCells([...before, ...images, ...after]),
+          })
+        : l,
+    ),
+    caret: { id: line.id, offset: start + 1 },
+  };
+}
+
+/** La nota como texto sin formato, para compartirla. */
+export function toPlainText({ title, lines }: NoteDoc): string {
+  let count = 0;
+  const rows = lines.map((line) => {
+    count = line.type === "number" ? count + 1 : 0;
+    const value = withoutImages(line.value);
+    if (line.type === "check") return `${line.checked ? "☑" : "☐"} ${value}`;
+    if (line.type === "bullet") return `• ${value}`;
+    if (line.type === "number") return `${count}. ${value}`;
+    if (line.type === "quote") return `> ${value}`;
+    return value;
+  });
+  const body = rows.join("\n").trim();
+  return [title.trim(), body].filter(Boolean).join("\n\n");
+}
+
 // --- Mezcla de cambios de varias personas ---
-
-// Tramo que cambia entre dos textos, quitando lo que tienen igual al principio y al final
-function changedRange(from: string, to: string) {
-  const max = Math.min(from.length, to.length);
-  let start = 0;
-  while (start < max && from[start] === to[start]) start += 1;
-  let endFrom = from.length;
-  let endTo = to.length;
-  while (
-    endFrom > start &&
-    endTo > start &&
-    from[endFrom - 1] === to[endTo - 1]
-  ) {
-    endFrom -= 1;
-    endTo -= 1;
-  }
-  return { start, end: endFrom, endTo, text: to.slice(start, endTo) };
-}
-
-/** Aplica a la vez los dos cambios sobre el mismo texto. Si chocan, manda el de este móvil. */
-export function mergeText(base: string, local: string, remote: string): string {
-  if (local === remote || remote === base) return local;
-  if (local === base) return remote;
-
-  const a = changedRange(base, local);
-  const b = changedRange(base, remote);
-  if (a.start === b.start && a.end === b.end) {
-    if (a.text.startsWith(b.text)) return local;
-    if (b.text.startsWith(a.text)) return remote;
-  }
-  const apply = (first: typeof a, second: typeof a) =>
-    base.slice(0, first.start) +
-    first.text +
-    base.slice(first.end, second.start) +
-    second.text +
-    base.slice(second.end);
-  if (a.end <= b.start) return apply(a, b);
-  if (b.end <= a.start) return apply(b, a);
-  return local;
-}
 
 /** Dónde queda el cursor cuando el texto cambia desde fuera. */
 export function shiftOffset(before: string, after: string, offset: number) {
@@ -299,26 +328,17 @@ export function mergeDocs(
       out.push(ours);
       continue;
     }
-    const value = mergeText(common.value, ours.value, theirs.value);
+    const rich = mergeRich(common, ours, theirs);
     // Solo el texto puede tener varios renglones
-    const type = value.includes("\n")
+    const type = rich.value.includes("\n")
       ? "text"
       : ours.type !== common.type
         ? ours.type
         : theirs.type;
     const checked =
       !!ours.checked !== !!common.checked ? ours.checked : theirs.checked;
-    out.push(
-      withType(
-        {
-          id: ours.id,
-          type,
-          value,
-          checked,
-        },
-        type,
-      ),
-    );
+    const level = ours.level !== common.level ? ours.level : theirs.level;
+    out.push(makeLine(ours.id, { ...rich, type, checked, level }));
   }
 
   local.lines.forEach((ours, index) => {
@@ -334,7 +354,11 @@ export function mergeDocs(
   });
 
   return {
-    title: mergeText(base.title, local.title, remote.title),
-    lines: joinTexts(out).lines,
+    title: mergeRich(
+      { value: base.title },
+      { value: local.title },
+      { value: remote.title },
+    ).value,
+    lines: joinTexts(out),
   };
 }

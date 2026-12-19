@@ -32,6 +32,7 @@ import { useSnackbar } from "@/components/ui/SnackbarContext";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { useAuth, useGroup } from "@/hooks";
 import { isCached, useCachedState } from "@/lib/queryCache";
+import { withoutImages } from "@/lib/richText";
 import { realtimeChannel } from "@/lib/realtime";
 import { notesService } from "@/services/notes.service";
 import { Note } from "@/types/database";
@@ -46,15 +47,15 @@ const newNoteId = () =>
 
 // Todo el texto de una nota, para buscar también dentro de ella
 const searchableText = (note: Note) =>
-  [
-    note.title,
-    ...(note.content ?? []).flatMap((block) => [
-      block.value,
-      ...(block.items ?? []).map((item) => item.text),
-    ]),
-  ]
-    .join(" ")
-    .toLowerCase();
+  withoutImages(
+    [
+      note.title,
+      ...(note.content ?? []).flatMap((block) => [
+        block.value,
+        ...(block.items ?? []).map((item) => item.text),
+      ]),
+    ].join(" "),
+  ).toLowerCase();
 
 export default function BlocScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -196,7 +197,7 @@ export default function BlocScreen() {
     const target = deleteTarget;
     setDeleteTarget(null);
     try {
-      await notesService.deleteNote(target.id);
+      await notesService.deleteNote(target.group_id, target.id);
       setNotes((prev) => prev.filter((n) => n.id !== target.id));
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       showSnackbar(t("bloc.deleted"), "success");

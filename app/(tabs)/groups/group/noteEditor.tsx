@@ -1,19 +1,16 @@
 /**
  * Editor de notas del Bloc
- * Se escribe seguido, como en Notas de iOS: título, texto, subtítulos y casillas en un único
- * campo nativo. La barra de cristal actúa donde está el cursor y se queda encima del teclado.
+ * Se escribe seguido, como en Notas de iOS: título, texto con formato, listas e imágenes en un
+ * único campo nativo. La barra de formato actúa donde está el cursor y se queda encima del
+ * teclado.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
-import {
-  GlassView,
-  isGlassEffectAPIAvailable,
-  isLiquidGlassAvailable,
-} from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Linking, Share, StyleSheet, View } from "react-native";
 import {
   KeyboardEvents,
   useReanimatedKeyboardAnimation,
@@ -23,10 +20,15 @@ import Animated, { FadeIn, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  FORMAT_BAR_HEIGHT,
+  FORMAT_PANEL_HEIGHT,
+  FormatBar,
+} from "@/components/bloc/FormatBar";
+import {
   isBlankDoc,
+  NoteFormat,
   NoteInput,
   NoteInputHandle,
-  NoteStyle,
 } from "@/components/bloc/NoteInput";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -38,40 +40,8 @@ import { useWidgetTone } from "@/components/widgets/visuals";
 import { useAuth, useGroup } from "@/hooks";
 import { useNoteDocument } from "@/hooks/useNoteDocument";
 import { t } from "@/lib/i18n";
-
-const glassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
-
-const TOOLBAR_HEIGHT = 44;
-
-interface ToolbarButtonProps {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}
-
-function ToolbarButton({ icon, label, selected, onPress }: ToolbarButtonProps) {
-  const theme = useTheme();
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      style={({ pressed }) => [
-        styles.toolbarButton,
-        { opacity: pressed ? 0.55 : 1 },
-      ]}
-    >
-      <Ionicons
-        name={icon}
-        size={23}
-        color={selected ? theme.colors.primary : theme.colors.onSurface}
-      />
-    </Pressable>
-  );
-}
+import { toPlainText } from "@/lib/noteDocument";
+import { uploadNoteImage } from "@/lib/noteImages";
 
 export default function NoteEditorScreen() {
   const {
@@ -92,7 +62,9 @@ export default function NoteEditorScreen() {
 
   const [menuVisible, setMenuVisible] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [activeStyle, setActiveStyle] = useState<NoteStyle | null>(null);
+  const [format, setFormat] = useState<NoteFormat | null>(null);
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const inputRef = useRef<NoteInputHandle>(null);
 
@@ -115,17 +87,67 @@ export default function NoteEditorScreen() {
       KeyboardEvents.addListener("keyboardWillShow", ({ height }) =>
         setKeyboardHeight(height),
       ),
-      KeyboardEvents.addListener("keyboardWillHide", () =>
-        setKeyboardHeight(0),
-      ),
+      KeyboardEvents.addListener("keyboardWillHide", () => {
+        setKeyboardHeight(0);
+        setIsPanelOpen(false);
+      }),
     ];
     return () => subscriptions.forEach((subscription) => subscription.remove());
   }, []);
 
-  const handleToggle = useCallback((style: NoteStyle) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    inputRef.current?.toggle(style);
-  }, []);
+  const addImages = useCallback(
+    async (images: { uri: string; width: number; height: number }[]) => {
+      setIsUploading(true);
+      const paths: string[] = [];
+      try {
+        for (const image of images) {
+          paths.push(await uploadNoteImage(id, noteId, image));
+        }
+      } catch {
+        showSnackbar(t("bloc.editor.uploadFailed"), "error");
+      }
+      setIsUploading(false);
+      // Las que sí han subido se ponen aunque falle alguna
+      if (paths.length > 0) inputRef.current?.addImages(paths);
+    },
+    [id, noteId, showSnackbar],
+  );
+
+  const handlePickImage = useCallback(async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        selectionLimit: 10,
+        quality: 1,
+      });
+      if (!result.canceled) await addImages(result.assets);
+    } catch {
+      showSnackbar(t("bloc.editor.uploadFailed"), "error");
+    }
+  }, [addImages, showSnackbar]);
+
+  const handleOpenLink = useCallback(
+    async (link: string) => {
+      const url = /^www\./i.test(link) ? `https://${link}` : link;
+      try {
+        // Un enlace pegado puede ser cualquier cosa: solo se abren los de siempre
+        if (!/^(https?|mailto|tel):/i.test(url)) throw new Error(url);
+        await Linking.openURL(url);
+      } catch {
+        showSnackbar(t("bloc.editor.openLinkFailed"), "error");
+      }
+    },
+    [showSnackbar],
+  );
+
+  const handleShare = useCallback(async () => {
+    try {
+      await Share.share({ message: toPlainText(docRef.current) });
+    } catch {
+      showSnackbar(t("bloc.editor.shareFailed"), "error");
+    }
+  }, [docRef, showSnackbar]);
 
   const handleDelete = useCallback(async () => {
     setShowDeleteDialog(false);
@@ -154,6 +176,11 @@ export default function NoteEditorScreen() {
       label: note?.is_pinned ? t("bloc.unpin") : t("bloc.pin"),
       icon: note?.is_pinned ? "pin-outline" : "pin",
       action: handleTogglePin,
+    },
+    {
+      label: t("bloc.editor.share"),
+      icon: "share-outline",
+      action: handleShare,
     },
     ...(canDelete
       ? [
@@ -184,25 +211,9 @@ export default function NoteEditorScreen() {
   // Lo que tapan la barra y el teclado, para que la última línea se pueda ver entera
   const bottomInset =
     (keyboardHeight ? keyboardHeight + KEYBOARD_DISMISS_GAP : closedBottom) +
-    TOOLBAR_HEIGHT +
+    FORMAT_BAR_HEIGHT +
+    (isPanelOpen ? FORMAT_PANEL_HEIGHT : 0) +
     12;
-
-  const toolbarButtons = (
-    <>
-      <ToolbarButton
-        icon="text"
-        label={t("bloc.editor.heading")}
-        selected={activeStyle === "heading"}
-        onPress={() => handleToggle("heading")}
-      />
-      <ToolbarButton
-        icon="checkmark-circle-outline"
-        label={t("bloc.editor.checkbox")}
-        selected={activeStyle === "check"}
-        onPress={() => handleToggle("check")}
-      />
-    </>
-  );
 
   const renderSkeleton = () => {
     const fill = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)";
@@ -266,30 +277,29 @@ export default function NoteEditorScreen() {
             topInset={insets.top + TOP_BAR_HEIGHT}
             bottomInset={bottomInset}
             onChange={update}
-            onStyleChange={setActiveStyle}
+            onFormatChange={setFormat}
+            onPasteImages={addImages}
           />
         )}
 
         {!isLoading && (
-          <Animated.View style={[styles.toolbarWrap, toolbarKeyboardStyle]}>
-            {glassAvailable ? (
-              <GlassView style={styles.toolbar} glassEffectStyle="regular">
-                {toolbarButtons}
-              </GlassView>
-            ) : (
-              <View
-                style={[
-                  styles.toolbar,
-                  styles.toolbarSolid,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outlineVariant,
-                  },
-                ]}
-              >
-                {toolbarButtons}
-              </View>
-            )}
+          <Animated.View
+            pointerEvents="box-none"
+            style={[styles.toolbarWrap, toolbarKeyboardStyle]}
+          >
+            <FormatBar
+              format={format}
+              isPanelOpen={isPanelOpen}
+              isUploading={isUploading}
+              onTogglePanel={() => setIsPanelOpen((isOpen) => !isOpen)}
+              onParagraph={(paragraph) =>
+                inputRef.current?.setParagraph(paragraph)
+              }
+              onLetter={(letter) => inputRef.current?.toggleLetter(letter)}
+              onTint={(tint, color) => inputRef.current?.setTint(tint, color)}
+              onAddImage={handlePickImage}
+              onOpenLink={handleOpenLink}
+            />
           </Animated.View>
         )}
 
@@ -350,23 +360,8 @@ const styles = StyleSheet.create({
   toolbarWrap: {
     position: "absolute",
     bottom: 0,
-    left: 24,
-  },
-  toolbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    height: TOOLBAR_HEIGHT,
-    borderRadius: TOOLBAR_HEIGHT / 2,
-    paddingHorizontal: 6,
-  },
-  toolbarSolid: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  toolbarButton: {
-    width: 52,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
+    left: 20,
+    right: 20,
   },
 
   unsavedText: {

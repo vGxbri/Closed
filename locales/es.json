@@ -995,7 +995,6 @@
     "search": "Buscar notas",
     "new": "Nueva nota",
     "editor": {
-      "heading": "Subtítulo",
       "saveFailed": "No se pudo guardar la nota",
       "loadFailed": "No se pudo cargar la nota",
       "pinned": "Fijada",
@@ -1003,13 +1002,47 @@
       "deleteMessage": "Desaparecerá para todo el grupo y no se puede deshacer.",
       "checkbox": "Casilla",
       "unsaved": "Sin guardar",
-      "gone": "Alguien ha eliminado esta nota"
+      "gone": "Alguien ha eliminado esta nota",
+      "format": "Formato",
+      "title": "Subtítulo grande",
+      "heading": "Subtítulo mediano",
+      "subheading": "Subtítulo pequeño",
+      "body": "Texto",
+      "quote": "Cita",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "underline": "Subrayado",
+      "strike": "Tachado",
+      "bullets": "Lista con puntos",
+      "numbers": "Lista numerada",
+      "colors": "Colores",
+      "backToFormat": "Volver a formato",
+      "textColor": "Color del texto: {{color}}",
+      "highlight": "Resaltado: {{color}}",
+      "image": "Añadir imagen",
+      "uploading": "Subiendo imagen…",
+      "uploadFailed": "No se pudo añadir la imagen",
+      "openLink": "Abrir enlace",
+      "openLinkFailed": "No se pudo abrir el enlace",
+      "share": "Compartir como texto",
+      "shareFailed": "No se pudo compartir la nota",
+      "color": {
+        "none": "ninguno",
+        "red": "rojo",
+        "orange": "naranja",
+        "yellow": "amarillo",
+        "green": "verde",
+        "blue": "azul",
+        "purple": "morado",
+        "pink": "rosa"
+      }
     },
     "row": {
       "progressDone": "{{checked}} de {{total}} hechos",
       "noContent": "Sin contenido",
       "hint": "Abre la nota. Mantén pulsado para más opciones",
-      "pinnedLabel": "{{title}}, fijada"
+      "pinnedLabel": "{{title}}, fijada",
+      "onlyImages": "Imagen"
     },
     "noSearchResults": "Ninguna nota contiene «{{query}}»",
     "sections": {

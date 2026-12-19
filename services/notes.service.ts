@@ -3,6 +3,7 @@
  * Notas con bloques editables por grupo, persistidas en Supabase.
  */
 
+import { deleteNoteImages } from "../lib/noteImages";
 import { supabase } from "../lib/supabase";
 import { Note, NoteBlock } from "../types/database";
 
@@ -97,10 +98,17 @@ class NotesService {
     if (error) throw error;
   }
 
-  async deleteNote(noteId: string): Promise<void> {
-    const { error } = await supabase.from("notes").delete().eq("id", noteId);
+  async deleteNote(groupId: string, noteId: string): Promise<void> {
+    const { data, error } = await supabase
+      .from("notes")
+      .delete()
+      .eq("id", noteId)
+      .select("id");
 
     if (error) throw error;
+
+    // Si la base de datos no ha dejado borrarla, sus imágenes se quedan
+    if (data?.length) void deleteNoteImages(groupId, noteId);
   }
 
   /** Normaliza content a array al parsear desde la BD. */

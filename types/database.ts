@@ -5,11 +5,7 @@
 export type MemberRole = "owner" | "admin" | "member";
 export type GroupStatus = "active" | "archived" | "deleted";
 export type AwardStatus =
-  | "draft"
-  | "nominations"
-  | "voting"
-  | "completed"
-  | "archived";
+  "draft" | "nominations" | "voting" | "completed" | "archived";
 export type VoteType = "person" | "photo" | "video" | "audio" | "text";
 export type InvitationStatus = "pending" | "accepted" | "declined" | "expired";
 export type NotificationType =
@@ -251,12 +247,25 @@ export interface ChecklistItem {
   id: string;
   text: string;
   checked: boolean;
+  marks?: NoteMark[];
+}
+
+/** Formato de un tramo de texto del Bloc, de la letra `start` a la `end` sin incluirla. */
+export interface NoteMark {
+  type: "b" | "i" | "u" | "s" | "color" | "bg" | "a" | "img";
+  start: number;
+  end: number;
+  /** Nombre del color, dirección del enlace o ruta de la imagen. */
+  value?: string;
 }
 
 export interface NoteBlock {
   id: string;
-  type: "text" | "heading" | "checklist";
+  type: "text" | "heading" | "checklist" | "bullet" | "number" | "quote";
   value: string;
+  /** Solo en los subtítulos. Las notas antiguas no lo tienen: son de nivel 2. */
+  level?: 1 | 2 | 3;
+  marks?: NoteMark[];
   items?: ChecklistItem[];
 }
 
@@ -412,11 +421,7 @@ export interface UpdateAwardInput {
 
 // Planes (widget; tabla bucket_list_items)
 export type BucketListCategory =
-  | "restaurants"
-  | "travel"
-  | "movies"
-  | "gifts"
-  | "other";
+  "restaurants" | "travel" | "movies" | "gifts" | "other";
 
 export interface BucketListItem {
   id: string;
@@ -502,11 +507,7 @@ export interface CreateSharedExpenseInput {
 
 // Flashback (widget; cámara desechable compartida)
 export type FlashbackPartyStatus =
-  | "scheduled"
-  | "active"
-  | "film_used"
-  | "revealing"
-  | "archived";
+  "scheduled" | "active" | "film_used" | "revealing" | "archived";
 
 export interface FlashbackParty {
   id: string;

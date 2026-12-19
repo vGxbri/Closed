@@ -995,7 +995,6 @@
     "search": "Search notes",
     "new": "New note",
     "editor": {
-      "heading": "Subheading",
       "saveFailed": "Couldn't save the note",
       "loadFailed": "Couldn't load the note",
       "pinned": "Pinned",
@@ -1003,13 +1002,47 @@
       "deleteMessage": "It will disappear for the whole group and can't be undone.",
       "checkbox": "Checklist item",
       "unsaved": "Not saved",
-      "gone": "Someone deleted this note"
+      "gone": "Someone deleted this note",
+      "format": "Format",
+      "title": "Large heading",
+      "heading": "Medium heading",
+      "subheading": "Small heading",
+      "body": "Body",
+      "quote": "Quote",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strike": "Strikethrough",
+      "bullets": "Bulleted list",
+      "numbers": "Numbered list",
+      "colors": "Colors",
+      "backToFormat": "Back to formatting",
+      "textColor": "Text color: {{color}}",
+      "highlight": "Highlight: {{color}}",
+      "image": "Add image",
+      "uploading": "Uploading image…",
+      "uploadFailed": "Couldn't add the image",
+      "openLink": "Open link",
+      "openLinkFailed": "Couldn't open the link",
+      "share": "Share as text",
+      "shareFailed": "Couldn't share the note",
+      "color": {
+        "none": "none",
+        "red": "red",
+        "orange": "orange",
+        "yellow": "yellow",
+        "green": "green",
+        "blue": "blue",
+        "purple": "purple",
+        "pink": "pink"
+      }
     },
     "row": {
       "progressDone": "{{checked}} of {{total}} done",
       "noContent": "No content",
       "hint": "Opens the note. Press and hold for more options",
-      "pinnedLabel": "{{title}}, pinned"
+      "pinnedLabel": "{{title}}, pinned",
+      "onlyImages": "Image"
     },
     "noSearchResults": "No notes contain “{{query}}”",
     "sections": {

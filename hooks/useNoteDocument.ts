@@ -270,10 +270,10 @@ export function useNoteDocument(
       if (timerRef.current) clearTimeout(timerRef.current);
       queueRef.current = queueRef.current.then(async () => {
         if (!baseRef.current) return;
-        await notesService.deleteNote(noteId).catch(() => {});
+        await notesService.deleteNote(groupId, noteId).catch(() => {});
       });
     };
-  }, [flush, isNew, noteId]);
+  }, [flush, groupId, isNew, noteId]);
 
   const togglePin = useCallback(async () => {
     if (!note) return;
@@ -287,12 +287,12 @@ export function useNoteDocument(
     goneRef.current = true;
     try {
       await queueRef.current;
-      await notesService.deleteNote(noteId);
+      await notesService.deleteNote(groupId, noteId);
     } catch (error) {
       goneRef.current = false;
       throw error;
     }
-  }, [noteId]);
+  }, [groupId, noteId]);
 
   return { note, doc, docRef, isLoading, isUnsaved, update, togglePin, remove };
 }

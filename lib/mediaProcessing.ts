@@ -75,8 +75,16 @@ async function saveThumbnail(
   }
 }
 
-/** Reduce la foto a MAX_PHOTO_SIDE, la guarda como JPEG y genera su miniatura. */
-export async function preparePhoto(uri: string): Promise<PreparedMedia> {
+interface PhotoOptions {
+  maxSide?: number;
+  withThumbnail?: boolean;
+}
+
+/** Reduce la foto a `maxSide`, la guarda como JPEG y genera su miniatura. */
+export async function preparePhoto(
+  uri: string,
+  { maxSide = MAX_PHOTO_SIDE, withThumbnail = true }: PhotoOptions = {},
+): Promise<PreparedMedia> {
   if (!canProcessMedia) {
     return { uri, width: null, height: null, thumbnailUri: null };
   }
@@ -90,7 +98,7 @@ export async function preparePhoto(uri: string): Promise<PreparedMedia> {
   try {
     const scale = Math.min(
       1,
-      MAX_PHOTO_SIDE / Math.max(original.width, original.height),
+      maxSide / Math.max(original.width, original.height),
     );
     if (scale < 1) {
       fullContext.resize({
@@ -107,10 +115,12 @@ export async function preparePhoto(uri: string): Promise<PreparedMedia> {
       });
 
       let thumbnailUri: string | null = null;
-      try {
-        thumbnailUri = await saveThumbnail(full, full.width, full.height);
-      } catch {
-        // Sin miniatura la cuadrícula usa la foto entera
+      if (withThumbnail) {
+        try {
+          thumbnailUri = await saveThumbnail(full, full.width, full.height);
+        } catch {
+          // Sin miniatura la cuadrícula usa la foto entera
+        }
       }
 
       return {

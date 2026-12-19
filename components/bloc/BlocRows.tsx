@@ -22,6 +22,7 @@ import {
   formatWeekday,
 } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { IMAGE_CHAR, withoutImages } from "@/lib/richText";
 
 /** Fecha de la fila: la hora si es de hoy o de ayer, el día de la semana o la fecha corta. */
 export function formatNoteDate(dateStr: string): string {
@@ -70,16 +71,18 @@ export function groupNotesByDate(notes: Note[]): NoteSection[] {
 
 /** Primera línea con texto de la nota, o el primer elemento de una lista. */
 export function getContentPreview(content: NoteBlock[]): string {
-  for (const block of content ?? []) {
-    if (block.type === "text" || block.type === "heading") {
-      if (block.value.trim()) return block.value.trim().replace(/\s+/g, " ");
-    }
-    if (block.type === "checklist") {
-      const item = block.items?.find((i) => i.text.trim());
-      if (item) return item.text.trim();
-    }
+  const texts = (content ?? []).flatMap((block) =>
+    block.type === "checklist"
+      ? (block.items ?? []).map((item) => item.text)
+      : [block.value],
+  );
+  for (const text of texts) {
+    const clean = withoutImages(text).trim().replace(/\s+/g, " ");
+    if (clean) return clean;
   }
-  return t("bloc.row.noContent");
+  return texts.some((text) => text.includes(IMAGE_CHAR))
+    ? t("bloc.row.onlyImages")
+    : t("bloc.row.noContent");
 }
 
 /** Elementos marcados de todas las listas de la nota, o null si no tiene listas. */

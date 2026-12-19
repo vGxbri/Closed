@@ -10,31 +10,45 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import {
   EnrichedTextInput,
   EnrichedTextInputInstance,
   OnChangeStateEvent,
+  OnPasteImagesEvent,
+  TextShortcut,
 } from "react-native-enriched-html";
 import { Text, useTheme } from "react-native-paper";
 
+import {
+  colorHex,
+  colorName,
+  createNoteLook,
+  NoteColor,
+} from "@/components/bloc/noteLook";
 import { t } from "@/lib/i18n";
 import {
-  caretAtEnd,
+  insertImages,
   isEmptyDoc,
+  leaveQuote,
   mergeDocs,
   NoteDoc,
   shiftOffset,
-  toggleType,
+  withBlankEnd,
 } from "@/lib/noteDocument";
 import {
+  caretFrom,
   docFromRows,
   flatOffset,
   flatText,
+  LINK_REGEX,
+  linkAt,
   looksSame,
+  NoteTint,
   parseHtml,
   textDistance,
   toHtml,
@@ -50,12 +64,68 @@ const ECHO_TIMEOUT = 1000;
 const SIDE_PADDING = 24;
 const TITLE_SIZE = 28;
 
-export type NoteStyle = "heading" | "check";
+export type NoteParagraph =
+  "text" | "h1" | "h2" | "h3" | "quote" | "check" | "bullet" | "number";
+
+export type NoteLetter = "bold" | "italic" | "underline" | "strike";
+
+/** El formato que hay donde está el cursor. */
+export interface NoteFormat {
+  paragraph: NoteParagraph;
+  isTitle: boolean;
+  letters: Record<NoteLetter, boolean>;
+  /** Los subtítulos ya van en negrita y no se les puede quitar. */
+  isBoldBlocked: boolean;
+  color?: NoteColor;
+  highlight?: NoteColor;
+  link: string | null;
+}
+
+export type PastedImage = OnPasteImagesEvent["images"][number];
 
 export interface NoteInputHandle {
   /** La nota ha cambiado desde fuera: hay que pintarla en el campo. */
   refresh: () => void;
-  toggle: (style: NoteStyle) => void;
+  setParagraph: (paragraph: NoteParagraph) => void;
+  toggleLetter: (letter: NoteLetter) => void;
+  setTint: (tint: NoteTint, color: NoteColor | null) => void;
+  /** Pone imágenes ya subidas donde estaba el cursor. */
+  addImages: (paths: string[]) => void;
+}
+
+// El h1 del campo es el título: los subtítulos empiezan en el h2
+const TOGGLE_PARAGRAPH: Record<
+  Exclude<NoteParagraph, "text">,
+  (input: EnrichedTextInputInstance) => void
+> = {
+  h1: (input) => input.toggleH2(),
+  h2: (input) => input.toggleH3(),
+  h3: (input) => input.toggleH4(),
+  quote: (input) => input.toggleBlockQuote(),
+  check: (input) => input.toggleCheckboxList(false),
+  bullet: (input) => input.toggleUnorderedList(),
+  number: (input) => input.toggleOrderedList(),
+};
+
+const TOGGLE_LETTER: Record<
+  NoteLetter,
+  (input: EnrichedTextInputInstance) => void
+> = {
+  bold: (input) => input.toggleBold(),
+  italic: (input) => input.toggleItalic(),
+  underline: (input) => input.toggleUnderline(),
+  strike: (input) => input.toggleStrikeThrough(),
+};
+
+function paragraphOf(state: OnChangeStateEvent): NoteParagraph {
+  if (state.h2.isActive) return "h1";
+  if (state.h3.isActive) return "h2";
+  if (state.h4.isActive) return "h3";
+  if (state.blockQuote.isActive) return "quote";
+  if (state.checkboxList.isActive) return "check";
+  if (state.unorderedList.isActive) return "bullet";
+  if (state.orderedList.isActive) return "number";
+  return "text";
 }
 
 interface NoteInputProps {
@@ -67,7 +137,8 @@ interface NoteInputProps {
   topInset: number;
   bottomInset: number;
   onChange: (doc: NoteDoc) => void;
-  onStyleChange: (style: NoteStyle | null) => void;
+  onFormatChange: (format: NoteFormat | null) => void;
+  onPasteImages: (images: PastedImage[]) => void;
 }
 
 export function NoteInput({
@@ -79,10 +150,17 @@ export function NoteInput({
   topInset,
   bottomInset,
   onChange,
-  onStyleChange,
+  onFormatChange,
+  onPasteImages,
 }: NoteInputProps) {
   const theme = useTheme();
-  const [initialHtml] = useState(() => toHtml(initialDoc));
+  const { width } = useWindowDimensions();
+  const look = useMemo(
+    () => createNoteLook(theme.dark, width - SIDE_PADDING * 2),
+    [theme.dark, width],
+  );
+  const [initialHtml] = useState(() => toHtml(initialDoc, look));
+  const [isInTitle, setIsInTitle] = useState(true);
 
   const inputRef = useRef<EnrichedTextInputInstance>(null);
   // Lo que hay ahora mismo en el campo, que puede ir por detrás de la nota
@@ -128,7 +206,7 @@ export function NoteInput({
             }
           : { start: caret, end: caret };
 
-      const html = toHtml(after);
+      const html = toHtml(after, look);
       sentRef.current = { before, after };
       shownRef.current = after;
       isCleanRef.current = true;
@@ -145,7 +223,7 @@ export function NoteInput({
         input.setSelection(selection.start, selection.end);
       }
     },
-    [docRef],
+    [docRef, look],
   );
 
   const schedulePush = useCallback(() => {
@@ -153,10 +231,11 @@ export function NoteInput({
     pushTimer.current = null;
     const isOutdated = !looksSame(shownRef.current, docRef.current);
     const isDirty =
-      !isCleanRef.current && toHtml(docRef.current) !== lastCleanedRef.current;
+      !isCleanRef.current &&
+      toHtml(docRef.current, look) !== lastCleanedRef.current;
     if (!isOutdated && !isDirty) return;
     pushTimer.current = setTimeout(() => push(), IDLE_DELAY);
-  }, [docRef, push]);
+  }, [docRef, look, push]);
 
   // La primera línea es siempre el título, y solo ella
   const settle = useCallback(() => {
@@ -176,7 +255,7 @@ export function NoteInput({
 
   const handleHtml = useCallback(
     (html: string) => {
-      const { rows, isClean } = parseHtml(html);
+      const { rows, isClean } = parseHtml(html, look);
       const sent = sentRef.current;
       let base = shownRef.current;
       let isStale = false;
@@ -206,6 +285,16 @@ export function NoteInput({
       }
       if (!looksSame(local, base)) {
         const current = docRef.current;
+        const left =
+          !isStale && looksSame(current, base)
+            ? leaveQuote(base.lines, local.lines)
+            : null;
+        if (left) {
+          const next = { ...local, lines: left.lines };
+          onChange(next);
+          push(flatOffset(next, left.caret));
+          return;
+        }
         onChange(
           looksSame(current, base) ? local : mergeDocs(base, local, current),
         );
@@ -213,49 +302,119 @@ export function NoteInput({
       settle();
       schedulePush();
     },
-    [docRef, onChange, schedulePush, settle],
+    [docRef, look, onChange, push, schedulePush, settle],
   );
 
-  const toggle = useCallback(
-    (style: NoteStyle) => {
-      const { start } = selectionRef.current;
-      const { title } = shownRef.current;
-      if (isFocusedRef.current && start > title.length) {
-        if (style === "heading") inputRef.current?.toggleH2();
-        else inputRef.current?.toggleCheckboxList(false);
-        return;
-      }
-      // Desde el título, o sin estar escribiendo, se sigue al final de la nota
-      const end = caretAtEnd(docRef.current.lines, true);
-      const { lines, caret } = toggleType(end.lines, end.caret, style);
+  // Al final de la nota, en un renglón vacío, para seguir desde el título o sin estar escribiendo
+  const moveToEnd = useCallback(() => {
+    const { lines, caret } = withBlankEnd(docRef.current.lines);
+    const next = { ...docRef.current, lines };
+    if (lines !== docRef.current.lines) onChange(next);
+    push(flatOffset(next, caret));
+  }, [docRef, onChange, push]);
+
+  // El formato solo se aplica al cuerpo: el título va siempre igual
+  const ensureInBody = useCallback(() => {
+    const isInBody =
+      isFocusedRef.current &&
+      selectionRef.current.start > shownRef.current.title.length;
+    if (!isInBody) moveToEnd();
+    return isInBody;
+  }, [moveToEnd]);
+
+  const setParagraph = useCallback(
+    (paragraph: NoteParagraph) => {
+      const isInBody = ensureInBody();
+      const input = inputRef.current;
+      const current =
+        isInBody && styleRef.current ? paragraphOf(styleRef.current) : "text";
+      // En el campo cada tipo se pone y se quita con la misma orden
+      const target = paragraph === "text" ? current : paragraph;
+      if (!input || target === "text") return;
+      TOGGLE_PARAGRAPH[target](input);
+    },
+    [ensureInBody],
+  );
+
+  const toggleLetter = useCallback(
+    (letter: NoteLetter) => {
+      ensureInBody();
+      if (inputRef.current) TOGGLE_LETTER[letter](inputRef.current);
+    },
+    [ensureInBody],
+  );
+
+  const setTint = useCallback(
+    (tint: NoteTint, color: NoteColor | null) => {
+      ensureInBody();
+      const value = color && colorHex(tint, color, theme.dark);
+      inputRef.current?.setStyle(
+        tint === "color"
+          ? { foregroundColor: value }
+          : { backgroundColor: value },
+      );
+    },
+    [ensureInBody, theme.dark],
+  );
+
+  const addImages = useCallback(
+    (paths: string[]) => {
+      const { lines, caret } = insertImages(
+        docRef.current.lines,
+        paths,
+        caretFrom(docRef.current, selectionRef.current.start),
+      );
       const next = { ...docRef.current, lines };
       onChange(next);
       push(flatOffset(next, caret));
-      // Un subtítulo vacío no existe en la nota: se activa en el campo
-      if (style === "heading") inputRef.current?.toggleH2();
     },
     [docRef, onChange, push],
   );
 
-  useImperativeHandle(ref, () => ({ refresh: schedulePush, toggle }), [
-    schedulePush,
-    toggle,
-  ]);
-
-  const handleState = useCallback(
-    (state: OnChangeStateEvent) => {
-      styleRef.current = state;
-      onStyleChange(
-        state.checkboxList.isActive
-          ? "check"
-          : state.h2.isActive
-            ? "heading"
-            : null,
-      );
-      settle();
-    },
-    [onStyleChange, settle],
+  useImperativeHandle(
+    ref,
+    () => ({
+      refresh: schedulePush,
+      setParagraph,
+      toggleLetter,
+      setTint,
+      addImages,
+    }),
+    [schedulePush, setParagraph, toggleLetter, setTint, addImages],
   );
+
+  // Al cambiar entre claro y oscuro, los colores del texto son otros
+  const paintedLookRef = useRef(look);
+  useEffect(() => {
+    if (paintedLookRef.current === look) return;
+    paintedLookRef.current = look;
+    push();
+  }, [look, push]);
+
+  const updateFormat = useCallback(() => {
+    const state = styleRef.current;
+    if (!isFocusedRef.current || !state) {
+      onFormatChange(null);
+      return;
+    }
+    const { start, end } = selectionRef.current;
+    const isTitle = start <= shownRef.current.title.length;
+    setIsInTitle(isTitle);
+    onFormatChange({
+      paragraph: paragraphOf(state),
+      isTitle,
+      letters: {
+        bold: state.bold.isActive,
+        italic: state.italic.isActive,
+        underline: state.underline.isActive,
+        strike: state.strikeThrough.isActive,
+      },
+      isBoldBlocked: state.bold.isBlocking,
+      color: colorName("color", state.customStyle.foregroundColor),
+      highlight: colorName("bg", state.customStyle.backgroundColor),
+      link: start === end ? linkAt(shownRef.current, start) : null,
+    });
+  }, [onFormatChange]);
 
   return (
     <View style={styles.container}>
@@ -271,7 +430,27 @@ export function NoteInput({
         }}
         htmlStyle={{
           h1: { fontSize: TITLE_SIZE, bold: true },
-          h2: { fontSize: 21, bold: true },
+          h2: { fontSize: 24, bold: true },
+          h3: { fontSize: 21, bold: true },
+          h4: { fontSize: 18, bold: true },
+          blockquote: {
+            borderColor: theme.colors.primary,
+            borderWidth: 3,
+            gapWidth: 14,
+            color: theme.colors.onSurfaceVariant,
+          },
+          a: { color: theme.colors.primary, textDecorationLine: "underline" },
+          ul: {
+            bulletColor: theme.colors.onSurfaceVariant,
+            bulletSize: 6,
+            gapWidth: 14,
+            marginLeft: 8,
+          },
+          ol: {
+            markerColor: theme.colors.onSurfaceVariant,
+            gapWidth: 10,
+            marginLeft: 8,
+          },
           ulCheckbox: {
             boxSize: 22,
             gapWidth: 12,
@@ -281,22 +460,29 @@ export function NoteInput({
         }}
         selectionColor={theme.colors.primary}
         cursorColor={theme.colors.primary}
-        linkRegex={null}
-        textShortcuts={NO_SHORTCUTS}
+        linkRegex={LINK_REGEX}
+        textShortcuts={isInTitle ? NO_SHORTCUTS : SHORTCUTS}
         onChangeHtml={({ nativeEvent }) => handleHtml(nativeEvent.value)}
-        onChangeState={({ nativeEvent }) => handleState(nativeEvent)}
+        onChangeState={({ nativeEvent }) => {
+          styleRef.current = nativeEvent;
+          updateFormat();
+          settle();
+        }}
         onChangeSelection={({ nativeEvent: { start, end } }) => {
           selectionRef.current = { start, end };
+          updateFormat();
           settle();
         }}
         onFocus={() => {
           isFocusedRef.current = true;
+          updateFormat();
           settle();
         }}
         onBlur={() => {
           isFocusedRef.current = false;
-          onStyleChange(null);
+          updateFormat();
         }}
+        onPasteImages={({ nativeEvent }) => onPasteImages(nativeEvent.images)}
       />
       {isEmpty && (
         <Text
@@ -316,7 +502,18 @@ export function NoteInput({
 export const isBlankDoc = (doc: NoteDoc) =>
   isEmptyDoc(doc) && doc.lines.length === 0;
 
-const NO_SHORTCUTS: [] = [];
+const NO_SHORTCUTS: TextShortcut[] = [];
+const SHORTCUTS: TextShortcut[] = [
+  { trigger: "- ", style: "unordered_list" },
+  { trigger: "1. ", style: "ordered_list" },
+  { trigger: "[] ", style: "checkbox_list" },
+  { trigger: "# ", style: "h2" },
+  { trigger: "## ", style: "h3" },
+  { trigger: "### ", style: "h4" },
+  { trigger: "> ", style: "blockquote" },
+  { trigger: "**", style: "bold" },
+  { trigger: "~~", style: "strikethrough" },
+];
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
