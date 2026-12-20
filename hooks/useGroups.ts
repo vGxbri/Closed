@@ -168,8 +168,7 @@ export function useJoinGroup() {
     try {
       setIsLoading(true);
       setError(null);
-      const group = await groupsService.joinGroup(inviteCode);
-      return group;
+      return await groupsService.joinGroup(inviteCode);
     } catch (err) {
       setError(err as Error);
       throw err;

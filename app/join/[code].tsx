@@ -23,7 +23,7 @@ import { StepTitle } from "@/components/ui/StepTitle";
 import { useAuth } from "@/hooks";
 import { normalizeInviteCode } from "@/lib/inviteLink";
 import { groupsService } from "@/services";
-import { Group } from "@/types/database";
+import { GroupInvite } from "@/types/database";
 import { getErrorMessage } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 
@@ -40,7 +40,7 @@ export default function JoinGroupScreen() {
   const backgroundRef = useRef(null);
 
   const [state, setState] = useState<JoinState>("loading");
-  const [group, setGroup] = useState<Group | null>(null);
+  const [group, setGroup] = useState<GroupInvite | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [dialogConfig, setDialogConfig] = useState<{
@@ -125,13 +125,13 @@ export default function JoinGroupScreen() {
 
     try {
       setState("joining");
-      const joinedGroup = await groupsService.joinGroup(inviteCode!);
+      const joinedGroupId = await groupsService.joinGroup(inviteCode!);
       setState("success");
 
       setTimeout(() => {
         router.replace({
           pathname: "/(tabs)/groups/group/[id]",
-          params: { id: joinedGroup.id },
+          params: { id: joinedGroupId },
         });
       }, 1500);
     } catch (err) {

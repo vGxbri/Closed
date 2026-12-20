@@ -103,6 +103,12 @@ export interface Group {
   updated_at: string;
 }
 
+/** Lo que puede ver de un grupo quien tiene el código y aún no ha entrado. */
+export type GroupInvite = Pick<
+  Group,
+  "id" | "name" | "description" | "cover_image_url"
+>;
+
 export interface GroupMember {
   id: string;
   group_id: string;
@@ -661,6 +667,14 @@ export interface Database {
     Functions: {
       generate_invite_code: {
         Args: { length?: number };
+        Returns: string;
+      };
+      get_group_invite: {
+        Args: { p_code: string };
+        Returns: GroupInvite[];
+      };
+      join_group: {
+        Args: { p_code: string };
         Returns: string;
       };
     };
