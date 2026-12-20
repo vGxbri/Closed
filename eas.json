@@ -17,7 +17,7 @@
       "ios": {
         "simulator": false
       },
-      "environment": "preview"
+      "environment": "production"
     },
     "production": {
       "environment": "production",
