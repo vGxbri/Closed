@@ -3,11 +3,12 @@
  * Para los vídeos subidos sin miniatura: saca un fotograma en el móvil y lo guarda en memoria.
  */
 
-import { createVideoPlayer, type VideoThumbnail } from "expo-video";
+import { captureVideoFrame } from "@/lib/videoFrame";
+import type { VideoThumbnail } from "expo-video";
 import { useEffect, useState } from "react";
 
 // Un fotograma por vídeo para toda la sesión: la cuadrícula y el visor comparten el mismo
-const cache = new Map<string, VideoThumbnail | null>();
+const cache = new Map<string, VideoThumbnail>();
 const pending = new Map<string, Promise<VideoThumbnail | null>>();
 
 // Cada fotograma descarga el principio del vídeo: como mucho dos a la vez
@@ -30,29 +31,14 @@ const runQueued = <T>(task: () => Promise<T>): Promise<T> =>
     else queue.push(start);
   });
 
-async function generate(url: string): Promise<VideoThumbnail | null> {
-  const player = createVideoPlayer(url);
-  player.muted = true;
-  try {
-    // El primer fotograma a veces es negro: se toma uno un poco después
-    const [frame] = await player.generateThumbnailsAsync(0.5, {
-      maxWidth: 400,
-      maxHeight: 400,
-    });
-    return frame ?? null;
-  } catch {
-    return null;
-  } finally {
-    player.release();
-  }
-}
-
 function loadVideoThumbnail(url: string): Promise<VideoThumbnail | null> {
-  if (cache.has(url)) return Promise.resolve(cache.get(url) ?? null);
+  const cached = cache.get(url);
+  if (cached) return Promise.resolve(cached);
   let promise = pending.get(url);
   if (!promise) {
-    promise = runQueued(() => generate(url)).then((frame) => {
-      cache.set(url, frame);
+    promise = runQueued(() => captureVideoFrame(url, 400)).then((frame) => {
+      // Si falla no se guarda: se reintenta la próxima vez que se vea
+      if (frame) cache.set(url, frame);
       pending.delete(url);
       return frame;
     });

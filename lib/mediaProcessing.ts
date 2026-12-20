@@ -149,16 +149,10 @@ export async function prepareVideo(
     return { uri, width, height, thumbnailUri: null };
   }
 
-  const { createVideoPlayer } = await import("expo-video");
-  const player = createVideoPlayer(uri);
-  player.muted = true;
-
+  // Si algo falla, el vídeo se sube igual, sin miniatura
   try {
-    // El primer fotograma a veces es negro: se toma uno un poco después
-    const [frame] = await player.generateThumbnailsAsync(0.5, {
-      maxWidth: 1080,
-      maxHeight: 1080,
-    });
+    const { captureVideoFrame } = await import("@/lib/videoFrame");
+    const frame = await captureVideoFrame(uri, 1080);
     if (!frame) return { uri, width, height, thumbnailUri: null };
 
     try {
@@ -178,7 +172,5 @@ export async function prepareVideo(
     }
   } catch {
     return { uri, width, height, thumbnailUri: null };
-  } finally {
-    releaseAll(player);
   }
 }
