@@ -349,6 +349,8 @@ export interface CreateEventInput {
   is_all_day?: boolean;
   color?: string;
   participant_ids?: string[];
+  /** Sin participantes ni respuestas, tampoco de quien lo crea. */
+  is_informative?: boolean;
 }
 
 export interface GalleryImageWithUser extends GalleryImage {

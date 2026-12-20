@@ -1,7 +1,7 @@
 /**
  * Crear evento
  * Título, lugar y notas, horario con la rueda de fecha de iOS, color e invitados en
- * bloques agrupados. Se abre como hoja modal, igual que crear gasto.
+ * bloques agrupados. Si es solo informativo no hay invitados ni respuestas. Se abre como hoja modal, igual que crear gasto.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
@@ -188,6 +188,7 @@ export default function CreateEventScreen() {
     () => chosenInvites ?? new Set(otherMembers.map((m) => m.user_id)),
     [chosenInvites, otherMembers],
   );
+  const [isInformative, setIsInformative] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -246,7 +247,8 @@ export default function CreateEventScreen() {
         ends_at: buildEndsAtIso(startDate, endDate, isAllDay),
         is_all_day: isAllDay,
         color,
-        participant_ids: Array.from(invited),
+        participant_ids: isInformative ? [] : Array.from(invited),
+        is_informative: isInformative,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showSnackbar(t("agenda.form.created"), "success");
@@ -268,6 +270,7 @@ export default function CreateEventScreen() {
     isAllDay,
     color,
     invited,
+    isInformative,
     showSnackbar,
     router,
   ]);
@@ -494,67 +497,99 @@ export default function CreateEventScreen() {
               </ListSection>
 
               <ListSection
-                title={t("agenda.form.invited")}
-                footer={inviteFooter}
+                footer={
+                  isInformative ? t("agenda.form.informativeFooter") : undefined
+                }
                 delay={160}
-                action={
-                  otherMembers.length > 1 ? (
-                    <Pressable
-                      onPress={() => {
-                        Haptics.selectionAsync();
-                        setChosenInvites(allInvited ? new Set() : null);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        allInvited
-                          ? t("agenda.form.inviteNone")
-                          : t("agenda.form.inviteAll")
-                      }
-                      hitSlop={12}
-                    >
+              >
+                <View style={styles.switchRow}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={22}
+                    color={theme.colors.onSurfaceVariant}
+                  />
+                  <Text
+                    style={[styles.rowTitle, { color: theme.colors.onSurface }]}
+                  >
+                    {t("agenda.form.informative")}
+                  </Text>
+                  <Switch
+                    value={isInformative}
+                    onValueChange={(value) => {
+                      Keyboard.dismiss();
+                      setIsInformative(value);
+                    }}
+                    trackColor={{ true: theme.colors.primary }}
+                    accessibilityLabel={t("agenda.form.informative")}
+                    accessibilityHint={t("agenda.form.informativeFooter")}
+                  />
+                </View>
+              </ListSection>
+
+              {!isInformative && (
+                <ListSection
+                  title={t("agenda.form.invited")}
+                  footer={inviteFooter}
+                  delay={200}
+                  action={
+                    otherMembers.length > 1 ? (
+                      <Pressable
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setChosenInvites(allInvited ? new Set() : null);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          allInvited
+                            ? t("agenda.form.inviteNone")
+                            : t("agenda.form.inviteAll")
+                        }
+                        hitSlop={12}
+                      >
+                        <Text
+                          style={[
+                            styles.sectionAction,
+                            { color: theme.colors.primary },
+                          ]}
+                        >
+                          {allInvited
+                            ? t("agenda.form.none")
+                            : t("agenda.form.all")}
+                        </Text>
+                      </Pressable>
+                    ) : undefined
+                  }
+                >
+                  {otherMembers.length === 0 ? (
+                    <View style={styles.switchRow}>
+                      <Ionicons
+                        name="people-outline"
+                        size={22}
+                        color={theme.colors.onSurfaceVariant}
+                      />
                       <Text
                         style={[
-                          styles.sectionAction,
-                          { color: theme.colors.primary },
+                          styles.emptyText,
+                          { color: theme.colors.onSurfaceVariant },
                         ]}
                       >
-                        {allInvited
-                          ? t("agenda.form.none")
-                          : t("agenda.form.all")}
+                        {t("agenda.form.noMoreMembers")}
                       </Text>
-                    </Pressable>
-                  ) : undefined
-                }
-              >
-                {otherMembers.length === 0 ? (
-                  <View style={styles.switchRow}>
-                    <Ionicons
-                      name="people-outline"
-                      size={22}
-                      color={theme.colors.onSurfaceVariant}
-                    />
-                    <Text
-                      style={[
-                        styles.emptyText,
-                        { color: theme.colors.onSurfaceVariant },
-                      ]}
-                    >
-                      {t("agenda.form.noMoreMembers")}
-                    </Text>
-                  </View>
-                ) : (
-                  otherMembers.map((member, index) => (
-                    <React.Fragment key={member.user_id}>
-                      {index > 0 && <ListSeparator />}
-                      <InviteRow
-                        member={member}
-                        selected={invited.has(member.user_id)}
-                        onPress={handleToggleInvite}
-                      />
-                    </React.Fragment>
-                  ))
-                )}
-              </ListSection>
+                    </View>
+                  ) : (
+                    otherMembers.map((member, index) => (
+                      <React.Fragment key={member.user_id}>
+                        {index > 0 && <ListSeparator />}
+                        <InviteRow
+                          member={member}
+                          selected={invited.has(member.user_id)}
+                          onPress={handleToggleInvite}
+                        />
+                      </React.Fragment>
+                    ))
+                  )}
+                </ListSection>
+              )}
             </ScrollView>
 
             {/* El botón se queda pegado encima del teclado; lo de arriba se desplaza si no cabe */}

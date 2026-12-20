@@ -52,6 +52,11 @@ export function formatDayTitle(date: Date): string {
   );
 }
 
+/** Evento que solo informa: no tiene participantes, así que nadie tiene que responder. */
+export const isInformativeEvent = (
+  event: Pick<CalendarEventWithDetails, "participants">,
+) => event.participants.length === 0;
+
 /** Nombre del día para lectores de pantalla: «lunes 5 de diciembre». */
 export function formatDayForReader(date: Date): string {
   return formatDate(date, { weekday: "long", day: "numeric", month: "long" });
@@ -158,7 +163,7 @@ interface EventRowProps {
   onPress: (event: CalendarEventWithDetails) => void;
 }
 
-// Fila de evento: ficha con su color, título y, debajo, hora, lugar y quién va
+// Fila de evento: ficha con su color, título y, debajo, hora, lugar y cuántos van
 export const EventRow = React.memo<EventRowProps>(({ event, onPress }) => {
   const theme = useTheme();
 
@@ -168,9 +173,9 @@ export const EventRow = React.memo<EventRowProps>(({ event, onPress }) => {
   const meta = [
     getEventScheduleCompact(event),
     event.location,
-    event.participants.length > 0
-      ? t("agenda.goingCount", { count: going })
-      : null,
+    isInformativeEvent(event)
+      ? t("agenda.informative")
+      : t("agenda.goingCount", { count: going }),
   ]
     .filter(Boolean)
     .join(" · ");

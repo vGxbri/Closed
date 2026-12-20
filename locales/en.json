@@ -835,6 +835,7 @@
     "goingCount_one": "{{count}} going",
     "goingCount_other": "{{count}} going",
     "openEvent": "Opens the event",
+    "informative": "For info",
     "event": {
       "goingOf_one": "{{count}} of {{total}} going",
       "goingOf_other": "{{count}} of {{total}} going",
@@ -847,6 +848,7 @@
       "notFound": "Event not found",
       "maybeDeleted": "It may have been deleted.",
       "label": "Event",
+      "informativeLabel": "Info event",
       "whenWhere": "When and where",
       "date": "Date",
       "time": "Time",
@@ -854,7 +856,6 @@
       "notes": "Notes",
       "notReplied": "You haven't replied yet.",
       "participants": "Participants",
-      "nobodyInvited": "Nobody invited yet",
       "options": "Event options",
       "createdBy": "Created by {{name}}",
       "areYouGoing": "Are you going?"
@@ -880,7 +881,9 @@
       "all": "All",
       "noMoreMembers": "No more members",
       "placePlaceholder": "Place (optional)",
-      "notesPlaceholder": "Notes (optional)"
+      "notesPlaceholder": "Notes (optional)",
+      "informative": "Info only",
+      "informativeFooter": "The whole group will see it in the calendar, with no guests or replies."
     }
   },
   "colors": {

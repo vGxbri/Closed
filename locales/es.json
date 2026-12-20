@@ -835,6 +835,7 @@
     "goingCount_one": "{{count}} va",
     "goingCount_other": "{{count}} van",
     "openEvent": "Abre el evento",
+    "informative": "Informativo",
     "event": {
       "goingOf_one": "{{count}} va de {{total}}",
       "goingOf_other": "{{count}} van de {{total}}",
@@ -847,6 +848,7 @@
       "notFound": "Evento no encontrado",
       "maybeDeleted": "Puede que lo hayan eliminado.",
       "label": "Evento",
+      "informativeLabel": "Evento informativo",
       "whenWhere": "Cuándo y dónde",
       "date": "Fecha",
       "time": "Hora",
@@ -854,7 +856,6 @@
       "notes": "Notas",
       "notReplied": "Aún no has respondido.",
       "participants": "Participantes",
-      "nobodyInvited": "Nadie invitado todavía",
       "options": "Opciones del evento",
       "createdBy": "Creado por {{name}}",
       "areYouGoing": "¿Vas?"
@@ -880,7 +881,9 @@
       "all": "Todos",
       "noMoreMembers": "Sin más miembros",
       "placePlaceholder": "Lugar (opcional)",
-      "notesPlaceholder": "Notas (opcional)"
+      "notesPlaceholder": "Notas (opcional)",
+      "informative": "Solo informativo",
+      "informativeFooter": "Todo el grupo lo verá en la agenda, sin invitados ni respuestas."
     }
   },
   "colors": {

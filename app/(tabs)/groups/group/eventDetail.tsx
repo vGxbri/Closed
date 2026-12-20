@@ -1,7 +1,8 @@
 /**
  * Detalle de evento
  * Tarjeta con el título y el color del evento, cuándo y dónde, notas, la respuesta propia
- * y los participantes en bloques agrupados. Quien lo creó o un administrador puede borrarlo.
+ * y los participantes en bloques agrupados; los informativos no llevan respuesta ni
+ * participantes. Quien lo creó o un administrador puede borrarlo.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { BlurTargetView } from "expo-blur";
@@ -16,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   AgendaInfoRow,
+  isInformativeEvent,
   ParticipantRow,
   RSVP_CHOICES,
   sortParticipants,
@@ -207,7 +209,9 @@ export default function EventDetailScreen() {
                   { color: theme.colors.onSurfaceVariant },
                 ]}
               >
-                {t("agenda.event.label")}
+                {isInformativeEvent(event)
+                  ? t("agenda.event.informativeLabel")
+                  : t("agenda.event.label")}
               </Text>
             </View>
             <Text
@@ -339,20 +343,16 @@ export default function EventDetailScreen() {
           </Animated.View>
         )}
 
-        <ListSection
-          title={t("agenda.event.participants")}
-          aside={
-            participants.length > 0
-              ? t("agenda.event.goingOf", {
-                  count: goingCount,
-                  total: participants.length,
-                })
-              : undefined
-          }
-          delay={180}
-        >
-          {participants.length > 0 ? (
-            participants.map((participant, index) => (
+        {!isInformativeEvent(event) && (
+          <ListSection
+            title={t("agenda.event.participants")}
+            aside={t("agenda.event.goingOf", {
+              count: goingCount,
+              total: participants.length,
+            })}
+            delay={180}
+          >
+            {participants.map((participant, index) => (
               <React.Fragment key={participant.id}>
                 {index > 0 && <ListSeparator />}
                 <ParticipantRow
@@ -362,25 +362,9 @@ export default function EventDetailScreen() {
                   rsvp={rsvpStyles[participant.status]}
                 />
               </React.Fragment>
-            ))
-          ) : (
-            <View style={styles.emptyRow}>
-              <Ionicons
-                name="people-outline"
-                size={22}
-                color={theme.colors.onSurfaceVariant}
-              />
-              <Text
-                style={[
-                  styles.emptyText,
-                  { color: theme.colors.onSurfaceVariant },
-                ]}
-              >
-                {t("agenda.event.nobodyInvited")}
-              </Text>
-            </View>
-          )}
-        </ListSection>
+            ))}
+          </ListSection>
+        )}
       </>
     );
   };
@@ -522,20 +506,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: 8,
     marginHorizontal: 6,
-  },
-
-  emptyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    minHeight: 52,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  emptyText: {
-    flex: 1,
-    fontFamily: "Archivo-Regular",
-    fontSize: 16,
   },
 
   skeletonSummary: {

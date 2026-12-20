@@ -142,6 +142,9 @@ class EventsService {
 
     if (error) throw error;
 
+    // Un evento informativo es el que no tiene participantes, ni siquiera quien lo crea
+    if (input.is_informative) return data as CalendarEvent;
+
     // Excluir al creador de participantes para evitar clave duplicada
     if (input.participant_ids && input.participant_ids.length > 0) {
       const otherParticipantIds = input.participant_ids.filter(
