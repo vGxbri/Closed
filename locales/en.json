@@ -559,7 +559,6 @@
     "deleteSelectionConfirm_other": "Are you sure you want to delete {{count}} files? This action can't be undone.",
     "sharedCount_one": "{{count}} shared file",
     "sharedCount_other": "{{count}} shared files",
-    "uploadingProgress": "Uploading {{current}} of {{total}}…",
     "longPressToSelect": "Press and hold to select",
     "storage": "Storage",
     "loadFailed": "Couldn't load the gallery",
@@ -804,6 +803,9 @@
       "title": "Couldn't connect",
       "message": "Check your internet connection and try again."
     }
+  },
+  "uploads": {
+    "progress": "Uploading {{current}} of {{total}}…"
   },
   "agenda": {
     "withEvents": "with events",

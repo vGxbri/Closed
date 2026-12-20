@@ -34,6 +34,7 @@ export async function uploadNoteImage(
   groupId: string,
   noteId: string,
   image: { uri: string; width: number; height: number },
+  onProgress?: (fraction: number) => void,
 ): Promise<string> {
   const photo = await preparePhoto(image.uri, {
     maxSide: MAX_SIDE,
@@ -48,6 +49,7 @@ export async function uploadNoteImage(
     folder: folderOf(groupId, noteId),
     uri: photo.uri,
     fileName: `${name}_${width}x${height}.${extension}`,
+    onProgress,
   });
   return storagePath;
 }

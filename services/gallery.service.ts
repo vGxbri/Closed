@@ -14,6 +14,7 @@ import {
   prepareVideo,
 } from "../lib/mediaProcessing";
 import { deleteMediaFromStorage, uploadMediaToStorage } from "../lib/storage";
+import { trackUploads } from "../lib/uploadProgress";
 import { GalleryImage, GalleryImageWithUser } from "../types/database";
 
 function mapGalleryImageWithGroupUploader(
@@ -146,6 +147,7 @@ export const galleryService = {
     groupId: string,
     asset: GalleryUploadAsset,
     caption?: string,
+    onProgress?: (fraction: number) => void,
   ): Promise<GalleryImage> {
     const {
       data: { user },
@@ -180,6 +182,7 @@ export const galleryService = {
       folder: groupId,
       uri: prepared.uri,
       fileName: `${baseName}.${finalExtension}`,
+      onProgress,
     });
 
     let thumbnailUrl: string | null = null;
@@ -227,19 +230,21 @@ export const galleryService = {
     return data as GalleryImage;
   },
 
-  /** Sube de una en una e informa del avance tras cada archivo. */
+  /** Sube de una en una, con el avance en el indicador global. */
   async uploadMultipleMedia(
     groupId: string,
     assets: GalleryUploadAsset[],
-    onProgress?: (done: number, total: number) => void,
   ): Promise<GalleryImage[]> {
-    const results: GalleryImage[] = [];
-    for (const asset of assets) {
-      const image = await this.uploadMedia(groupId, asset);
-      results.push(image);
-      onProgress?.(results.length, assets.length);
-    }
-    return results;
+    return trackUploads(assets.length, async ({ onProgress, onFileDone }) => {
+      const results: GalleryImage[] = [];
+      for (const asset of assets) {
+        results.push(
+          await this.uploadMedia(groupId, asset, undefined, onProgress),
+        );
+        onFileDone();
+      }
+      return results;
+    });
   },
 
   async getStorageUsed(groupId: string): Promise<number> {

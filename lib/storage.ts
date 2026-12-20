@@ -6,6 +6,7 @@
 import { Platform } from 'react-native';
 import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../lib/supabase';
 import { t } from '@/lib/i18n';
+import { trackUploads } from '@/lib/uploadProgress';
 
 export class StorageError extends Error {
   code: string;
@@ -28,11 +29,13 @@ interface UploadOptions {
   uri: string;
   fileName?: string;
   contentType?: string;
+  /** Parte del archivo ya enviada, de 0 a 1. */
+  onProgress?: (fraction: number) => void;
 }
 
 /** Optimizado para archivos grandes (vídeos) y evitar OOM en nativo. */
 export async function uploadMediaToStorage(options: UploadOptions): Promise<UploadResult> {
-  const { bucket, folder, uri, fileName, contentType: contentTypeOverride } = options;
+  const { bucket, folder, uri, fileName, contentType: contentTypeOverride, onProgress } = options;
 
   const FileSystem = await import('expo-file-system/legacy');
 
@@ -81,15 +84,28 @@ export async function uploadMediaToStorage(options: UploadOptions): Promise<Uplo
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token || SUPABASE_PUBLISHABLE_KEY;
 
-    const result = await FileSystem.uploadAsync(uploadUrl, uri, {
-      httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      headers: {
-        'apikey': SUPABASE_PUBLISHABLE_KEY,
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': contentType,
+    const task = FileSystem.createUploadTask(
+      uploadUrl,
+      uri,
+      {
+        httpMethod: 'POST',
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+        headers: {
+          'apikey': SUPABASE_PUBLISHABLE_KEY,
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': contentType,
+        },
       },
-    });
+      ({ totalBytesSent, totalBytesExpectedToSend }) => {
+        if (totalBytesExpectedToSend > 0) {
+          onProgress?.(totalBytesSent / totalBytesExpectedToSend);
+        }
+      },
+    );
+    const result = await task.uploadAsync();
+    if (!result) {
+      throw new StorageError(t('errors.storage.uploadFailed'), 'UPLOAD_FAILED');
+    }
 
     if (result.status < 200 || result.status >= 300) {
       let errorMessage = t('errors.storage.uploadFailed');
@@ -124,6 +140,12 @@ export async function uploadMediaToStorage(options: UploadOptions): Promise<Uplo
     fileSize,
   };
 }
+
+/** Sube un solo archivo enseñando el progreso en el indicador global. */
+export const uploadMediaWithProgress = (
+  options: Omit<UploadOptions, 'onProgress'>,
+): Promise<UploadResult> =>
+  trackUploads(1, ({ onProgress }) => uploadMediaToStorage({ ...options, onProgress }));
 
 export async function deleteMediaFromStorage(
   bucket: string,

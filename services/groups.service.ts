@@ -4,6 +4,7 @@
  */
 
 import { mapGroupMemberWithProfile } from "../lib/memberProfile";
+import { uploadMediaWithProgress } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import {
   CreateGroupInput,
@@ -188,30 +189,22 @@ export const groupsService = {
   },
 
   async uploadGroupCover(groupId: string, uri: string): Promise<string> {
-    const { decode } = await import("base64-arraybuffer");
-    const FileSystem = await import("expo-file-system/legacy");
-
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) throw new Error("Not authenticated");
 
     const fileExt = uri.split(".").pop()?.toLowerCase() || "jpg";
-    const fileName = `${groupId}/${Date.now()}.${fileExt}`;
     const contentType = fileExt === "png" ? "image/png" : "image/jpeg";
 
-    const base64 = await FileSystem.readAsStringAsync(uri, {
-      encoding: "base64",
+    const { publicUrl } = await uploadMediaWithProgress({
+      bucket: "groups",
+      folder: groupId,
+      uri,
+      fileName: `${Date.now()}.${fileExt}`,
+      contentType,
     });
-
-    const { error } = await supabase.storage
-      .from("groups")
-      .upload(fileName, decode(base64), { contentType, upsert: true });
-
-    if (error) throw error;
-
-    const { data } = supabase.storage.from("groups").getPublicUrl(fileName);
-    return data.publicUrl;
+    return publicUrl;
   },
 
   async deleteGroup(groupId: string): Promise<void> {
@@ -389,29 +382,21 @@ export const groupsService = {
   },
 
   async uploadMemberAvatar(groupId: string, uri: string): Promise<string> {
-    const { decode } = await import("base64-arraybuffer");
-    const FileSystem = await import("expo-file-system/legacy");
-
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) throw new Error("Not authenticated");
 
     const fileExt = uri.split(".").pop()?.toLowerCase() || "jpg";
-    const fileName = `${groupId}/avatars/${user.id}_${Date.now()}.${fileExt}`;
     const contentType = fileExt === "png" ? "image/png" : "image/jpeg";
 
-    const base64 = await FileSystem.readAsStringAsync(uri, {
-      encoding: "base64",
+    const { publicUrl } = await uploadMediaWithProgress({
+      bucket: "groups",
+      folder: `${groupId}/avatars`,
+      uri,
+      fileName: `${user.id}_${Date.now()}.${fileExt}`,
+      contentType,
     });
-
-    const { error } = await supabase.storage
-      .from("groups")
-      .upload(fileName, decode(base64), { contentType, upsert: true });
-
-    if (error) throw error;
-
-    const { data } = supabase.storage.from("groups").getPublicUrl(fileName);
-    return data.publicUrl;
+    return publicUrl;
   },
 };

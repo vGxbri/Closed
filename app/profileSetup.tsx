@@ -3,7 +3,6 @@
  * Pantalla inicial donde el usuario completa nombre y avatar antes de acceder a sus grupos.
  */
 import { Ionicons } from "@expo/vector-icons";
-import { decode } from "base64-arraybuffer";
 import { BlurTargetView } from "expo-blur";
 import {
   GlassView,
@@ -35,9 +34,9 @@ import { KeyboardFooter } from "@/components/ui/KeyboardFooter";
 import { StepTitle } from "@/components/ui/StepTitle";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/lib/supabase";
 import { getErrorMessage } from "@/lib/errors";
 import { t } from "@/lib/i18n";
+import { authService } from "@/services/auth.service";
 
 const AVATAR_SIZE = 132;
 
@@ -86,33 +85,24 @@ export default function ProfileSetup() {
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.5,
-      base64: true,
     });
 
-    if (!result.canceled && result.assets && result.assets[0].base64) {
-      setImage(`data:image/jpeg;base64,${result.assets[0].base64}`);
-      uploadImage(result.assets[0].base64);
+    if (!result.canceled && result.assets[0]) {
+      setImage(result.assets[0].uri);
+      uploadImage(result.assets[0].uri);
     }
   };
 
-  const uploadImage = async (base64Data: string) => {
+  const uploadImage = async (uri: string) => {
+    const previousImage = image;
     try {
       if (!user?.id) return;
       setIsUploading(true);
 
-      const filePath = `${user.id}/${Date.now()}.jpg`;
-      const { error } = await supabase.storage
-        .from("avatars")
-        .upload(filePath, decode(base64Data), {
-          contentType: "image/jpeg",
-          upsert: true,
-        });
-
-      if (error) throw error;
-
-      const { data } = supabase.storage.from("avatars").getPublicUrl(filePath);
-      setImage(data.publicUrl);
+      setImage(await authService.uploadAvatar(uri));
     } catch (error) {
+      // Sin subir no sirve: la ruta de la foto solo existe en este móvil
+      setImage(previousImage);
       showDialog(t("profileSetup.uploadFailed"), getErrorMessage(error));
     } finally {
       setIsUploading(false);

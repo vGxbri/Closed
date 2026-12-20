@@ -6,7 +6,7 @@
 import { t } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { preparePhoto } from "../lib/mediaProcessing";
-import { uploadMediaToStorage } from "../lib/storage";
+import { uploadMediaToStorage, uploadMediaWithProgress } from "../lib/storage";
 import { groupsService } from "./groups.service";
 import {
   FlashbackParty,
@@ -323,7 +323,7 @@ class FlashbackService {
       prepared = { uri: photoUri, thumbnailUri: null };
     }
 
-    const result = await uploadMediaToStorage({
+    const result = await uploadMediaWithProgress({
       bucket: BUCKET,
       folder: `flashback/${partyId}`,
       uri: prepared.uri,

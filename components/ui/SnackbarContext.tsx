@@ -13,6 +13,8 @@ import { Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 
+import { UploadIndicator } from '@/components/ui/UploadIndicator';
+
 const HEADER_HEIGHT = 56;
 
 // En iOS el aviso se pinta sobre toda la ventana: si no, queda por debajo de las pantallas modales nativas
@@ -81,6 +83,7 @@ export const SnackbarProvider: React.FC<SnackbarProviderProps> = ({ children }) 
   const isProfile = inTabs && segments[1] === 'profile';
 
   const hasHeader = inTabs && !isProfile && !isHomeIndex;
+  const top = insets.top + (hasHeader ? HEADER_HEIGHT : 0) + 8;
 
   const showSnackbar = useCallback((msg: string, snackType: 'success' | 'error' | 'info' = 'info') => {
     if (hideTimeoutRef.current) {
@@ -148,6 +151,7 @@ export const SnackbarProvider: React.FC<SnackbarProviderProps> = ({ children }) 
   return (
     <SnackbarContext.Provider value={{ showSnackbar }}>
       {children}
+      <UploadIndicator top={top} hidden={visible} />
       {visible && (
         <Host>
         <Animated.View
@@ -155,7 +159,7 @@ export const SnackbarProvider: React.FC<SnackbarProviderProps> = ({ children }) 
           style={[
             styles.container,
             {
-              top: insets.top + (hasHeader ? HEADER_HEIGHT : 0) + 8,
+              top,
               transform: [{ translateY }],
             },
             !glassAvailable && { opacity },

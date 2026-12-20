@@ -81,6 +81,13 @@ export const formatBytes = (bytes: number): string => {
   return `${number(bytes / (1024 * 1024 * 1024), 2)} GB`;
 };
 
+/** Porcentaje sin decimales a partir de una parte de 1: "43 %" / "43%". */
+export const formatPercent = (fraction: number) =>
+  new Intl.NumberFormat(getFormatLocale(), {
+    style: "percent",
+    maximumFractionDigits: 0,
+  }).format(fraction);
+
 // En iOS no se puede usar `formatToParts` de Intl.NumberFormat: Hermes no lo implementa
 // y cierra la app sin lanzar un error. Se mira el texto ya formateado.
 

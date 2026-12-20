@@ -3,9 +3,8 @@
  * CRUD, nominaciones y votaciones de premios grupales vía Supabase.
  */
 
-import { decode } from 'base64-arraybuffer';
-import * as FileSystem from 'expo-file-system/legacy';
 import { resolveMemberProfileForGroup } from '../lib/memberProfile';
+import { uploadMediaWithProgress } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import {
   Award,
@@ -418,8 +417,6 @@ export const awardsService = {
 
   async uploadNomineeMedia(awardId: string, uri: string, mimeType?: string, originalFileName?: string): Promise<string> {
     const fileExt = originalFileName ? originalFileName.split('.').pop()?.toLowerCase() || 'bin' : uri.split('.').pop()?.toLowerCase() || 'bin';
-    const fileName = `${awardId}/${Date.now()}.${fileExt}`;
-    const filePath = `${fileName}`;
 
     let contentType = mimeType;
     // Inferir MIME desde extensión si falta o es octet-stream (común en Android)
@@ -436,23 +433,15 @@ export const awardsService = {
        else contentType = 'application/octet-stream';
     }
 
-    const base64 = await FileSystem.readAsStringAsync(uri, {
-      encoding: 'base64',
+    const { publicUrl } = await uploadMediaWithProgress({
+      bucket: 'awards',
+      folder: awardId,
+      uri,
+      fileName: `${Date.now()}.${fileExt}`,
+      contentType,
     });
 
-    const { error } = await supabase.storage
-      .from('awards')
-      .upload(filePath, decode(base64), {
-        contentType,
-      });
-
-    if (error) throw error;
-
-    const { data } = supabase.storage
-      .from('awards')
-      .getPublicUrl(filePath);
-
-    return data.publicUrl;
+    return publicUrl;
   },
 
   async getAwardCounts(groupId: string): Promise<{ total: number; voting: number; draft: number; completed: number }> {

@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '../lib/supabase';
-import { uploadMediaToStorage, deleteMediaFromStorage } from '../lib/storage';
+import { uploadMediaWithProgress, deleteMediaFromStorage } from '../lib/storage';
 import {
   BucketListItem,
   CreateBucketListItemInput,
@@ -150,7 +150,7 @@ class BucketListService {
   }
 
   async uploadItemImage(groupId: string, uri: string): Promise<string> {
-    const result = await uploadMediaToStorage({
+    const result = await uploadMediaWithProgress({
       bucket: BUCKET,
       folder: groupId,
       uri,

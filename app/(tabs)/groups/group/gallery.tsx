@@ -81,6 +81,7 @@ import { useAuth, useGroup } from "@/hooks";
 import { useVideoThumbnail } from "@/hooks/useVideoThumbnail";
 import { canProcessMedia } from "@/lib/mediaProcessing";
 import { isCached, readCache, writeCache } from "@/lib/queryCache";
+import { useIsUploading } from "@/lib/uploadProgress";
 import { GALLERY_PAGE_SIZE, galleryService } from "@/services/gallery.service";
 import { GalleryImageWithUser } from "@/types/database";
 import { getErrorMessage } from "@/lib/errors";
@@ -1341,10 +1342,6 @@ export default function GalleryScreen() {
   const [isLoading, setIsLoading] = useState(() => !isCached(cacheKey));
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
-  const [uploadProgress, setUploadProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(() =>
     cached ? cached.images.length >= GALLERY_PAGE_SIZE : true,
@@ -1473,6 +1470,36 @@ export default function GalleryScreen() {
     }, [fetchImages]),
   );
 
+  // Al acabar una subida se añaden los archivos nuevos arriba, sin mover lo que se está
+  // viendo. También tras un fallo, porque algunos llegaron a subirse, y aunque la subida
+  // empezara antes de salir y volver a entrar. Con el visor abierto se espera a cerrarlo.
+  const isUploading = useIsUploading();
+  const hasNewUploadsRef = useRef(false);
+  useEffect(() => {
+    if (isUploading) {
+      hasNewUploadsRef.current = true;
+      return;
+    }
+    if (!id || !hasNewUploadsRef.current || viewerVisible) return;
+    hasNewUploadsRef.current = false;
+
+    Promise.all([
+      galleryService.getGroupImages(id, 0),
+      galleryService.getStorageUsed(id),
+      galleryService.getImageCount(id),
+    ])
+      .then(([latest, used, count]) => {
+        setImages((prev) => {
+          const known = new Set(prev.map((img) => img.id));
+          return [...latest.filter((img) => !known.has(img.id)), ...prev];
+        });
+        setStorageUsed(used);
+        setTotalCount(count);
+      })
+      // Saldrán al volver a entrar en la galería
+      .catch(() => {});
+  }, [isUploading, viewerVisible, id]);
+
   const loadMore = useCallback(async () => {
     if (!hasMore || isLoading || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
@@ -1487,7 +1514,6 @@ export default function GalleryScreen() {
       showSnackbar(t("gallery.onlyAdminsUpload"), "info");
       return;
     }
-    let uploaded = false;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images", "videos"],
@@ -1506,12 +1532,7 @@ export default function GalleryScreen() {
         height: a.height,
       }));
 
-      setUploadProgress({ done: 0, total: assets.length });
-      uploaded = true;
-
-      await galleryService.uploadMultipleMedia(id as string, assets, (done) =>
-        setUploadProgress({ done, total: assets.length }),
-      );
+      await galleryService.uploadMultipleMedia(id as string, assets);
 
       showSnackbar(
         t("gallery.uploadedCount", { count: assets.length }),
@@ -1519,12 +1540,8 @@ export default function GalleryScreen() {
       );
     } catch (error: any) {
       showSnackbar(getErrorMessage(error, t("gallery.uploadFailed")), "error");
-    } finally {
-      setUploadProgress(null);
-      // También tras un fallo: los que llegaron a subirse ya están en el grupo
-      if (uploaded) await fetchImages(0, false);
     }
-  }, [id, showSnackbar, fetchImages, canUploadGallery]);
+  }, [id, showSnackbar, canUploadGallery]);
 
   const removeFromList = useCallback((removed: GalleryImageWithUser[]) => {
     const ids = new Set(removed.map((img) => img.id));
@@ -1935,37 +1952,6 @@ export default function GalleryScreen() {
             />
           </Animated.View>
         )}
-
-        {uploadProgress && (
-          <View style={styles.uploadOverlay}>
-            <SquircleView
-              style={[
-                styles.uploadOverlayCard,
-                { backgroundColor: theme.colors.surface },
-              ]}
-              cornerSmoothing={1}
-            >
-              <ActivityIndicator size="large" color={theme.colors.primary} />
-              <Text
-                accessibilityLiveRegion="polite"
-                style={[
-                  styles.uploadOverlayText,
-                  { color: theme.colors.onSurface },
-                ]}
-              >
-                {uploadProgress.total > 1
-                  ? t("gallery.uploadingProgress", {
-                      current: Math.min(
-                        uploadProgress.done + 1,
-                        uploadProgress.total,
-                      ),
-                      total: uploadProgress.total,
-                    })
-                  : t("common.uploadingEllipsis")}
-              </Text>
-            </SquircleView>
-          </View>
-        )}
       </BlurTargetView>
 
       {viewerVisible && (
@@ -2161,22 +2147,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   emptyButton: { alignSelf: "stretch" },
-
-  uploadOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 100,
-  },
-  uploadOverlayCard: {
-    paddingHorizontal: 36,
-    paddingVertical: 28,
-    borderRadius: 22,
-    alignItems: "center",
-    gap: 14,
-  },
-  uploadOverlayText: { fontFamily: "Archivo-SemiBold", fontSize: 15 },
 
   viewer: { zIndex: 1000, elevation: 100 },
   viewerBackdrop: { backgroundColor: "#000000" },

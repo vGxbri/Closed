@@ -559,7 +559,6 @@
     "deleteSelectionConfirm_other": "¿Seguro que quieres eliminar {{count}} archivos? Esta acción no se puede deshacer.",
     "sharedCount_one": "{{count}} archivo compartido",
     "sharedCount_other": "{{count}} archivos compartidos",
-    "uploadingProgress": "Subiendo {{current}} de {{total}}…",
     "longPressToSelect": "Mantén pulsado para seleccionar",
     "storage": "Almacenamiento",
     "loadFailed": "Error al cargar la galería",
@@ -804,6 +803,9 @@
       "title": "No se ha podido conectar",
       "message": "Comprueba tu conexión a internet y vuelve a intentarlo."
     }
+  },
+  "uploads": {
+    "progress": "Subiendo {{current}} de {{total}}…"
   },
   "agenda": {
     "withEvents": "con eventos",

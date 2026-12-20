@@ -42,6 +42,7 @@ import { useNoteDocument } from "@/hooks/useNoteDocument";
 import { t } from "@/lib/i18n";
 import { toPlainText } from "@/lib/noteDocument";
 import { uploadNoteImage } from "@/lib/noteImages";
+import { trackUploads } from "@/lib/uploadProgress";
 
 export default function NoteEditorScreen() {
   const {
@@ -100,9 +101,15 @@ export default function NoteEditorScreen() {
       setIsUploading(true);
       const paths: string[] = [];
       try {
-        for (const image of images) {
-          paths.push(await uploadNoteImage(id, noteId, image));
-        }
+        await trackUploads(
+          images.length,
+          async ({ onProgress, onFileDone }) => {
+            for (const image of images) {
+              paths.push(await uploadNoteImage(id, noteId, image, onProgress));
+              onFileDone();
+            }
+          },
+        );
       } catch {
         showSnackbar(t("bloc.editor.uploadFailed"), "error");
       }

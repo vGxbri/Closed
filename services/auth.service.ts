@@ -3,6 +3,7 @@
  * Registro, sesión y perfil de usuario en Closed mediante Supabase Auth.
  */
 
+import { uploadMediaWithProgress } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import { Profile } from "../types/database";
 import { t } from "@/lib/i18n";
@@ -112,28 +113,20 @@ export const authService = {
   },
 
   async uploadAvatar(uri: string): Promise<string> {
-    const { decode } = await import("base64-arraybuffer");
-    const FileSystem = await import("expo-file-system/legacy");
-
     const user = await this.getCurrentUser();
     if (!user) throw new Error("Not authenticated");
 
     const fileExt = uri.split(".").pop()?.toLowerCase() || "jpg";
-    const fileName = `${user.id}/${Date.now()}.${fileExt}`;
     const contentType = fileExt === "png" ? "image/png" : "image/jpeg";
 
-    const base64 = await FileSystem.readAsStringAsync(uri, {
-      encoding: "base64",
+    const { publicUrl } = await uploadMediaWithProgress({
+      bucket: "avatars",
+      folder: user.id,
+      uri,
+      fileName: `${Date.now()}.${fileExt}`,
+      contentType,
     });
-
-    const { error } = await supabase.storage
-      .from("avatars")
-      .upload(fileName, decode(base64), { contentType, upsert: true });
-
-    if (error) throw error;
-
-    const { data } = supabase.storage.from("avatars").getPublicUrl(fileName);
-    return data.publicUrl;
+    return publicUrl;
   },
 
   async resetPassword(email: string) {
