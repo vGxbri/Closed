@@ -451,18 +451,19 @@ export default function CreateEventScreen() {
 
               <ListSection title={t("agenda.form.color")} delay={120}>
                 <View style={styles.colorRow} accessibilityRole="radiogroup">
-                  {COLORS.map((option) => {
-                    const selected = color === option.value;
+                  {/* Un `.value` dentro del estilo haría saltar el aviso de Reanimated */}
+                  {COLORS.map(({ key, value: optionColor }) => {
+                    const selected = color === optionColor;
                     return (
                       <Pressable
-                        key={option.value}
+                        key={optionColor}
                         onPress={() => {
                           if (selected) return;
                           Haptics.selectionAsync();
-                          setColor(option.value);
+                          setColor(optionColor);
                         }}
                         accessibilityRole="radio"
-                        accessibilityLabel={t(`colors.${option.key}`)}
+                        accessibilityLabel={t(`colors.${key}`)}
                         accessibilityState={{ checked: selected }}
                         style={styles.colorSlot}
                       >
@@ -471,7 +472,7 @@ export default function CreateEventScreen() {
                             styles.colorRing,
                             {
                               borderColor: selected
-                                ? option.value
+                                ? optionColor
                                 : "transparent",
                             },
                           ]}
@@ -479,7 +480,7 @@ export default function CreateEventScreen() {
                           <View
                             style={[
                               styles.colorDot,
-                              { backgroundColor: option.value },
+                              { backgroundColor: optionColor },
                             ]}
                           >
                             {selected && (
