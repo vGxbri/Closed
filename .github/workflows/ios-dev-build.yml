@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Imagen con Xcode 27: App Store Connect exige el SDK de iOS 27 desde abril de 2027.
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
