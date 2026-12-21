@@ -4,8 +4,9 @@ App de grupos de amigos hecha con Expo Router y React Native. Responde siempre e
 
 ## Entorno
 
-- Expo SDK 57, React Native 0.86, expo-router 57, Reanimated 4.5, TypeScript 6, pnpm, Supabase.
-- expo-router 57 no usa `@react-navigation`: se importa de `expo-router/react-navigation`, `expo-router/js-tabs` y `expo-router/unstable-native-tabs`.
+- Expo SDK 58, React Native 0.88, expo-router 58, Reanimated 4.7, Gesture Handler 3, TypeScript 6, pnpm, Supabase. Se compila con Xcode 27 (SDK de iOS 27, obligatorio en App Store Connect desde abril de 2027).
+- expo-router 58 no usa `@react-navigation`: se importa de `expo-router/react-navigation`, `expo-router/js-tabs` y `expo-router/native-tabs`.
+- React Native 0.88: las refs se tipan con los tipos de instancia (`TextInputInstance`, `ScrollViewInstance`, `HostInstance` para `View`), no con el componente.
 - Se desarrolla en Windows, sin Mac y con Apple ID gratuito. Dispositivo de pruebas: iPhone 15 Pro, iOS 27, modo oscuro. Android está sin probar desde la subida de SDK y los rediseños.
 - Build de iOS: `.github/workflows/ios-dev-build.yml` genera un `.ipa` de dev client sin firmar que se instala con SideStore. Se lanza a mano o al tocar el workflow, `app.json` o `pnpm-lock.yaml`.
 - Cambiar dependencias nativas o `app.json` exige recompilar y reinstalar; los cambios solo de JS llegan por Fast Refresh.
