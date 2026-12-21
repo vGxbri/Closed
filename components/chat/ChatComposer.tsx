@@ -15,6 +15,7 @@ import {
   Pressable,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import { Text, useTheme } from "react-native-paper";
@@ -32,7 +33,7 @@ export interface ComposerContext {
 }
 
 interface ChatComposerProps {
-  ref?: React.Ref<TextInput>;
+  ref?: React.Ref<TextInputInstance>;
   value: string;
   onChangeText: (text: string) => void;
   onSend: () => void;

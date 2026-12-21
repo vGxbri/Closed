@@ -12,6 +12,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
@@ -54,7 +55,7 @@ export default function JoinGroupInputScreen() {
 
   const [code, setCode] = useState("");
   const [focused, setFocused] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   const isComplete = code.length === CODE_LENGTH;
 

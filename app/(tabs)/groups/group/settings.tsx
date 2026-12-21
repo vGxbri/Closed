@@ -12,7 +12,14 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Switch, TextInput, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Switch,
+  TextInput,
+  type TextInputInstance,
+  View,
+} from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -203,7 +210,7 @@ export default function GroupSettingsScreen() {
     setOptionsMenu((prev) => ({ ...prev, visible: false }));
 
   const backgroundRef = useRef(null);
-  const descriptionRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
 
   const [allowMemberNominations, setAllowMemberNominations] = useState(false);
   const [allowMemberManageWidgets, setAllowMemberManageWidgets] =

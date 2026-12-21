@@ -21,8 +21,10 @@ import {
   Dimensions,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
@@ -93,8 +95,8 @@ export default function CreateGroupScreen() {
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const [isAnimating, setIsAnimating] = useState(false);
 
-  const descriptionRef = useRef<TextInput>(null);
-  const formScrollRef = useRef<ScrollView>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
+  const formScrollRef = useRef<ScrollViewInstance>(null);
   const descriptionFocused = useRef(false);
 
   // Mantiene la descripción a la vista mientras se escribe en ella

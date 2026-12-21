@@ -17,7 +17,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  TextInput as NativeTextInput,
+  type TextInputInstance,
   TextInputProps,
   TouchableOpacity,
   View,
@@ -64,9 +64,9 @@ export default function RegisterScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
-  const emailRef = useRef<NativeTextInput>(null);
-  const passwordRef = useRef<NativeTextInput>(null);
-  const confirmPasswordRef = useRef<NativeTextInput>(null);
+  const emailRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const confirmPasswordRef = useRef<TextInputInstance>(null);
   const reduceMotion = useReducedMotion();
 
   const handleRegister = async () => {

@@ -15,6 +15,7 @@ import {
   Pressable,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   TextInputProps,
   View,
 } from "react-native";
@@ -73,7 +74,7 @@ interface GroupedFieldProps extends TextInputProps {
   /** Campo de contraseña: oculta el texto y añade el botón para mostrarlo. */
   secure?: boolean;
   error?: boolean;
-  ref?: React.Ref<TextInput>;
+  ref?: React.Ref<TextInputInstance>;
 }
 
 export function GroupedField({
@@ -85,10 +86,10 @@ export function GroupedField({
   ...inputProps
 }: GroupedFieldProps) {
   const theme = useTheme();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [revealed, setRevealed] = useState(false);
 
-  useImperativeHandle(ref, () => inputRef.current as TextInput, []);
+  useImperativeHandle(ref, () => inputRef.current as TextInputInstance, []);
 
   return (
     // Tocar cualquier punto de la fila, también el icono, enfoca el campo

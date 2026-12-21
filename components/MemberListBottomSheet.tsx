@@ -4,7 +4,12 @@
  */
 
 import React, { useCallback, useRef } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Text, useTheme } from "react-native-paper";
 import { useSharedValue } from "react-native-reanimated";
 import { getMemberDisplayName } from "../lib/memberProfile";
@@ -81,7 +86,7 @@ export const MemberListBottomSheet: React.FC<MemberListBottomSheetProps> = ({
   title = t("agenda.event.participants"),
 }) => {
   const theme = useTheme();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const isScrolledToTop = useSharedValue(true);
 
   // Orden: propietario → admin → miembro

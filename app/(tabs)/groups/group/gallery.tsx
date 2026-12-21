@@ -37,14 +37,15 @@ import {
   ActivityIndicator,
   Dimensions,
   FlatList,
+  type HostInstance,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
   StyleProp,
   StyleSheet,
+  useWindowDimensions,
   View,
   ViewStyle,
-  useWindowDimensions,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
@@ -165,7 +166,7 @@ interface GalleryCellProps {
   isHidden: boolean;
   onPress: (item: GalleryImageWithUser) => void;
   onLongPress: (item: GalleryImageWithUser) => void;
-  registerCell: (id: string, node: View | null) => void;
+  registerCell: (id: string, node: HostInstance | null) => void;
 }
 
 const GalleryCell = React.memo<GalleryCellProps>(
@@ -184,7 +185,7 @@ const GalleryCell = React.memo<GalleryCellProps>(
     const itemId = item.id;
 
     const setRef = useCallback(
-      (node: View | null) => registerCell(itemId, node),
+      (node: HostInstance | null) => registerCell(itemId, node),
       [registerCell, itemId],
     );
 
@@ -1353,7 +1354,7 @@ export default function GalleryScreen() {
   const [viewerOrigin, setViewerOrigin] = useState<Rect | null>(null);
   // Celda del archivo abierto en el visor, oculta mientras tanto
   const [hiddenId, setHiddenId] = useState<string | null>(null);
-  const cellRefs = useRef(new Map<string, View>());
+  const cellRefs = useRef(new Map<string, HostInstance>());
   const [storageUsed, setStorageUsed] = useState(
     () => cached?.storageUsed ?? 0,
   );
@@ -1595,10 +1596,13 @@ export default function GalleryScreen() {
     [user, isAdmin],
   );
 
-  const registerCell = useCallback((imageId: string, node: View | null) => {
-    if (node) cellRefs.current.set(imageId, node);
-    else cellRefs.current.delete(imageId);
-  }, []);
+  const registerCell = useCallback(
+    (imageId: string, node: HostInstance | null) => {
+      if (node) cellRefs.current.set(imageId, node);
+      else cellRefs.current.delete(imageId);
+    },
+    [],
+  );
 
   // Posición en pantalla de una celda; null si no está montada o no se ve
   const getCellRect = useCallback(
@@ -1923,7 +1927,7 @@ export default function GalleryScreen() {
                 color={theme.colors.primary}
                 style={styles.footerLoader}
               />
-            ) : null
+            ) : undefined
           }
           extraData={renderCell}
           onEndReached={loadMore}

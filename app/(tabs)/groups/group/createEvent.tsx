@@ -15,6 +15,7 @@ import {
   StyleSheet,
   Switch,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
@@ -155,7 +156,7 @@ export default function CreateEventScreen() {
   const theme = useTheme();
   const { showSnackbar } = useSnackbar();
   const backgroundRef = useRef(null);
-  const locationRef = useRef<TextInput>(null);
+  const locationRef = useRef<TextInputInstance>(null);
 
   const { user } = useAuth();
   const { group } = useGroup(id);

@@ -16,6 +16,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
@@ -52,7 +53,7 @@ export default function CreateBucketItemScreen() {
   const blue = useWidgetTone("blue");
   const { showSnackbar } = useSnackbar();
   const backgroundRef = useRef(null);
-  const notesRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInputInstance>(null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");

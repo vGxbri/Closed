@@ -5,15 +5,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BottomTabBarProps } from "expo-router/js-tabs";
 import { Tabs } from "expo-router";
-import { NativeTabs } from "expo-router/unstable-native-tabs";
-import {
-  ColorValue,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  ViewStyle,
-} from "react-native";
+import { NativeTabs } from "expo-router/native-tabs";
+import { Platform, Pressable, StyleSheet, View, ViewStyle } from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { useTheme } from "react-native-paper";
 import Animated, {
@@ -27,7 +20,7 @@ import { t } from "@/lib/i18n";
 type AnimatedIconProps = {
   focused: boolean;
   iconName: any;
-  color: ColorValue;
+  color: string;
   theme: any;
 };
 
@@ -68,7 +61,12 @@ function AnimatedTabIcon({
   );
 }
 
-function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+function FloatingTabBar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+}: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
 
@@ -142,18 +140,18 @@ function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           const color = theme.colors.onSurface;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: "tabPress",
               target: route.key,
               canPreventDefault: true,
             });
             if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name);
+              navigateToTab(route.key);
             }
           };
 
           const onLongPress = () => {
-            navigation.emit({
+            emitter.emit({
               type: "tabLongPress",
               target: route.key,
             });
@@ -284,7 +282,8 @@ export default function GroupTabLayout() {
             <AnimatedTabIcon
               focused={focused}
               iconName={focused ? "home" : "home-outline"}
-              color={color}
+              // Nuestra barra siempre pasa un color de tema en texto
+              color={color as string}
               theme={theme}
             />
           ),
@@ -298,7 +297,8 @@ export default function GroupTabLayout() {
             <AnimatedTabIcon
               focused={focused}
               iconName={focused ? "chatbubbles" : "chatbubbles-outline"}
-              color={color}
+              // Nuestra barra siempre pasa un color de tema en texto
+              color={color as string}
               theme={theme}
             />
           ),
@@ -312,7 +312,8 @@ export default function GroupTabLayout() {
             <AnimatedTabIcon
               focused={focused}
               iconName={focused ? "person" : "person-outline"}
-              color={color}
+              // Nuestra barra siempre pasa un color de tema en texto
+              color={color as string}
               theme={theme}
             />
           ),

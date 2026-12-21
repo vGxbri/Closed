@@ -27,7 +27,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
@@ -266,7 +266,7 @@ export default function MessagesScreen() {
   const [composerHeight, setComposerHeight] = useState(50);
 
   const flatListRef = useRef<FlatList<MessageView>>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const backgroundRef = useRef(null);
   const { openReport, confirmBlock, blockedIds, moderationElement } =
     useModeration(backgroundRef);
@@ -780,7 +780,7 @@ export default function MessagesScreen() {
                       style={styles.loadingMore}
                       color={theme.colors.onSurfaceVariant}
                     />
-                  ) : null
+                  ) : undefined
                 }
                 maxToRenderPerBatch={15}
                 windowSize={10}

@@ -5,7 +5,13 @@
 
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useRef } from "react";
-import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import {
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { ActivityIndicator, Text, useTheme } from "react-native-paper";
 import { useSharedValue } from "react-native-reanimated";
 import { MemberAvatar } from "../MemberAvatar";
@@ -49,7 +55,7 @@ export const MemberSelectMenu: React.FC<MemberSelectMenuProps> = ({
   minSelection = 0,
 }) => {
   const theme = useTheme();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const isScrolledToTop = useSharedValue(true);
 
   const handleScroll = useCallback(

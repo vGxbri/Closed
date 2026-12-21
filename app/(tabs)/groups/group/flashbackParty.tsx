@@ -25,6 +25,7 @@ import React, {
 import {
   Dimensions,
   FlatList,
+  type HostInstance,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -132,7 +133,7 @@ interface PhotoCellProps {
   /** Abierta en el visor: la foto "sale" de su hueco mientras se ve. */
   isHidden: boolean;
   onPress: (photo: FlashbackPhotoWithUser) => void;
-  registerCell: (id: string, node: View | null) => void;
+  registerCell: (id: string, node: HostInstance | null) => void;
 }
 
 const PhotoCell = React.memo<PhotoCellProps>(
@@ -142,7 +143,7 @@ const PhotoCell = React.memo<PhotoCellProps>(
     const [uri, setUri] = useState(() => gridSource(photo));
 
     const setRef = useCallback(
-      (node: View | null) => registerCell(photoId, node),
+      (node: HostInstance | null) => registerCell(photoId, node),
       [registerCell, photoId],
     );
 
@@ -674,7 +675,7 @@ export default function FlashbackPartyScreen() {
   } | null>(null);
   // La foto abierta en el visor deja su hueco vacío en la cuadrícula
   const [hiddenId, setHiddenId] = useState<string | null>(null);
-  const cellRefs = useRef(new Map<string, View>());
+  const cellRefs = useRef(new Map<string, HostInstance>());
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const navigation = useNavigation();
@@ -779,10 +780,13 @@ export default function FlashbackPartyScreen() {
     }
   };
 
-  const registerCell = useCallback((photoId: string, node: View | null) => {
-    if (node) cellRefs.current.set(photoId, node);
-    else cellRefs.current.delete(photoId);
-  }, []);
+  const registerCell = useCallback(
+    (photoId: string, node: HostInstance | null) => {
+      if (node) cellRefs.current.set(photoId, node);
+      else cellRefs.current.delete(photoId);
+    },
+    [],
+  );
 
   // Posición en pantalla de una celda; null si no está montada o no se ve
   const getCellRect = useCallback(

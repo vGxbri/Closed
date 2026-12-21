@@ -7,7 +7,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useRef } from "react";
-import { Pressable, StyleSheet, Switch, TextInput, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Switch,
+  TextInput,
+  type TextInputInstance,
+  View,
+} from "react-native";
 import SquircleView from "react-native-fast-squircle";
 import { Text, useTheme } from "react-native-paper";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -85,7 +92,7 @@ export function AwardIdentityFields({
 }: IdentityFieldsProps) {
   const theme = useTheme();
   const amber = useWidgetTone("amber");
-  const descriptionRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
 
   return (
     <Animated.View entering={FadeInDown.duration(400).delay(40)}>

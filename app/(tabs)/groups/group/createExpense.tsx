@@ -13,6 +13,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import SquircleView from "react-native-fast-squircle";
@@ -112,7 +113,7 @@ export default function CreateExpenseScreen() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const backgroundRef = useRef(null);
-  const descriptionRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
 
   const { user } = useAuth();
   const { group } = useGroup(id);

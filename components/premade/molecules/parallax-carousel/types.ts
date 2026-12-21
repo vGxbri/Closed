@@ -3,12 +3,12 @@
  * Contratos de ítems, props y renderizado del ParallaxCarousel.
  */
 
+import type { ImageProps } from "expo-image";
 import type { ReactNode } from "react";
-import type { ImageSourcePropType } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 
 export interface ParallaxCarouselItem {
-  image: ImageSourcePropType;
+  image: ImageProps["source"];
 }
 
 export type ParallaxCarouselProps<ItemT extends ParallaxCarouselItem> = {

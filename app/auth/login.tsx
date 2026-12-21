@@ -23,7 +23,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  TextInput as NativeTextInput,
+  type TextInputInstance,
   TextInputProps,
   TouchableOpacity,
   View,
@@ -89,7 +89,7 @@ export default function LoginScreen() {
   // Sign in with Apple solo se ofrece en iOS y si el dispositivo lo admite
   const [appleAvailable, setAppleAvailable] = useState(false);
 
-  const passwordRef = useRef<NativeTextInput>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
   const reduceMotion = useReducedMotion();
 
   React.useEffect(() => {
