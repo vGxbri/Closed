@@ -49,6 +49,11 @@ const LANGUAGES = {
       soporte: { path: "", label: "Soporte" },
       terminos: { path: "terminos/", label: "Términos" },
       privacidad: { path: "privacidad/", label: "Privacidad" },
+      eliminar: {
+        path: "eliminar-cuenta/",
+        label: "Eliminar cuenta",
+        nav: false,
+      },
     },
     switchLabel: "English",
     skip: "Saltar al contenido",
@@ -63,6 +68,11 @@ const LANGUAGES = {
       soporte: { path: "", label: "Support" },
       terminos: { path: "terms/", label: "Terms" },
       privacidad: { path: "privacy/", label: "Privacy" },
+      eliminar: {
+        path: "delete-account/",
+        label: "Delete account",
+        nav: false,
+      },
     },
     switchLabel: "Español",
     skip: "Skip to content",
@@ -86,6 +96,7 @@ const sitePath = (lang, id) =>
 function layout({ lang, id, title, description, root, body }) {
   const strings = LANGUAGES[lang];
   const nav = Object.entries(strings.pages)
+    .filter(([, page]) => page.nav !== false)
     .map(
       ([pageId, page]) =>
         `<a href="${link(root, sitePath(lang, pageId))}"${
@@ -198,6 +209,7 @@ const SUPPORT = {
     legalTitle: "Textos legales",
     termsLink: "Términos de uso",
     privacyLink: "Política de privacidad",
+    deleteLink: "Eliminar tu cuenta",
     faq: [
       {
         question: "¿Cómo elimino mi cuenta?",
@@ -234,6 +246,7 @@ const SUPPORT = {
     legalTitle: "Legal",
     termsLink: "Terms of use",
     privacyLink: "Privacy policy",
+    deleteLink: "Delete your account",
     faq: [
       {
         question: "How do I delete my account?",
@@ -293,8 +306,108 @@ ${faq}
         <ul class="links">
           <li><a href="${pages.terminos.path}">${escapeHtml(text.termsLink)}</a></li>
           <li><a href="${pages.privacidad.path}">${escapeHtml(text.privacyLink)}</a></li>
+          <li><a href="${pages.eliminar.path}">${escapeHtml(text.deleteLink)}</a></li>
         </ul>
       </section>`,
+  });
+}
+
+/**
+ * Eliminar la cuenta. Google Play pide una página web donde pedir el borrado
+ * sin tener la app instalada.
+ */
+const DELETE_ACCOUNT = {
+  es: {
+    title: "Eliminar tu cuenta · Closed",
+    description: "Cómo eliminar tu cuenta de Closed y qué datos se borran.",
+    main: "Eliminar",
+    accent: "tu cuenta",
+    lead: "Puedes eliminar tu cuenta de Closed cuando quieras, desde la app o escribiéndonos.",
+    sections: [
+      {
+        title: "Desde la app",
+        steps: [
+          "Abre Closed e inicia sesión.",
+          "En Tus grupos, abre el menú.",
+          "Toca Eliminar cuenta y confírmalo.",
+        ],
+      },
+      {
+        title: "Sin la app",
+        paragraphs: [
+          `Escribe a ${SUPPORT_EMAIL} desde el correo de tu cuenta, con el asunto «Eliminar cuenta». Si entraste con Google o con Apple, usa el correo de esa cuenta. La eliminaremos en un plazo máximo de 30 días y te avisaremos al terminar.`,
+        ],
+      },
+      {
+        title: "Qué se borra",
+        paragraphs: [
+          "Tu perfil (correo, nombre y foto) y el contenido que hayas creado o subido: mensajes, fotos y vídeos, eventos, gastos, notas y demás.",
+          "Los grupos de los que eras propietario pasan a otro miembro, o se borran si no queda nadie.",
+          "Los reportes de contenido pueden conservarse un tiempo limitado para atender posibles reclamaciones. Lo tienes en la política de privacidad.",
+        ],
+      },
+    ],
+  },
+  en: {
+    title: "Delete your account · Closed",
+    description: "How to delete your Closed account and which data is deleted.",
+    main: "Delete",
+    accent: "your account",
+    lead: "You can delete your Closed account whenever you want, from the app or by writing to us.",
+    sections: [
+      {
+        title: "From the app",
+        steps: [
+          "Open Closed and sign in.",
+          "In Your groups, open the menu.",
+          "Tap Delete account and confirm.",
+        ],
+      },
+      {
+        title: "Without the app",
+        paragraphs: [
+          `Write to ${SUPPORT_EMAIL} from your account's email address, with the subject "Delete account". If you signed in with Google or Apple, use that account's email. We'll delete it within 30 days at most and let you know when it's done.`,
+        ],
+      },
+      {
+        title: "What is deleted",
+        paragraphs: [
+          "Your profile (email, name and photo) and the content you created or uploaded: messages, photos and videos, events, expenses, notes and more.",
+          "Groups you owned pass to another member, or are deleted if nobody is left.",
+          "Content reports may be kept for a limited time to handle possible claims. You'll find this in the privacy policy.",
+        ],
+      },
+    ],
+  },
+};
+
+function deleteAccountPage(lang) {
+  const text = DELETE_ACCOUNT[lang];
+  const sections = text.sections
+    .map((section) => {
+      const content = section.steps
+        ? `        <ol>
+${section.steps.map((step) => `          <li>${escapeHtml(step)}</li>`).join("\n")}
+        </ol>`
+        : section.paragraphs
+            .map((paragraph) => `        <p>${formatParagraph(paragraph)}</p>`)
+            .join("\n");
+      return `      <section>
+        <h2>${escapeHtml(section.title)}</h2>
+${content}
+      </section>`;
+    })
+    .join("\n");
+
+  return layout({
+    lang,
+    id: "eliminar",
+    title: text.title,
+    description: text.description,
+    root: lang === "es" ? "../" : "../../",
+    body: `${pageTitle(text.main, text.accent)}
+      <p class="lead">${escapeHtml(text.lead)}</p>
+${sections}`,
   });
 }
 
@@ -306,8 +419,13 @@ function write(relativePath, html) {
 }
 
 for (const lang of Object.keys(LANGUAGES)) {
-  for (const id of ["soporte", "terminos", "privacidad"]) {
-    const html = id === "soporte" ? supportPage(lang) : legalPage(lang, id);
+  for (const id of ["soporte", "terminos", "privacidad", "eliminar"]) {
+    const html =
+      id === "soporte"
+        ? supportPage(lang)
+        : id === "eliminar"
+          ? deleteAccountPage(lang)
+          : legalPage(lang, id);
     write(join(sitePath(lang, id), "index.html"), html);
   }
 }
