@@ -238,7 +238,7 @@ export const NoteRow = React.memo<NoteRowProps>(
         overshootRight={false}
         // Margen para no confundir el desplazamiento vertical con deslizar la fila
         dragOffsetFromLeft={20}
-        dragOffsetFromRight={20}
+        dragOffsetFromRight={-20}
         onSwipeableWillOpen={() => onSwipeOpen(swipeRef.current)}
         renderLeftActions={() => (
           <SwipeAction
