@@ -357,9 +357,15 @@ const ArchivoWidgetCard = React.memo<WidgetCardProps>(
           <SquircleView
             style={[
               styles.archivoCard,
-              !onPhoto && {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outlineVariant,
+              // Fondo y borde siempre presentes; con foto solo pasan a transparentes. En
+              // Android, quitarlos al llegar la foto cambia el fondo nativo de la tarjeta
+              // y el recorte de esquinas (`overflow: hidden`) se queda vacío: no se pinta
+              // nada de lo que hay dentro.
+              {
+                backgroundColor: onPhoto ? "transparent" : theme.colors.surface,
+                borderColor: onPhoto
+                  ? "transparent"
+                  : theme.colors.outlineVariant,
                 borderWidth: 1,
               },
             ]}
